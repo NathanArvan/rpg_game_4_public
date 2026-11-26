@@ -1,8 +1,8 @@
 # Sprint — Phase 3M: Maps & Terrain
 
-> **Purpose:** Implementation guide for Phase 3M (slices 3M.1, 3M.2, 3M.5, 3M.3, 3M.4). Hand this to Claude Code alongside `CLAUDE.md`. Unlike the 3B sprint docs, this one covers a whole **phase**: the five slices share one map model, one pathfinder and one line-of-sight function, and each slice extends what the one before it built. It also opens with a small movement fix that doesn't need any map work (PR 0: allies pass through each other, and nobody ever ends up sharing a cell). The decisions are below (B1–B5 for that fix, M1–M24 for the maps). Settle the ones marked **to confirm** before the PR that needs them, then treat them as locked and note any change made during implementation here, as `SPRINT_3B3.md`, `SPRINT_3B4.md` and `SPRINT_3B6.md` did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3M). Elevation details come from `ELEVATION.md` (draft; M21 proposes locking its recommendations), ley points and resonance from `MAGIC_SYSTEM.md`.
+> **Purpose:** Implementation guide for Phase 3M (slices 3M.1, 3M.2, 3M.5, 3M.3, 3M.4). Hand this to Claude Code alongside `CLAUDE.md`. Unlike the 3B sprint docs, this one covers a whole **phase**: the five slices share one map model, one pathfinder and one line-of-sight function, and each slice extends what the one before it built. It also opens with a small movement fix that doesn't need any map work (PR 0: allies pass through each other, and nobody ever ends up sharing a cell). The decisions are below (B1–B5 for that fix, M1–M24 for the maps). Settle the ones marked **to confirm** before the PR that needs them, then treat them as locked and note any change made during implementation here, as `SPRINT_3B3.md`, `SPRINT_3B4.md` and `SPRINT_3B6.md` did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3M). Elevation details come from `ELEVATION.md` (locked by M21), ley points and resonance from a design spike that comes before any implementation (see **Order of work**).
 >
-> **Status:** ⬜ Not started. Decisions proposed 2026-11-26; the **to confirm** ones are open. B1 (allies pass, enemies block) was chosen explicitly on 2026-11-26.
+> **Status:** ⬜ Not started. Step 1 of the order of work (locking decisions) is in progress. All decisions except M15–M19 were locked on 2026-11-26 (✅ marks the ones chosen explicitly; everything else was accepted as written). M15–M19 wait for the ley points & resonance design spike.
 >
 > **Goal:** The battlefield becomes part of the tactics. Maps can be bigger than the screen, with pan, zoom and a camera that follows playback. Maps are hand-written text grids with **walls** that block movement and sight, so movement becomes real **pathfinding** and ranged attacks need **line of sight**. Maps carry **ley points** and a **resonance** profile that strengthen matching abilities. Floor cells have **terrain types** that cost more to cross or block sight. Cells have a **height**: slopes cost more to climb, cliffs can't be crossed, and high ground gives an edge in a fight. The enemy AI copes with all of it at a basic level. Each piece can be tried in a new Quick Battle on its own map.
 
@@ -32,7 +32,7 @@
 
 ## Decisions
 
-✅ **Decided** marks the ones chosen explicitly; the rest are recommendations, with **to confirm** on those that have a real alternative worth a look.
+All decisions except M15–M19 are locked (2026-11-26). ✅ **Decided** marks the ones chosen explicitly; the rest were accepted as written. M15–M19 wait for the design spike.
 
 ### Movement blocking (PR 0, before 3M.1)
 
@@ -41,13 +41,15 @@ Today the lockstep movement loop (`RoundResolver.ResolveMovementPhase`) never lo
 #### B1. Allies pass through each other; enemies block ✅ Decided
 
 - A mover may **step into a cell held by an ally** (`Relations.Between` is `Ally`) whether that ally is standing still, moving, blocked or not acting this tick. It may not **stop** there (B2).
-- A mover may **not** step into a cell held by an **enemy**, with one exception: the enemy is leaving that cell in the same step, to a cell other than the mover's (one combatant following another down a line). A **head-on swap between enemies is blocked** for both (quirk 2 no longer applies to enemies). Swaps between allies are fine.
-- **Bodies** — **to confirm**: an ally who is Downed, Stable or Dead can be stepped over like any ally; an enemy's body still blocks (quirk 9 stays for enemies). *Alternative:* every body blocks, as today.
-- **Contested cells are unchanged and team-blind:** two movers can't *enter* the same cell in the same step; higher Speed takes it, a tie stops both. Passing through only applies to a cell an ally already holds. (This keeps every existing contested-cell scenario as it is.)
+- ✅ A mover may **not** step into a cell held by an **enemy**, with one exception: the enemy is leaving that cell in the same step, to a cell other than the mover's (one combatant following another down a line). A **head-on swap between enemies is blocked** for both (quirk 2 no longer applies to enemies). Swaps between allies are fine.
+- **Bodies** ✅ Decided (lands in PR 5, not here): any body (Downed, Stable or Dead; ally or enemy) can be **moved through**, but crossing its cell **costs extra movement**, and nobody can end a move on it (B2). The cost goes into the pathfinder's step cost with terrain (M20). Until PR 5, bodies keep blocking as they do today (quirk 9); the PR 2 pathfinder routes around them like any other obstacle.
+- ✅ **Contested cells are unchanged and team-blind:** two movers can't *enter* the same cell in the same step; higher Speed takes it, a tie stops both. Passing through only applies to a cell an ally already holds. (This keeps every existing contested-cell scenario as it is.)
 - Combatants with no team (scenarios without `side`) are everyone's enemy, so they block exactly as today.
 - **Later:** a `passThroughEnemies` flag on `MoveEffect` (an ability like "Tumble") or a condition can lift the enemy rule. Not built here; B3's single occupancy check is where it would go.
 
-#### B2. Nobody ends a move on someone else's cell
+#### B2. Nobody ends a move on someone else's cell ✅ Decided
+
+This includes bodies: nobody ends a move on a Downed, Stable or Dead combatant's cell either.
 
 A mover can be on an ally's cell mid-move, but its move can't **end** there, however it ends: it reached its target and an ally is now on it, it was blocked further on, it lost a contested cell, its budget ran out, or a reaction dropped it.
 
@@ -82,27 +84,28 @@ After every movement step, no two combatants share a cell **unless they're allie
 
 ### Large maps & camera (3M.1)
 
-#### M1. Map size: up to 60×60, set per encounter
+#### M1. Map size: up to 60×60, set per encounter ✅ Decided
 
 - **Cap 60×60** (the roadmap's lean), minimum 5×5. Width and height are independent (a 40×24 field is fine). `RulesConfig.MaxGridSize = 60`.
 - Battle presets already have an optional `"grid": [w, h]` (default 20×20, validated by `BattlePresetCatalog`); PR 1 enforces the cap there. From PR 2, a preset that names a `map` takes its size from the map file and may not also set `grid`.
 - GM encounters stay 20×20 until they can pick a map (M7).
 - `EncounterService` already places players on row 0 and monsters on the last row by `gridHeight`; nothing else on the server assumes 20. The client does in places (`MapState` default, `grid.component.ts` fields, the `/preview` mocks): grep for `20` in `state/map/`, `features/encounter/` and `testing/` and make every reader use `MapState`.
 
-#### M2. Rendering: three layers in one transformed viewport — **to confirm**
+#### M2. Rendering: three layers in one transformed viewport ✅ Decided
 
 The grid today is a CSS grid of DOM cells (`*ngFor` over `cells$`), each with ~8 class bindings that call methods (`isInRange`, `isThreatened`, …) on every change detection. That's 400 cells; at 60×60 it's 3,600, and those method calls are what would make it slow.
 
 - **Viewport:** one container with `overflow: hidden`; inside it a **board** element moved by a single CSS `transform: translate(…) scale(…)`. Cells get a fixed size (e.g. 32 px at zoom 1) instead of `1fr`.
-- **Background layer** (new): one `<canvas>` the size of the board, drawn **once** when the map arrives (and again when the map changes, never during planning clicks or playback). From PR 2 it draws walls, from PR 4 ley points, from PR 5 terrain fills, from PR 6 height shading and edges. One drawing module, `map-render.ts` (pure functions that take a 2D context and the map), so each later PR adds a pass.
+- **Background layer** (new): one `<canvas>` the size of the **viewport** (not the board), sitting under the transformed board, that redraws the visible part of the map whenever the camera moves (once per animation frame at most) and when the map changes; never for planning clicks or playback beats. Drawing a screenful of cells is well under a millisecond, and a viewport-sized canvas stays sharp at every zoom level. (A board-sized canvas scaled by the transform would blur when zoomed in, and drawn at full resolution it would be up to 7,680 px square at 2× zoom on a high-DPI screen: hundreds of MB.) From PR 2 it draws walls, from PR 4 ley points, from PR 5 terrain fills, from PR 6 height shading and edges. One drawing module, `map-render.ts` (pure functions that take a 2D context and the map), so each later PR adds a pass.
+- **Pan and zoom** move the cell and token layers with the board's one `transform` (the GPU does that without re-laying anything out) and tell the canvas to redraw with the same camera, so the three layers stay aligned.
 - **Cell layer:** the DOM cells stay (E2E clicks `.cell[data-x][data-y]`, and hit-testing stays the browser's job), but transparent, with **precomputed class sets**: one `computed()` builds `Record<cellKey, string>` (or a few `Set<number>`s: in range, ability range, threatened, charge path, …) when the inputs change, and each cell binds a single `[class]`. No method calls per cell per change detection. `track` by cell key. The component goes `OnPush` if it isn't already.
 - **Token layer:** unchanged (`.token-layer`, one element per combatant, auras, floating text), inside the same transformed board, so it pans and zooms with the map.
 
 *Rejected alternative:* drawing cells and tokens on canvas / WebGL. Only worth it beyond the cap (roadmap: "only if maps beyond the cap are ever needed"), and it would mean re-doing hit-testing, tooltips and every E2E selector.
 
-*To confirm:* canvas for the background vs. a pre-rendered SVG. Canvas is recommended (one bitmap, cheap at any size; SVG with 3,600 rects is another DOM tree).
+Canvas rather than a pre-rendered SVG: SVG with 3,600 rects is another DOM tree to transform.
 
-#### M3. Camera controls
+#### M3. Camera controls ✅ Decided
 
 - **Pan:** drag with the primary button on the board, with a 5 px threshold so a click still plans an action (a press that moves less than 5 px is a click); also middle-button drag, arrow keys / WASD, and edge buttons. Panning is clamped so the map can't be dragged fully off screen.
 - **Zoom:** wheel (zooms around the pointer), **+ / −** buttons, range 0.4×–2×. **Fit** button (whole map in view).
@@ -110,7 +113,7 @@ The grid today is a CSS grid of DOM cells (`*ngFor` over `cells$`), each with ~8
 - **Start of an encounter:** fit the map if that keeps cells at least ~20 px; otherwise center on the party (the average position of your combatants) at zoom 1. A 20×20 map fits on a normal screen, so the existing E2E tests see the whole map with no camera input.
 - Camera state is **view state**: signals in the viewport component, not NGXS. It survives round changes, resets on `EncounterStarted`.
 
-#### M4. Camera during playback
+#### M4. Camera during playback ✅ Decided
 
 - **Follow** is on by default: before each beat, if any combatant the beat involves (movers, attackers and targets, reactors) is outside the inner 80% of the viewport, the camera eases (≈250 ms) to bring them in, keeping the zoom. If they're all in view, it doesn't move (no jitter on small maps).
 - `ResolutionPlaybackService` exposes the cells the current beat involves (`focusCells` signal); the viewport reacts to it. `playback-timeline.ts` fills it per beat from data it already has.
@@ -152,7 +155,7 @@ The grid today is a CSS grid of DOM cells (`*ngFor` over `cells$`), each with ~8
 - **Postgres:** `Encounter.MapId` (nullable string), migration **`AddEncounterMap`** (a real column this time, not snapshot-only). It records which map was used; the map itself lives in Redis for the encounter's lifetime.
 - **Wire:** `MapDto` gains every map field of the phase now, so `EncounterStarted` changes once (as 3B.3 / 3B.6 did): `MapId?`, `MapName?`, `Terrain` (rows), `TerrainTypes` (PR 2: floor and wall; filled out in PR 5), `Heights?` (PR 6), `LeyPoints[]` and `Resonance` (PR 4). Empty or null until their PR.
 
-#### M7. Where maps come from
+#### M7. Where maps come from ✅ Decided
 
 - **Battle presets** name one: `"map": "farmstead"` (`BattlePresetCatalog` checks it exists and the combatants' cells are floor). Presets without `map` keep `grid` and get a blank map.
 - **GM encounters:** the GM picks a map in `GmFlowComponent` before **Start Encounter** (the roadmap's lean: pick from map files, blank stays the default). New `GET /api/maps` (id, name, description, width, height; `MapDto`-free summary) feeds the dropdown. `StartEncounter(joinCode, mapId?)` gains the optional argument (null → blank 20×20). Combatants go on the map's `spawns` in order (players on `party`, monsters on `enemy`); if a side has more combatants than spawn cells, or the map has none, the rest go on the nearest free floor cells to the last spawn (or to the top / bottom row as today), in a fixed scan order.
@@ -161,16 +164,24 @@ The grid today is a CSS grid of DOM cells (`*ngFor` over `cells$`), each with ~8
 
 - A shared Rules **`Pathfinder`**: `Path(map, from, to)` → the cells from `from` to `to` (origin included), or null if there's no path. Steps go to any of the 8 neighbors. In PR 2 every step costs 1; the pathfinder takes its cost from one function, **`StepCost(map, a, b)`**, which PR 5 (terrain costs) and PR 6 (slopes, cliffs) extend without touching the search.
 - **No corner cutting:** a diagonal step is legal only if both orthogonal neighbors it passes between are passable (not a wall; from PR 5 not a blocks-movement terrain; from PR 6 not across a cliff, `ELEVATION.md` §4.1).
-- **Allies never change paths** (B1: they can be passed through). **Whether enemies change paths** — **to confirm**. Recommended: no, a path is computed from the map alone, and an enemy in the way stops the mover through the B1–B3 lockstep rules. *Why:* the path then depends only on the map, the start and the target, so the planning preview is exactly the path that will be walked, and the client can compute it with no knowledge of enemy plans. *Cost:* an enemy standing in a doorway stops anyone trying to walk through it, which is a reasonable thing for a doorway guard to do (Phase 5 lists "paths blocked by combatants in corridors and doorways" as an edge case to harden). *Alternative:* route around cells enemies hold at the start of the tick, which makes the server's path differ from the planning preview whenever an enemy moves first.
+- **Paths account for combatants** ✅ Decided. The pathfinder takes where everyone stands as well as the map:
+  - **Standing enemies** are obstacles: paths go around them (and can't cut a corner past one, like a wall).
+  - **Allies** can be passed through (B1) at no extra cost, but are never a path's end (B2).
+  - **Bodies** are obstacles until PR 5, then passable at an extra cost (B1).
+- **Which positions** ✅ Decided: the server routes each move from where everyone stands **at the start of that move's tick**. The client's preview routes from where everyone stands at planning, with your own queued moves applied. For a move in tick 1 those are the same positions, so the preview is exactly the path walked; for later ticks the preview is a forecast and is labelled as one. Within a tick, nobody re-routes: an enemy who steps into the path during the tick's lockstep still stops the mover (B1–B3). *Rejected:* routing every tick from the planning positions (the preview is always exact, but paths ignore that enemies moved in earlier ticks); re-routing at every lockstep step (most realistic, hardest to predict and to preview).
+- **When enemies wall off the target** ✅ Decided: the move goes to the reachable cell closest to the target (by distance, then by path cost, then the M9 order), so the mover still advances and stops in front of the blockade. Planning rejects only targets the **map** makes unreachable (walls, later terrain and cliffs), because the enemies may move. *Rejected:* walking the map-only path and being stopped by the first enemy on it; staying put.
+- The shared fixtures (M12) include combatants (position, team, status), so client and server agree on combatant-aware paths too.
 - **Search:** Dijkstra over at most 3,600 cells (a binary heap, or a bucket queue while costs are small integers). Cheap enough to run per move per tick and for the AI's candidate cells; no caching needed in PR 2. If the AI's candidate loop turns out hot, compute one distance field per target and read it.
 
 #### M9. Ties break the way movement does today
 
-**On an open map, the pathfinder returns exactly the path `ComputeChebyshevPath` returns today** (diagonal while both axes differ, then straight). That keeps the 144 existing scenarios, the characterization tests and the seeded E2E unchanged.
+**On an open map with nobody in the way, the pathfinder returns exactly the path `ComputeChebyshevPath` returns today** (diagonal while both axes differ, then straight), so most existing scenarios keep their paths.
+
+**Existing tests may change** ✅ Decided: where a mover used to walk into a standing enemy and stop, it now goes around (M8). Update those scenarios, characterization cases and seeded E2E steps case by case, each with a comment on why the outcome moved, rather than bending the rules to keep them.
 
 Rule: among the cheapest paths, at each step take the neighbor that is still on a cheapest path, preferring (1) the straight-line step `(sign(dx), sign(dy))` toward the target, then (2) the other neighbors in a fixed order: the two steps that keep one axis of (1), cardinal before diagonal, then the rest clockwise from north. Implemented by running Dijkstra **from the target** (a distance-to-target field) and walking from the start, choosing among neighbors with `dist(n) + cost(step) == dist(here)` by that preference. Write the rule in `TICK_RESOLUTION.md` Decision 6, replacing quirk 8.
 
-#### M10. Movement budget and unreachable targets
+#### M10. Movement budget and unreachable targets ✅ Decided
 
 - A move's cost is the sum of its path's step costs (cells, until PR 5). `PlanValidator` adds them up across the queue (each move from where the previous one ends) against the effective `MovementRange`, as it does with Chebyshev distance today. The client's move highlight shows **cells reachable within the movement left** (by path), not cells within distance.
 - A target cell with no path, or a wall, is rejected at planning: "Can't reach (x, y) from here." (exact text goes in `contracts/plan-validation-cases.json` first).
@@ -197,7 +208,7 @@ Distance-based **ranges** (melee reach, ability ranges, Overwatch, auras) stay C
 
 ### Line of sight (3M.2)
 
-#### M13. Line of sight: symmetric, cell centre to cell centre, integer maths
+#### M13. Line of sight: symmetric, cell centre to cell centre, integer maths ✅ Decided
 
 `LineOfSight.Clear(map, a, b)` in Rules (and its TypeScript twin, with shared fixtures `contracts/line-of-sight-cases.json`):
 
@@ -209,7 +220,7 @@ Distance-based **ranges** (melee reach, ability ranges, Overwatch, auras) stay C
 
 Note the deliberate difference from movement: moving diagonally past a single wall corner is not allowed (M8), but seeing or striking past one is.
 
-#### M14. What needs line of sight
+#### M14. What needs line of sight ✅ Decided
 
 **Everything that checks a range checks line of sight in the same place**, `RoundResolver.CheckAttackTarget` and its heal / condition twin (the single reach check `ABILITIES.md` A4 reserved for this):
 
@@ -225,6 +236,8 @@ For melee, line of sight only ever matters in one case: two diagonal neighbours 
 - **3C.1** reuses `LineOfSight.Clear` for vision; whether vision also uses the same corner rule is settled there (lean: yes).
 
 ### Ley points & resonance (3M.5)
+
+> **Waiting for the design spike.** Ley points and resonance get a design spike before any implementation (**Order of work**, step 2), to define the concepts clearly: what a ley point and a resonance are, what they boost, how Channeling works, and how they show on screen. Its output (a design doc, or a rewrite of the relevant parts of `MAGIC_SYSTEM.md`) replaces M15–M19 below. They stay here as input to the spike, not as decisions.
 
 #### M15. Map data: static ley points and one resonance profile
 
@@ -248,7 +261,7 @@ Map files gain (`MAGIC_SYSTEM.md` "Map Definition", trimmed to what 3M.5 builds)
 - Reactions resolved during movement (opportunity attacks, Brace, Overwatch) use where the reactor stands at that step.
 - Planning can only forecast it: the client's ability tooltip shows the bonus for where the queued moves end.
 
-#### M17. What ley points and resonance boost — **to confirm** (`MAGIC_SYSTEM.md` open questions 1 and 2)
+#### M17. What ley points and resonance boost — design spike (`MAGIC_SYSTEM.md` open questions 1 and 2)
 
 - **Which abilities are magical:** abilities with the `spell` tag or at least one resonance tag. Basic attacks and martial abilities (Power Strike, Cleave, Charge) are not.
 - **Generic ley point** (no resonance): a magical ability used while Channeling gets **`leyBonus = power × LeyAmplification`** (1) on each damage or heal amount, and **any** ability used while Channeling (magical or not) gets its cooldown **reduced by 1** (minimum 1). *Open question 1 answer:* untagged actions get the cooldown cut but no damage, so ley points matter to martial characters without favouring them. *Alternative (the doc's lean):* a reduced damage bonus for everything (e.g. ⌊power/2⌋).
@@ -272,7 +285,7 @@ Map files gain (`MAGIC_SYSTEM.md` "Map Definition", trimmed to what 3M.5 builds)
 
 ### Terrain types (3M.3)
 
-#### M20. A fixed terrain list in Rules, sent to the client
+#### M20. A fixed terrain list in Rules, sent to the client ✅ Decided
 
 - **`RulesConfig.Terrain`**: a small fixed list in code, not a catalog file or table (the roadmap allows either; the client needs the same costs and flags, and a code list can't drift from a snapshot). It's sent once on `MapDto.TerrainTypes` so the client renders and paths from the server's numbers.
 
@@ -290,13 +303,14 @@ Map files gain (`MAGIC_SYSTEM.md` "Map Definition", trimmed to what 3M.5 builds)
 - **Step cost = the cost of the cell you step into**, the same for diagonal and cardinal steps. Blocks-movement cells can't be entered and can't be cut past diagonally (M8). Blocks-sight cells block line of sight like walls (M13).
 - **Budget:** `MovementRange` is now movement points. A step that costs more than the points left isn't taken (the move stops short). `PlanValidator`: "(x, y) costs 6 movement; you have 4 left." Charge's and Dash's `maxCells` become movement points too (name unchanged in the data; documented in `abilities.json`'s header). Charge's `BonusIfMoved(MinCells)` keeps counting **cells** moved, not points.
 - Client: a fill or pattern per terrain type on the background canvas, a legend, the terrain name and cost in the cell tooltip; the move highlight shows reachable cells by cost (M10).
+- **Bodies** (B1): from this PR a cell with a body (Downed, Stable or Dead, any side) is passable at **+1 movement** on top of its terrain (✅ decided; `RulesConfig.BodyMoveCost`) and can't be the end of a move. A combatant counts as a body only once Downed, Stable or Dead. Not a terrain type (bodies aren't in the map file): the step cost reads them from the combatants, which the pathfinder already takes (M8). Bodies don't block sight.
 - No damage, no conditions, no resonance from terrain (3D.4).
 
 ### Elevation (3M.4)
 
-#### M21. Lock `ELEVATION.md` §12 as recommended — **to confirm**
+#### M21. Lock `ELEVATION.md` §12 as recommended ✅ Decided
 
-Proposed: lock all twelve recommendations before PR 6:
+All twelve recommendations are locked:
 
 | # | Decision | Recommendation |
 |---|---|---|
@@ -313,7 +327,7 @@ Proposed: lock all twelve recommendations before PR 6:
 | 11 | Roll display | See M22 |
 | 12 | AI | Prefer the higher cell on ties; obey the melee rule |
 
-#### M22. Showing the high-ground bonus — **to confirm** (changes `ELEVATION.md` §5.5)
+#### M22. Showing the high-ground bonus ✅ Decided (changes `ELEVATION.md` §5.5)
 
 `ELEVATION.md` recommends a generic list of named modifiers on `AttackRoll`. Since then, 3B.4 and 3B.6 added named fields instead (`ConditionAccuracy`, `ConditionDodge`, `ReactionDodge`), and the feed and round timeline already print them. **Follow that pattern:** `AttackRoll.HeightAccuracy` (wire `heightAccuracy`), shown as "(+2 high ground)" after the accuracy in the timeline's tick details and the feed. A generic modifier list is a refactor worth doing when cover (3D.2) adds a fourth kind, not here. Existing feed strings stay byte-for-byte (the suffix appears only when non-zero).
 
@@ -324,7 +338,7 @@ Proposed: lock all twelve recommendations before PR 6:
 | PR | AI change |
 |---|---|
 | 0 | Allies along a path are no obstacle (B5) |
-| 2 | Walks by path (around walls, through doorways); "nearest enemy" by path cost; an enemy it can't reach at all is ignored for walking |
+| 2 | Walks by path (around walls and enemies, through allies and doorways); "nearest enemy" by path cost; an enemy it can't reach at all is ignored for walking |
 | 3 | Ranged attacks and ranged / heal / condition abilities only at targets in sight from where its walk ends; Overwatch only when an enemy could move into a cell it can see |
 | 4 | Among equally good destination cells, prefers one that Channels a ley point, if it has a magical ability ready |
 | 5 | Nothing new: the pathfinder already avoids costly terrain where a cheaper route exists |
@@ -337,6 +351,13 @@ Seeking high ground or ley points on purpose, and breaking line of sight, are Ti
 The scenario format (`Scenarios/README.md`) gains the map file's fields: `terrain` (rows; replaces `grid` when present), and from later PRs `leyPoints`, `resonance`, `heights`. Expectations gain `expect.paths` (a mover's walked cells) so path rules are pinned in scenarios as well as in the shared fixtures. Event-log lines gain `no line of sight` and the bonus suffixes.
 
 ---
+
+## Order of work
+
+1. **Lock the design decisions in this doc** ✅ done 2026-11-26 (all but M15–M19).
+2. **Design spike: ley points & resonance.** Define the concepts clearly and settle M15–M19 (and `MAGIC_SYSTEM.md` open questions 1 and 2) before any code. PR 4 is then rewritten from its output.
+3. **PR 0**: allies pass, no stacking.
+4. **PRs 1–6**, in order.
 
 ## PR plan
 
@@ -384,7 +405,7 @@ A `fix/` PR (e.g. `fix/ally-pass-through`), independent of the map work. Rules-h
   - `move-stop-on-ally-backs-up.json`: the move ends on an ally's cell (target taken, or blocked just beyond it): ends on the last free cell.
   - `move-budget-ends-on-ally-backs-up.json`.
   - `move-reaction-drops-mover-on-ally-cell.json`: a Goblin's opportunity attack drops a hero passing over an ally; the body lands on the last free cell.
-  - `move-ally-body-passable.json` / `move-enemy-body-blocks.json` (per B1's choice).
+  - `move-bodies-still-block.json`: an ally's and an enemy's body both still block (until PR 5).
   - `ai-walks-through-ally.json`.
 - **`RoundResolverTests`:** the B4 property test (seeded random states and plans, e.g. 5,000 cases on an 8×8 grid with 2–6 combatants on two teams); `CanEnter` cases.
 - **Existing tests:** scenarios without `side` are everyone's enemy, so they keep their blocking, except where two of them swap head-on (now blocked). Run the suite right after the change and fix those case by case, with a comment. `ResolutionServiceCharacterizationTests` and the seeded E2E should not change; if they do, find out why before updating them.
@@ -556,6 +577,7 @@ Ley Lines map and preset (M19).
 - `RulesConfig.Terrain` (M20); `BattleMap.TerrainAt`, `BlocksMovement`, `BlocksSight` from it.
 - `Pathfinder.StepCost`: the entered cell's cost; blocks-movement cells impassable and not cut past. `LegalPrefix` stops before a step the points left can't pay for.
 - `LineOfSight`: blocks-sight terrain.
+- Bodies (B1, M20): `StepCost` adds the body cost on a cell with a Downed, Stable or Dead combatant; the B3 occupancy check lets movers through bodies; B2's back-up treats a body's cell as taken.
 - `PlanValidator`: movement points; the cost message.
 
 ### Server
@@ -576,17 +598,15 @@ Ley Lines map and preset (M19).
 ### Tests
 
 - Shared fixtures: costly cells, a cheaper long way round vs. an expensive short way (cheaper wins), a step that can't be paid for, corner cutting past deep water, thicket blocks sight but not movement, chasm blocks movement but not sight.
-- Scenarios: `terrain-water-costs-2.json`, `terrain-cheaper-route-wins.json`, `terrain-stops-short.json`, `terrain-chasm-sight-not-move.json`, `terrain-thicket-hides.json`, `terrain-charge-in-points.json`, `ai-goes-around-marsh.json`.
+- Scenarios: `body-passable-costs-extra.json` (ally and enemy bodies), `body-cant-end-on.json`, `body-path-prefers-cheaper-way-round.json`, `terrain-water-costs-2.json`, `terrain-cheaper-route-wins.json`, `terrain-stops-short.json`, `terrain-chasm-sight-not-move.json`, `terrain-thicket-hides.json`, `terrain-charge-in-points.json`, `ai-goes-around-marsh.json`.
 - `PlanValidator` shared cases (points over budget). Client legend and tooltip specs.
 - E2E: Marsh: a move across shallow water reaches half as far (the highlight shows it).
 
-**Done when:** water and rough ground halve how far you get, the AI goes round the marsh when that's cheaper, chasms can be shot across but not crossed, thickets hide whoever is behind them, and the client and server agree on every path (fixtures green on both sides).
+**Done when:** you can step over a fallen friend or foe at a cost, water and rough ground halve how far you get, the AI goes round the marsh when that's cheaper, chasms can be shot across but not crossed, thickets hide whoever is behind them, and the client and server agree on every path (fixtures green on both sides).
 
 ---
 
 ## PR 6 — Elevation (3M.4)
-
-*Before this PR: lock `ELEVATION.md` (M21) and M22.*
 
 ### Rules
 
@@ -652,7 +672,7 @@ At the end of each PR, as the feature lands:
 - `TICK_RESOLUTION.md`: Decision 6 (path-based movement: allies pass through, enemies block, no head-on enemy swaps, nobody ends on a shared cell (PR 0); the pathfinder, tie-break, no corner cutting; quirk 8 resolved); the tick-loop pseudocode (Channeling recomputed after Movement).
 - `ABILITIES.md`: A4 (line of sight in the single reach check; the height range bonus), `maxCells` as movement points.
 - `MAGIC_SYSTEM.md`: open questions 1 and 2 answered (M17); the threshold effect value format (M18); implementation sequencing table marks.
-- `DEFEAT_AND_INCAPACITATION.md`: bodies blocking (quirk 9, its open question 8) per B1's choice.
+- `DEFEAT_AND_INCAPACITATION.md`: bodies (quirk 9, its open question 8): passable at a movement cost from PR 5, never a place to end a move.
 - `ELEVATION.md`: status → locked, with M22's change to §5.5.
 - `Scenarios/README.md`: `terrain`, `leyPoints`, `resonance`, `heights`, `expect.paths`, new event-log lines.
 - `docs/smoke-test.md`: camera, a map preset, a line-of-sight check, a ley point bonus, a slope.
@@ -662,7 +682,7 @@ At the end of each PR, as the feature lands:
 ## Risks & notes
 
 - **PR 0 changes old scripted outcomes only where enemies swapped head-on.** Allies passing through is new behaviour that no existing scenario relies on (none of them blocks an ally on purpose; check `RoundResolverTests`' blocking cases, which use unsided combatants). The back-up pass is the subtle part: keep `CellsMoved`, reaction steps and the reported path consistent, and let the property test find the cases nobody thought of.
-- **Keep the old paths on open maps.** M9 is what keeps 144 scenarios, the characterization tests and the seeded E2E stable through PR 2. Land the pathfinder behind the open-map fixture first, run the whole suite, and only then delete `ComputeChebyshevPath`. If any existing test changes in PR 2, the tie-break is wrong.
+- **Old tests will move in PR 2, and that's allowed (M9).** Land the pathfinder behind the open-map fixture first (no combatants in the way: paths must equal the old ones), run the whole suite, and sort the failures into two piles: a mover now going round a standing enemy (expected: update with a comment) and anything else (a tie-break bug: fix the pathfinder). Only then delete `ComputeChebyshevPath`.
 - **Client / server drift** is the biggest ongoing risk of this phase: three pure functions (paths, line of sight, and from PR 4 the bonus preview) now live in both languages. Every rule goes into a shared fixture first, and the client never hard-codes a number the server sends (terrain costs, ley power).
 - **Playwright and panning.** Playwright scrolls elements into view, but not through a CSS transform. Keep the existing presets at sizes that fit at the default zoom, and give large-map E2E steps an explicit "center on" or "fit" first. A test helper `focusCell(page, x, y)` that centers the camera on a cell will save trouble.
 - **Click vs. drag.** Primary-button drag to pan shares the button with planning clicks; the 5 px threshold has to be right on touchpads too. If it isn't, fall back to middle-drag and keys only.

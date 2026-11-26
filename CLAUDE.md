@@ -25,7 +25,7 @@ Phase 3A (simultaneous planning → tick-based resolution → GM enemy planning)
 
 ### Roadmap
 - `docs/roadmap/ROADMAP_STRATEGIC.md` — High-level plan: what to build, in what order, data contracts per slice.
-- `docs/roadmap/SPRINT_3M.md` — Sprint doc for Phase 3M Maps & Terrain (not started): a PR 0 movement fix (allies pass through each other, no stacking) then all five slices in six PRs (large maps & camera → map files, walls & pathfinding → line of sight → ley points & resonance → terrain types → elevation), decisions B1–B5 and M1–M24 (some to confirm), contracts, tests.
+- `docs/roadmap/SPRINT_3M.md` — Sprint doc for Phase 3M Maps & Terrain (not started): a PR 0 movement fix (allies pass through each other, no stacking) then all five slices in six PRs (large maps & camera → map files, walls & pathfinding → line of sight → ley points & resonance → terrain types → elevation), decisions B1–B5 and M1–M24 (locked except M15–M19, which wait for a ley points & resonance design spike), order of work, contracts, tests.
 - `docs/roadmap/SPRINT_3B6.md` — Sprint doc for 3B.6 Prepared Reactions & Opportunity Attacks (complete): decisions X1–X16, PR plan, contracts, tests, and what changed in each PR.
 - `docs/roadmap/SPRINT_3B4.md` — Sprint doc for 3B.4 Conditions & Status Effects (complete): decisions C1–C14, PR plan, contracts, tests, and what changed in each PR.
 - `docs/roadmap/SPRINT_3B3.md` — Sprint doc for 3B.3 Abilities & Cooldowns (complete): PR plan, contracts, tests, and what changed in each PR.
