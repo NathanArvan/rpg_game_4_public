@@ -237,7 +237,7 @@ For melee, line of sight only ever matters in one case: two diagonal neighbours 
 
 ### Ley points & resonance (3M.5)
 
-> **Waiting for the design spike.** Ley points and resonance get a design spike before any implementation (**Order of work**, step 2), to define the concepts clearly: what a ley point and a resonance are, what they boost, how Channeling works, and how they show on screen. Its output (a design doc, or a rewrite of the relevant parts of `MAGIC_SYSTEM.md`) replaces M15–M19 below. They stay here as input to the spike, not as decisions.
+> **Waiting for the design spike.** Ley points and resonance get a design spike before any implementation (**Order of work**, step 2), to define the concepts clearly: what a ley point and a resonance are, what they boost, how Channeling works, and how they show on screen. The spike is `docs/design/LEY_LINES.md` (draft): ley points and resonance merge into one concept, and each character's **ley affinity** decides what ley energy does for them. Once it's locked it replaces M15–M19 below. They stay here as input to the spike, not as decisions.
 
 #### M15. Map data: static ley points and one resonance profile
 
