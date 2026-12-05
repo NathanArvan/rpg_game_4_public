@@ -26,9 +26,11 @@ public class PathfinderTests
     {
         var c = SharedCases.Value.Cases.Single(x => x.Name == name);
         var map = c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(c.Grid![0], c.Grid[1]);
+        var bodies = (c.Bodies ?? []).Select(Cell).ToHashSet();
         var obstacles = new PathObstacles(
             (c.Blocked ?? []).Select(Cell).ToHashSet(),
-            (c.NoEnd ?? []).Select(Cell).ToHashSet());
+            (c.NoEnd ?? []).Select(Cell).Concat(bodies).ToHashSet(),
+            bodies);
         var from = Cell(c.From);
         var to = Cell(c.To);
 
@@ -40,6 +42,25 @@ public class PathfinderTests
         Assert.Equal(expected, path);
         if (c.Mode != "toward")
             Assert.Equal(c.Cost, Pathfinder.Cost(map, from, to, obstacles));
+    }
+
+    [Fact]
+    public void TerrainTable_MatchesTheFixture()
+    {
+        // contracts/terrain-types.json is what the client's shared-fixture specs path with (SPRINT_3M M20).
+        var path = Path.Combine(AppContext.BaseDirectory, "terrain-types.json");
+        var file = JsonSerializer.Deserialize<TerrainFile>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal(
+            RulesConfig.Terrain.Select(t => new TerrainRow(t.Code.ToString(), t.Name, t.MoveCost, t.BlocksMovement, t.BlocksSight)),
+            file.TerrainTypes);
+        Assert.Equal(RulesConfig.BodyMoveCost, file.BodyMoveCost);
+    }
+
+    [Fact]
+    public void Terrain_FlagsAndCostsAgree()
+    {
+        foreach (var t in RulesConfig.Terrain)
+            Assert.Equal(t.BlocksMovement, t.MoveCost is null);
     }
 
     [Fact]
@@ -93,7 +114,7 @@ public class PathfinderTests
     [Fact]
     public void Parse_NamesTheBadRowAndColumn()
     {
-        Assert.Contains("row 1, column 2", Assert.Throws<FormatException>(() => BattleMap.Parse(["....", "..x."])).Message);
+        Assert.Contains("row 1, column 2", Assert.Throws<FormatException>(() => BattleMap.Parse(["....", "..?."])).Message);
         Assert.Contains("row 1 is 3 cells long", Assert.Throws<FormatException>(() => BattleMap.Parse(["....", "..."])).Message);
         Assert.Throws<FormatException>(() => BattleMap.Parse([]));
     }
@@ -115,5 +136,9 @@ public class PathfinderTests
 
     private sealed record Case(
         string Name, List<string>? Terrain, int[]? Grid, int[] From, int[] To, List<int[]>? Blocked, List<int[]>? NoEnd,
-        string? Mode, List<int[]>? Path, int? Cost);
+        List<int[]>? Bodies, string? Mode, List<int[]>? Path, int? Cost);
+
+    private sealed record TerrainFile(List<TerrainRow> TerrainTypes, int BodyMoveCost);
+
+    private sealed record TerrainRow(string Code, string Name, int? MoveCost, bool BlocksMovement, bool BlocksSight);
 }

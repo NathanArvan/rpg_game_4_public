@@ -1,0 +1,22 @@
+{
+  // 3M PR 5 (SPRINT_3M M20): terrain types on the Marsh map. Water and rough ground cost 2 movement a cell, so wading
+  // halves how far you get; the deep pool can be shot across but only crossed by the plank bridge; the goblin archer
+  // shelters behind a row of thickets, which block sight but can be walked through. Bodies can be stepped over for one
+  // extra movement. The goblins take the cheapest way round.
+  // E2E: the Bruiser at (3,14) stands on the marsh's shore (see Maps/marsh.json). Keep it there.
+  "id": "marsh",
+  "name": "Marsh",
+  "description": "Terrain: wade through water and rough ground (2 movement a cell), shoot across the deep pool, hide behind thickets.",
+  "order": 13,
+  "map": "marsh",
+  "combatants": [
+    { "name": "Bruiser",       "side": "party", "profile": "bruiser",    "at": [3, 14] },
+    { "name": "Skirmisher",    "side": "party", "profile": "skirmisher", "at": [2, 16] },
+    { "name": "Scout",         "side": "party", "profile": "scout",      "at": [2, 12], "abilities": ["twin_shot", "dash"] },
+    { "name": "Goblin 1",      "side": "enemy", "profile": "grunt",      "at": [20, 2] },
+    { "name": "Goblin 2",      "side": "enemy", "profile": "grunt",      "at": [16, 2] },
+    { "name": "Goblin 3",      "side": "enemy", "profile": "grunt",      "at": [22, 3] },
+    { "name": "Goblin Archer", "side": "enemy", "profile": "grunt",      "at": [23, 4], "rangedAccuracy": 2, "abilities": ["twin_shot"] },
+    { "name": "Brute",         "side": "enemy", "profile": "brute",      "at": [18, 1] }
+  ]
+}

@@ -5,7 +5,7 @@ import {
   estimateMoveToTarget, isMoveType, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
 } from '../../../state/encounter/plan-queue';
 import { Position } from '../../../state/map/map.state.model';
-import { BattleGrid, blankGrid, gridFromTerrain, hasWalls, isPassable, PathObstacles, pathToward, reachable } from '../../../rules/pathfinder';
+import { BattleGrid, gridFor, hasSightBlockers, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
 import { lineOfSightClear } from '../../../rules/line-of-sight';
 
 /**
@@ -24,6 +24,8 @@ export interface HighlightInput {
   height: number;
   /** The map's terrain rows (3M.2); empty for a blank map. Walls take no highlights. */
   terrain?: readonly string[];
+  /** The server's terrain table (3M PR 5): what each code costs and blocks. */
+  terrainTypes?: readonly TerrainInfo[];
   /** In combatant order: the first one on a cell is the one there (as the grid's tokenAt finds it). */
   combatants: readonly Combatant[];
   /** Planning positions: where moves are measured from and threats stand. */
@@ -105,7 +107,7 @@ export function outOfSightFrom(
   positions: Readonly<Record<string, Position>>, ability: AbilityDto | null,
 ): Map<string, string> {
   const hidden = new Map<string, string>();
-  if (!hasWalls(grid)) return hidden;
+  if (!hasSightBlockers(grid)) return hidden;
   for (const c of combatants) {
     const at = positions[c.id];
     if (!at || c.id === planner.id) continue;
@@ -126,7 +128,7 @@ export function sightWarning(
   grid: BattleGrid, planner: Combatant, queue: readonly PlannedActionEntry[],
   positions: Readonly<Record<string, Position>>,
 ): string | null {
-  if (!hasWalls(grid) || !positions[planner.id]) return null;
+  if (!hasSightBlockers(grid) || !positions[planner.id]) return null;
   for (let i = 0; i < queue.length; i++) {
     const a = queue[i];
     const ids = a.targetCombatantIds?.length ? a.targetCombatantIds : a.targetCombatantId ? [a.targetCombatantId] : [];
@@ -161,30 +163,37 @@ export function threatText(names: readonly string[]): string {
 }
 
 /**
- * What `self`'s paths go around (SPRINT_3M M8), from planning positions: standing enemies and bodies block, standing
- * allies can be passed through but not ended on. Sides by combatant type, as on the server for now.
+ * What `self`'s paths go around (SPRINT_3M M8), from planning positions: standing enemies block; standing allies can be
+ * passed through but not ended on; bodies (any side, 3M PR 5) can be passed through at +1 movement but not ended on.
+ * Sides by combatant type, as on the server for now.
  */
 export function obstaclesFor(self: Combatant, combatants: readonly Combatant[], positions: Readonly<Record<string, Position>>): PathObstacles {
   const blocked = new Set<string>();
   const noEnd = new Set<string>();
+  const bodies = new Set<string>();
   for (const c of combatants) {
     const p = positions[c.id];
     if (!p || c.id === self.id) continue;
-    if (c.status === 'standing' && c.combatantType === self.combatantType) noEnd.add(cellKey(p.x, p.y));
-    else blocked.add(cellKey(p.x, p.y));
+    const key = cellKey(p.x, p.y);
+    if (c.status !== 'standing') bodies.add(key);
+    else if (c.combatantType === self.combatantType) noEnd.add(key);
+    else blocked.add(key);
   }
-  for (const key of blocked) noEnd.delete(key);
-  return { blocked, noEnd };
+  for (const key of bodies) noEnd.add(key);
+  for (const key of blocked) { noEnd.delete(key); bodies.delete(key); }
+  return { blocked, noEnd, bodies };
 }
 
-/** The map as the pathfinder sees it. */
-export function gridOf(width: number, height: number, terrain: readonly string[] | undefined): BattleGrid {
-  return terrain?.length ? gridFromTerrain(terrain) : blankGrid(width, height);
+/** The map as the pathfinder sees it (terrain rows and the server's terrain table). */
+export function gridOf(
+  width: number, height: number, terrain: readonly string[] | undefined, terrainTypes?: readonly TerrainInfo[],
+): BattleGrid {
+  return gridFor(terrain, width, height, terrainTypes);
 }
 
 export function computeHighlights(input: HighlightInput): GridHighlights {
   const { width, height, combatants, positions } = input;
-  const grid = gridOf(width, height, input.terrain);
+  const grid = gridOf(width, height, input.terrain, input.terrainTypes);
   const occupants = occupantsByCell(combatants, input.shownPositions);
   const walk = (c: Combatant, queue: readonly PlannedActionEntry[]) =>
     walkQueue(positions[c.id], queue, c.abilities, c.movementRange, positions, grid);

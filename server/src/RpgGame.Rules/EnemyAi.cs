@@ -63,12 +63,13 @@ public static class EnemyAi
 
         // Cells held by anyone who won't be walking away this round, with the holder's team: everyone except AI
         // combatants. (AI combatants are added back below if they end up not moving.) A walk may pass through an
-        // ally's cell but not end there (SPRINT_3M B5). Defeated bodies block everyone (team ""), as in the
-        // resolver. Players might move away, but the AI doesn't try to predict that.
+        // ally's cell but not end there (SPRINT_3M B5). A body can be passed through by anyone (at a cost, M20) but never
+        // ended on (BodyMarker); two combatants on one cell block everyone (team ""). Players might move away, but the
+        // AI doesn't try to predict that.
         // (Not ToDictionary: a state saved before the stacking fix can still have two combatants on one cell.)
         var blockers = new Dictionary<GridPosition, string>();
         foreach (var c in state.Combatants.Where(c => c.Position.HasValue && (!aiSet.Contains(c.Id) || c.IsDefeated)))
-            blockers[c.Position!.Value] = c.IsDefeated || blockers.ContainsKey(c.Position!.Value) ? "" : c.Team;
+            blockers[c.Position!.Value] = blockers.ContainsKey(c.Position!.Value) ? "" : c.IsDefeated ? BodyMarker : c.Team;
         var occupied = state.Combatants
             .Where(c => c.Position.HasValue)
             .Select(c => c.Position!.Value)
@@ -262,7 +263,7 @@ public static class EnemyAi
         // On a map with walls (3M PR 3), a movement trigger only fires on a cell the watcher sees: some floor cell within
         // its range that the enemy could get to (by distance) must be in sight.
         bool CouldStepIntoView((GridPosition At, int Distance, int Move) e, int range) =>
-            !state.Map.HasWalls || CellsWithin(state.Map, at, range).Any(c =>
+            !state.Map.HasSightBlockers || CellsWithin(state.Map, at, range).Any(c =>
                 c.ChebyshevDistanceTo(e.At) <= e.Move && Sees(state, at, c));
         bool EnemyInReach() => living.Any(c => InReach(state, at, c.Position!.Value, config));
         bool HurtAllyUnderAttack(int range) => state.Combatants.Any(ally =>
@@ -334,7 +335,8 @@ public static class EnemyAi
                     c => !occupied.Contains(c), obstacles) is not { } end || end == from)
                 continue;
             int cap = move.UsesMovementBudget ? Math.Min(move.MaxCells, self.Profile.MovementRange) : move.MaxCells;
-            if (Pathfinder.Path(state.Map, from, end, obstacles) is not { } path || path.Count - 1 > cap) continue;
+            if (Pathfinder.Path(state.Map, from, end, obstacles) is not { } path
+                || Pathfinder.CostOf(state.Map, path, obstacles) > cap) continue;
             if (PathIsClear(path, self.Team, blockers, reservedPaths)) return (ability, path);
         }
         return null;
@@ -615,7 +617,7 @@ public static class EnemyAi
     /// </summary>
     private static CombatantState? FindTarget(EncounterState state, CombatantState self, GridPosition from)
     {
-        var costs = state.Map.HasWalls ? Pathfinder.Reachable(state.Map, from, int.MaxValue) : null;
+        var costs = state.Map.IsPlain ? null : Pathfinder.Reachable(state.Map, from, int.MaxValue);
         int? Cost(GridPosition p) => costs is null ? from.ChebyshevDistanceTo(p) : costs.TryGetValue(p, out var c) ? c : null;
         return state.Combatants
             .Select((c, index) => (c, index))
@@ -687,9 +689,12 @@ public static class EnemyAi
         return ordered.Count > 0 ? Pathfinder.Path(map, from, ordered[0], obstacles) : null;
     }
 
+    /// <summary>The blockers entry for a body's cell: anyone may pass, nobody may end there (SPRINT_3M B1, M20).</summary>
+    private const string BodyMarker = "\0body";
+
     /// <summary>
-    /// Whether a walk gets through: no cell on it is held by an enemy or a body (an ally's cell can be passed through,
-    /// SPRINT_3M B1, but not ended on), and it never steps onto the cell another AI walker is on at that moment.
+    /// Whether a walk gets through: no cell on it is held by an enemy (an ally's cell or a body can be passed through,
+    /// SPRINT_3M B1, M20, but not ended on), and it never steps onto the cell another AI walker is on at that moment.
     /// </summary>
     private static bool PathIsClear(
         List<GridPosition> path, string team, Dictionary<GridPosition, string> blockers, List<List<GridPosition>> reservedPaths)
@@ -697,7 +702,7 @@ public static class EnemyAi
         for (int step = 1; step < path.Count; step++)
         {
             if (blockers.TryGetValue(path[step], out var holderTeam)
-                && (step == path.Count - 1 || team.Length == 0 || holderTeam != team))
+                && (step == path.Count - 1 || (holderTeam != BodyMarker && (team.Length == 0 || holderTeam != team))))
                 return false;
             foreach (var other in reservedPaths)
             {

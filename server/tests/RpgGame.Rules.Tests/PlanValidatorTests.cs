@@ -43,7 +43,7 @@ public partial class PlanValidatorTests
         Assert.True(Check(Profile(move: 6), PlannedAction.Move(3, 0), PlannedAction.Move(3, 3)).IsValid);
         var tooFar = Check(Profile(move: 5), PlannedAction.Move(3, 0), PlannedAction.Move(3, 3));
         Assert.False(tooFar.IsValid);
-        Assert.Contains("maximum range (5 squares)", tooFar.Error);
+        Assert.Equal("(3, 3) costs 3 movement; you have 2 left.", tooFar.Error);
     }
 
     [Fact]

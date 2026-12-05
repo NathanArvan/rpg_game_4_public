@@ -1,0 +1,23 @@
+{
+  // SPRINT_3M M13, M20 (3M PR 5): a thicket ('T') blocks line of sight like a wall but can be walked through (cost 2).
+  // The archer behind it can't see the goblin: the shot is wasted for no line of sight. The scout steps into the
+  // thicket (2 points) and out the other side.
+  "description": "Terrain: a thicket hides whoever is behind it, but can be walked through",
+  "terrain": [
+    ".....",
+    "..T..",
+    "....."
+  ],
+  "combatants": [
+    { "id": "Archer", "side": "party", "at": [0, 1] },
+    { "id": "Scout",  "side": "party", "at": [1, 2], "move": 3 },
+    { "id": "Goblin", "side": "enemy", "at": [4, 1] }
+  ],
+  "plans": { "Archer": ["ranged Goblin"], "Scout": ["move 3,1"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Scout": [3, 1] },
+    "hp": { "Goblin": 20 },
+    "events": ["t1 Archer ranged Goblin: wasted no_line_of_sight"]
+  }
+}

@@ -2,9 +2,11 @@ import { PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { DEFAULT_AP_COSTS, entry } from '../../../state/encounter/plan-queue';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import { Position } from '../../../state/map/map.state.model';
-import { makeAbility, makeCombatant } from '../../../testing/builders';
+import { makeAbility, makeCombatant, TERRAIN_TYPES } from '../../../testing/builders';
 import { gridFromTerrain } from '../../../rules/pathfinder';
-import { HighlightInput, cellKey, computeHighlights, noSightText, occupantsByCell, sightWarning, threatText } from './grid-highlights';
+import {
+  HighlightInput, cellKey, computeHighlights, noSightText, obstaclesFor, occupantsByCell, sightWarning, threatText,
+} from './grid-highlights';
 
 describe('grid highlights (SPRINT_3M M2)', () => {
   const hero = makeCombatant({ id: 'hero', characterName: 'Hero', movementRange: 2, maxAp: 4 });
@@ -22,6 +24,32 @@ describe('grid highlights (SPRINT_3M M2)', () => {
     expect(keys(hl.inRange)).toEqual(keys(['1,0', '2,0', '0,1', '1,1', '2,1', '0,2', '1,2']));
     expect(hl.classes['1,1']).toBe('in-range');
     expect(hl.classes['2,2']).toBeUndefined();
+  });
+
+  it('shows reachable cells by movement points over terrain (3M PR 5)', () => {
+    // Shallow water costs 2: with 2 points the hero gets one cell into it, two along the dry row.
+    const hl = computeHighlights(input({
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 9, y: 9 } },
+      terrain: ['....', '~~~~', '~~~~', '....'], terrainTypes: TERRAIN_TYPES,
+    }));
+    expect(keys(hl.inRange)).toEqual(keys(['1,0', '2,0', '0,1', '1,1']));
+  });
+
+  it('lets paths cross bodies at a cost but never end on one (3M PR 5)', () => {
+    const body = makeCombatant({ id: 'body', combatantType: 'monster', status: 'dead' });
+    const ally = makeCombatant({ id: 'ally', status: 'downed' });
+    const obstacles = obstaclesFor(hero, [hero, goblin, body, ally],
+      { hero: { x: 0, y: 0 }, goblin: { x: 5, y: 5 }, body: { x: 1, y: 0 }, ally: { x: 0, y: 1 } });
+    expect([...obstacles.blocked]).toEqual(['5,5']);
+    expect(keys(obstacles.bodies!)).toEqual(['0,1', '1,0']);
+    expect(keys(obstacles.noEnd)).toEqual(['0,1', '1,0']);
+
+    // In a corridor, with 2 points: crossing the body at (1,0) costs 2, so (2,0) is out of reach and (1,0) isn't an end.
+    const hl = computeHighlights(input({
+      combatants: [hero, goblin, body], terrain: ['....', '####'], terrainTypes: TERRAIN_TYPES,
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 3, y: 0 }, body: { x: 1, y: 0 } },
+    }));
+    expect(hl.inRange.size).toBe(0);
   });
 
   it('measures from where the queued moves end, with the cells they used taken off', () => {

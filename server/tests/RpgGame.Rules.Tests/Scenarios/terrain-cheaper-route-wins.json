@@ -1,0 +1,19 @@
+{
+  // SPRINT_3M M8, M20 (3M PR 5): the pathfinder takes the cheapest path, not the shortest. Straight across the water
+  // from (0,1) to (4,1) costs 8; round by the dry top row it's (1,0),(2,0),(3,0),(4,1) = 4.
+  "description": "Terrain: a longer dry route beats a short wet one",
+  "terrain": [
+    ".....",
+    ".~~~.",
+    ".~~~."
+  ],
+  "combatants": [
+    { "id": "Hero", "side": "party", "at": [0, 1] }
+  ],
+  "plans": { "Hero": ["move 4,1"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [4, 1] },
+    "paths": { "Hero": [[0, 1], [1, 0], [2, 0], [3, 0], [4, 1]] }
+  }
+}

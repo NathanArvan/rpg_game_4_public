@@ -1,5 +1,6 @@
 import { Camera, CELL_PX, Size } from './camera';
 import { LeyCell, LeyField, LeyPointSpec, lineCells } from '../../../rules/ley-field';
+import { TerrainInfo, describeTerrain } from '../../../rules/pathfinder';
 
 /**
  * Draws the map's background layer (SPRINT_3M M2) on a canvas the size of the viewport, for the part of the map the
@@ -7,8 +8,9 @@ import { LeyCell, LeyField, LeyPointSpec, lineCells } from '../../../rules/ley-f
  * the map changes, never for planning clicks or playback beats.
  *
  * PR 1 draws the floor and grid lines; PR 2 the walls; PR 4 the ley points (a glow per cell, coloured by aspect, brighter
- * with power; line-shaped ones as a band along their cells; two aspects in a cell striped). Later passes go here: terrain
- * fills (PR 5), height shading and edges (PR 6).
+ * with power; line-shaped ones as a band along their cells; two aspects in a cell striped); PR 5 the terrain types (a
+ * fill and a pattern per type: water ripples, rough dots, thicket hatching, a dark chasm). Height shading and edges
+ * (PR 6) go here later.
  */
 
 export interface MapLayers {
@@ -20,6 +22,56 @@ export interface MapLayers {
   ley?: LeyField;
   /** The ley points as authored, for the bands along line-shaped ones. */
   leyPoints?: readonly LeyPointSpec[];
+}
+
+/**
+ * How each terrain code is drawn (3M PR 5): a fill and a pattern. Looks only: costs and flags come from the server's
+ * table (`MapDto.terrainTypes`). A code with no style here is drawn in the fallback grey.
+ */
+export interface TerrainStyle {
+  fill: string;
+  /** Colour of the pattern drawn over the fill. */
+  ink: string;
+  pattern: 'ripples' | 'dots' | 'hatch' | 'void' | 'none';
+}
+
+export const TERRAIN_STYLES: Readonly<Record<string, TerrainStyle>> = {
+  ',': { fill: '#d6c69a', ink: '#9c8a5c', pattern: 'dots' },
+  '~': { fill: '#a9d6ea', ink: '#5fa3c4', pattern: 'ripples' },
+  '=': { fill: '#3f7fae', ink: '#a9d6ea', pattern: 'ripples' },
+  'T': { fill: '#7fa85e', ink: '#3f6a2a', pattern: 'hatch' },
+  'x': { fill: '#2b2420', ink: '#000000', pattern: 'void' },
+};
+
+export const FALLBACK_TERRAIN_STYLE: TerrainStyle = { fill: '#bdbdbd', ink: '#757575', pattern: 'none' };
+
+/** How a terrain code is drawn. */
+export function terrainStyle(code: string): TerrainStyle {
+  return TERRAIN_STYLES[code] ?? FALLBACK_TERRAIN_STYLE;
+}
+
+/** One row of the terrain legend (3M PR 5). */
+export interface LegendEntry {
+  code: string;
+  fill: string;
+  ink: string;
+  /** "Shallow water — costs 2". */
+  text: string;
+}
+
+/**
+ * The legend for a map (3M PR 5): every terrain type its rows use other than floor, in the server table's order, with
+ * its swatch and what it costs or blocks. Empty for an all-floor map.
+ */
+export function terrainLegend(terrain: readonly string[], types: readonly TerrainInfo[]): LegendEntry[] {
+  const used = new Set(terrain.join(''));
+  return types
+    .filter(t => t.code !== '.' && used.has(t.code))
+    .map(t => {
+      const style = t.code === '#' ? { fill: DEFAULT_PALETTE.wall, ink: DEFAULT_PALETTE.wallEdge } : terrainStyle(t.code);
+      const text = t.code === '#' ? 'Wall — blocks movement and sight' : describeTerrain(t) ?? t.name;
+      return { code: t.code, fill: style.fill, ink: style.ink, text };
+    });
 }
 
 /** Glow colour per aspect (3M.5); raw ley energy is a pale gold. */
@@ -96,6 +148,8 @@ export function drawMap(
   ctx.fillStyle = palette.floor;
   ctx.fillRect(left, top, right - left, bottom - top);
 
+  drawTerrain(ctx, map, cam, range, size);
+
   // Grid lines between cells, snapped to half pixels so 1px lines stay crisp.
   ctx.strokeStyle = palette.line;
   ctx.lineWidth = 1;
@@ -171,6 +225,73 @@ function drawLey(
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+}
+
+/** The visible terrain cells other than floor and wall (3M PR 5), in visible-range order. */
+export function visibleTerrain(map: MapLayers, range: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number; code: string }[] {
+  const cells: { x: number; y: number; code: string }[] = [];
+  const rows = map.terrain ?? [];
+  for (let y = range.y0; y <= range.y1; y++) {
+    const row = rows[y];
+    if (!row) continue;
+    for (let x = range.x0; x <= range.x1; x++) {
+      const code = row[x];
+      if (code && code !== '.' && code !== '#') cells.push({ x, y, code });
+    }
+  }
+  return cells;
+}
+
+/** Terrain types (3M PR 5): each cell's fill, then its pattern. Drawn under the grid lines, ley glow and walls. */
+function drawTerrain(
+  ctx: CanvasRenderingContext2D, map: MapLayers, cam: Camera, range: { x0: number; y0: number; x1: number; y1: number }, size: number,
+): void {
+  const cells = visibleTerrain(map, range);
+  if (cells.length === 0) return;
+  for (const { x, y, code } of cells) {
+    ctx.fillStyle = terrainStyle(code).fill;
+    ctx.fillRect(cam.x + x * size, cam.y + y * size, size, size);
+  }
+  const unit = size / 8;
+  ctx.lineWidth = Math.max(1, size / 24);
+  for (const { x, y, code } of cells) {
+    const style = terrainStyle(code);
+    const left = cam.x + x * size, top = cam.y + y * size;
+    ctx.strokeStyle = style.ink;
+    ctx.fillStyle = style.ink;
+    switch (style.pattern) {
+      case 'ripples':
+        ctx.beginPath();
+        for (const row of [2.5, 5.5]) {
+          const sy = top + row * unit;
+          ctx.moveTo(left + unit, sy);
+          ctx.quadraticCurveTo(left + 2.5 * unit, sy - unit, left + 4 * unit, sy);
+          ctx.quadraticCurveTo(left + 5.5 * unit, sy + unit, left + 7 * unit, sy);
+        }
+        ctx.stroke();
+        break;
+      case 'dots':
+        for (const [dx, dy] of [[2, 2], [6, 3], [3, 6], [6.5, 6.5], [4.5, 4.5]]) {
+          ctx.fillRect(left + dx * unit - unit / 3, top + dy * unit - unit / 3, unit * 0.66, unit * 0.66);
+        }
+        break;
+      case 'hatch':
+        ctx.beginPath();
+        for (let i = 1; i < 8; i += 2) {
+          ctx.moveTo(left + i * unit, top + size);
+          ctx.lineTo(left + size, top + i * unit);
+          ctx.moveTo(left, top + i * unit);
+          ctx.lineTo(left + i * unit, top);
+        }
+        ctx.stroke();
+        break;
+      case 'void':
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(left + unit, top + unit, size - 2 * unit, size - 2 * unit);
+        ctx.globalAlpha = 1;
+        break;
+    }
+  }
 }
 
 /** The visible wall cells (3M.2), in visible-range order. */

@@ -15,7 +15,7 @@
   //                             takes: flat is added, then percent scales it (rounded down, never below
   //                             0). -50 = resistant, +50 = vulnerable, -100 = immune. tags: only damage
   //                             from a source with one of them (empty = all damage)
-  //               movement      ± cells of movement per round, from the next planning phase
+  //               movement      ± movement points per round, from the next planning phase
   //               ap            ± AP per round, from the next planning phase
   //               periodic      { "kind": "damage" | "heal", "die": "d4", "bonus": 0 } at the end of
   //                             every round (3B.4 PR 2)
@@ -76,12 +76,12 @@
     },
     {
       "id": "slowed", "name": "Slowed", "harmful": true,
-      "description": "2 fewer cells of movement each round.",
+      "description": "2 less movement each round.",
       "modifiers": { "movement": -2 }
     },
     {
       "id": "hasted", "name": "Hasted", "harmful": false,
-      "description": "2 more cells of movement and 1 more AP each round.",
+      "description": "2 more movement and 1 more AP each round.",
       "modifiers": { "movement": 2, "ap": 1 }
     },
     {

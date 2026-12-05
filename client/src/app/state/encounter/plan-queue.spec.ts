@@ -6,7 +6,7 @@ import {
   abilityCellError, abilityTakesCell, estimateMoveToTarget, walkQueue, blockOf, entryMoves, skipsRoundReason, provokedBy, isMoveType,
   isPrepared, queuedPrepared, validatePlan, PREPARED_NOT_LAST,
 } from './plan-queue';
-import { makeAbility, makePreparedAbility } from '../../testing/builders';
+import { makeAbility, makePreparedAbility, TERRAIN_TYPES } from '../../testing/builders';
 
 const move = (x: number, y: number): PlannedActionEntry => entry('move', { targetCell: { x, y } });
 const melee = (id: string): PlannedActionEntry => entry('melee_attack', { targetCombatantId: id });
@@ -148,10 +148,20 @@ describe('multi-target abilities (3B.3)', () => {
 
     it('checks a Dash cell like the server (maxCells from where the moves end, on the grid)', () => {
       expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 9, y: 0 }, 6, 6, blankGrid(20, 20))).toBeNull();
-      expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 10, y: 0 }, 6, 6, blankGrid(20, 20))).toBe('Dash moves at most 3 squares.');
+      expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 10, y: 0 }, 6, 6, blankGrid(20, 20))).toBe('Dash moves at most 3 movement; (10, 0) costs 4.');
       expect(abilityCellError(dash, { x: 0, y: 0 }, { x: -1, y: 0 }, 0, 6, blankGrid(20, 20))).toBe('Target cell is out of bounds (0–19, 0–19).');
       const budgeted: AbilityDto = { ...dash, move: { to: 'cell', maxCells: 3, usesMovementBudget: true } };
-      expect(abilityCellError(budgeted, { x: 5, y: 0 }, { x: 7, y: 0 }, 5, 6, blankGrid(20, 20))).toContain('exceed maximum range');
+      expect(abilityCellError(budgeted, { x: 5, y: 0 }, { x: 7, y: 0 }, 5, 6, blankGrid(20, 20))).toBe('(7, 0) costs 2 movement; you have 1 left.');
+    });
+
+    it('measures moves in movement points over terrain (3M PR 5)', () => {
+      const marsh = gridFromTerrain(['.~~,..'], TERRAIN_TYPES);
+      // (1,0) and (2,0) are water, (3,0) rough ground: 2 points each.
+      expect(moveCellsUsed({ x: 0, y: 0 }, [entry('move', { targetCell: { x: 4, y: 0 } })], [], 20, {}, marsh)).toBe(7);
+      expect(abilityCellError(dash, { x: 0, y: 0 }, { x: 2, y: 0 }, 0, 6, marsh)).toBe('Dash moves at most 3 movement; (2, 0) costs 4.');
+      // Charge stops before a step the cap can't pay for: two water steps use the 4-point cap, rough ground would be 6.
+      expect(estimateMoveToTarget({ x: 0, y: 0 }, { x: 5, y: 0 }, 4, marsh)).toEqual(
+        { end: { x: 2, y: 0 }, cells: 4, path: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }] });
     });
 
     it('knows Dash takes a cell and checks the target shape', () => {

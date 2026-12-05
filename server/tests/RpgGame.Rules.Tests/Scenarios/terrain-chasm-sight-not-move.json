@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M20 (3M PR 5): a chasm ('x') and deep water ('=') block movement but not sight. The archer shoots across
+  // the chasm; the fighter can't walk over it (the map has no way round), so its move to the far side stays put.
+  "description": "Terrain: a chasm can be shot across but not crossed",
+  "terrain": [
+    "..x..",
+    "..x..",
+    "..=.."
+  ],
+  "combatants": [
+    { "id": "Archer",  "side": "party", "at": [0, 1], "rangedAccuracy": 5 },
+    { "id": "Fighter", "side": "party", "at": [1, 0] },
+    { "id": "Goblin",  "side": "enemy", "at": [4, 1], "dodge": 10, "hp": 20 }
+  ],
+  "plans": { "Archer": ["ranged Goblin"], "Fighter": ["move 3,0"] },
+  "dice": [15, 4],
+  "expect": {
+    "positions": { "Fighter": [1, 0] },
+    "hp": { "Goblin": 16 }
+  }
+}

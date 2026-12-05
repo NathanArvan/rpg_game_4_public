@@ -13,7 +13,7 @@ public record ConditionDto(
 
 /// <summary>What a condition changes (SPRINT_3B4 C3). Zero / null / empty means "no change".</summary>
 /// <param name="AttackKind">"any", "melee" or "ranged": which attacks <paramref name="Accuracy"/> and <paramref name="Dodge"/> apply to.</param>
-/// <param name="Movement">± cells of movement per round, from the next round.</param>
+/// <param name="Movement">± movement points per round, from the next round.</param>
 /// <param name="Ap">± AP per round, from the next round.</param>
 /// <param name="Blocks">"all" (no actions) and/or "move" (no movement).</param>
 public record ConditionModifiersDto(

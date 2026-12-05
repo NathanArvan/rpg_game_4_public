@@ -292,17 +292,17 @@ public static class RoundResolver
             if (!round.Positions.TryGetValue(combatantId, out var start)) continue;
 
             // Re-check the move against the rules (PlanningService also validates it): the path (SPRINT_3M M8,
-            // routed from where everyone stands as the tick starts) stops when the mover's movement budget for the
-            // round runs out (all moves share MovementRange cells, roadmap 3B.2, changed by conditions at the start
-            // of the round, C6).
+            // routed from where everyone stands as the tick starts) stops before a step the mover's movement points
+            // left can't pay for (all moves share MovementRange points, roadmap 3B.2 / M20, changed by conditions at the
+            // start of the round, C6).
             var mover = round.Combatants[combatantId];
-            int cellsLeft = round.MovementRange[combatantId] - round.CellsMoved.GetValueOrDefault(combatantId);
-            var (route, routeBlockedBy) = RoutePath(round, combatantId, start, target, startPositions);
-            var path = LegalPrefix(route, round.State, Math.Max(0, cellsLeft));
+            int pointsLeft = round.MovementRange[combatantId] - round.MovementSpent.GetValueOrDefault(combatantId);
+            var (route, routeBlockedBy, obstacles) = RoutePath(round, combatantId, start, target, startPositions);
+            var (path, stepCosts) = LegalPrefix(route, round.State.Map, obstacles, Math.Max(0, pointsLeft));
 
             // A move to the combatant's own cell is a mover with a one-cell path: it never steps,
             // blocks like any stationary occupant, and still reports a (stay-put) result.
-            movers.Add(new Mover(combatantId, path, mover.Speed)
+            movers.Add(new Mover(combatantId, path, stepCosts, mover.Speed)
             {
                 Disengaging = action.Type == ActionType.Disengage, RouteBlockedBy = routeBlockedBy,
             });
@@ -382,10 +382,11 @@ public static class RoundResolver
                     stepped.Add((mover, mover.FullPath[mover.CurrentStep], mover.FullPath[mover.CurrentStep + 1]));
                     mover.CurrentStep++;
                     round.Positions[mover.CombatantId] = mover.FullPath[mover.CurrentStep];
-                    // Only steps actually taken use up the movement budget; an ability's own cells
-                    // (Dash) don't.
+                    // Only steps actually taken use up the movement budget, at their cost (M20); an ability's own
+                    // movement (Dash) doesn't.
                     if (mover.UsesBudget)
-                        round.CellsMoved[mover.CombatantId] = round.CellsMoved.GetValueOrDefault(mover.CombatantId) + 1;
+                        round.MovementSpent[mover.CombatantId] = round.MovementSpent.GetValueOrDefault(mover.CombatantId)
+                            + mover.StepCosts[mover.CurrentStep - 1];
                 }
             }
 
@@ -425,7 +426,8 @@ public static class RoundResolver
     /// Whether a mover may step into <paramref name="cell"/> this step (SPRINT_3M B1), judged against everyone
     /// standing in it now. <paramref name="blockedBy"/> names whoever stops it.
     /// <list type="bullet">
-    /// <item>A body (Downed, Stable or Dead, ally or enemy) blocks (quirk 9; passable at a cost from 3M PR 5).</item>
+    /// <item>A body (Downed, Stable or Dead, ally or enemy) never blocks (3M PR 5, M20): it costs extra movement to step
+    /// onto (in the route's step costs), and nobody ends a move there (B2, <see cref="BackUpOffSharedCells"/>).</item>
     /// <item>An ally never blocks: the mover passes through, but can't end its move there (B2,
     /// <see cref="BackUpOffSharedCells"/>).</item>
     /// <item>An enemy (or anyone with no team) blocks unless it leaves the cell this same step, and not onto the
@@ -441,16 +443,13 @@ public static class RoundResolver
         var moverAt = round.Positions[moverId];
         foreach (var (occupantId, pos) in round.Positions)
         {
-            if (occupantId == moverId || pos != cell) continue;
-            if (!round.IsOut(occupantId))
-            {
-                var relation = Relations.Between(mover, round.Combatants[occupantId]);
-                if (relation == Relation.Ally) continue;
-                bool leaves = step.Desired.TryGetValue(occupantId, out var theirNext)
-                    && !step.Blocked.Contains(occupantId)
-                    && theirNext != moverAt;
-                if (leaves) continue;
-            }
+            if (occupantId == moverId || pos != cell || round.IsOut(occupantId)) continue;
+            var relation = Relations.Between(mover, round.Combatants[occupantId]);
+            if (relation == Relation.Ally) continue;
+            bool leaves = step.Desired.TryGetValue(occupantId, out var theirNext)
+                && !step.Blocked.Contains(occupantId)
+                && theirNext != moverAt;
+            if (leaves) continue;
             blockedBy = occupantId;
             return false;
         }
@@ -463,8 +462,8 @@ public static class RoundResolver
     /// cell counts as reached at step 0, so someone who didn't move is never displaced); everyone else there backs up
     /// along the path it walked, one cell at a time, which can push a later arrival off its cell in turn. It always
     /// ends: at worst everyone is back on their start cells, which were all different. A mover a reaction dropped
-    /// backs up the same way (its body lands on the last free cell it passed). Cells backed off don't count toward
-    /// the movement budget; the reported path ends where the mover ends, and it's reported as blocked by the keeper.
+    /// backs up the same way (its body lands on the last free cell it passed). A body's cell counts as taken (it was
+    /// there first, 3M PR 5). Steps backed off don't count toward the movement budget; the reported path ends where the mover ends, and it's reported as blocked by the keeper.
     /// Reactions already resolved at steps it backs up from still happened.
     /// </summary>
     private static void BackUpOffSharedCells(RoundContext round, Dictionary<string, Mover> movers)
@@ -490,7 +489,7 @@ public static class RoundResolver
                 backedUp = true;
                 mover.CurrentStep--;
                 round.Positions[id] = mover.FullPath[mover.CurrentStep];
-                if (mover.UsesBudget) round.CellsMoved[id]--;
+                if (mover.UsesBudget) round.MovementSpent[id] -= mover.StepCosts[mover.CurrentStep];
                 if (!mover.Fell)
                 {
                     mover.Stopped = true;
@@ -503,7 +502,7 @@ public static class RoundResolver
 
     /// <summary>
     /// SPRINT_3M B4, checked in debug builds (tests): after a movement step, two combatants share a cell only if
-    /// they're allies and at least one of them is moving this tick; after the phase (<paramref name="moving"/> null),
+    /// at least one of them is moving this tick and they're allies or the other is a body (3M PR 5); after the phase (<paramref name="moving"/> null),
     /// nobody shares a cell.
     /// </summary>
     [System.Diagnostics.Conditional("DEBUG")]
@@ -516,7 +515,9 @@ public static class RoundResolver
                 for (int j = i + 1; j < ids.Count; j++)
                 {
                     bool allowed = moving is not null
-                        && Relations.Between(round.Combatants[ids[i]], round.Combatants[ids[j]]) == Relation.Ally
+                        && (Relations.Between(round.Combatants[ids[i]], round.Combatants[ids[j]]) == Relation.Ally
+                            || (moving.Contains(ids[i]) && round.IsOut(ids[j]))
+                            || (moving.Contains(ids[j]) && round.IsOut(ids[i])))
                         && (moving.Contains(ids[i]) || moving.Contains(ids[j]));
                     if (!allowed)
                         throw new InvalidOperationException(
@@ -658,7 +659,7 @@ public static class RoundResolver
     /// walks to the free cell in melee reach of where the target stood as the phase began, closest
     /// to the caster (staying put if already in reach, or if the target is unknown, off the map,
     /// beyond the ability's range or has no free cell next to it). Either way the walk is capped at
-    /// the effect's <see cref="MoveEffect.MaxCells"/>, the budget left if it
+    /// the effect's <see cref="MoveEffect.MaxCells"/> movement points (M20), the points left if it
     /// <see cref="MoveEffect.UsesMovementBudget"/>, and the grid edge.
     /// </summary>
     private static Mover? AbilityMover(
@@ -684,12 +685,12 @@ public static class RoundResolver
         }
 
         var caster = round.Combatants[casterId];
-        int cells = move.MaxCells;
+        int points = move.MaxCells;
         if (move.UsesMovementBudget)
-            cells = Math.Min(cells, round.MovementRange[casterId] - round.CellsMoved.GetValueOrDefault(casterId));
-        var (route, routeBlockedBy) = RoutePath(round, casterId, start, destination, startPositions);
-        var path = LegalPrefix(route, round.State, Math.Max(0, cells));
-        return new Mover(casterId, path, caster.Speed)
+            points = Math.Min(points, round.MovementRange[casterId] - round.MovementSpent.GetValueOrDefault(casterId));
+        var (route, routeBlockedBy, obstacles) = RoutePath(round, casterId, start, destination, startPositions);
+        var (path, stepCosts) = LegalPrefix(route, round.State.Map, obstacles, Math.Max(0, points));
+        return new Mover(casterId, path, stepCosts, caster.Speed)
         {
             AbilityId = active.Ability.Id, UsesBudget = move.UsesMovementBudget, Disengaging = move.Disengage,
             RouteBlockedBy = routeBlockedBy,
@@ -727,25 +728,26 @@ public static class RoundResolver
     }
 
     /// <summary>
-    /// The path a move walks (SPRINT_3M M8): around walls, standing enemies and bodies, through allies, routed from
+    /// The path a move walks (SPRINT_3M M8): around walls and standing enemies, through allies and (at a cost) bodies,
+    /// cheapest by movement points (M20), routed from
     /// <paramref name="positions"/> (where everyone stands as the tick starts; nobody re-routes mid-tick). If combatants
     /// wall the target off it goes to the reachable cell closest to it, and <c>BlockedBy</c> names the first of them on
     /// the map's own path to the target (so the move is still reported as blocked by someone); if the map does, it stays
     /// put.
     /// </summary>
-    private static (List<GridPosition> Path, string? BlockedBy) RoutePath(
+    private static (List<GridPosition> Path, string? BlockedBy, PathObstacles Obstacles) RoutePath(
         RoundContext round, string moverId, GridPosition start, GridPosition target, IReadOnlyDictionary<string, GridPosition> positions)
     {
         var map = round.State.Map;
-        if (Pathfinder.Path(map, start, target) is not { } open) return ([start], null);
         var obstacles = ObstaclesFor(round, moverId, positions);
+        if (Pathfinder.Path(map, start, target) is not { } open) return ([start], null, obstacles);
         var path = Pathfinder.PathToward(map, start, target, obstacles);
-        if (path[^1] == target) return (path, null);
+        if (path[^1] == target) return (path, null, obstacles);
         int at = open.FindIndex(1, obstacles.Blocked.Contains);
-        if (at < 0) return (path, null);
+        if (at < 0) return (path, null, obstacles);
         var blocker = positions.Where(kv => kv.Key != moverId && kv.Value == open[at])
             .Select(kv => kv.Key).OrderBy(id => round.IsOut(id) ? 1 : 0).FirstOrDefault();
-        return (path, blocker);
+        return (path, blocker, obstacles);
     }
 
     /// <summary>What a mover's path has to respect: everyone else at <paramref name="positions"/> (SPRINT_3M M8).</summary>
@@ -1471,19 +1473,24 @@ public static class RoundResolver
     // ----- Helpers -----
 
     /// <summary>
-    /// The part of <paramref name="path"/> a move may legally walk: at most
-    /// <paramref name="movementRange"/> steps, and never onto a wall or off the map.
+    /// The part of <paramref name="path"/> a move may legally walk (SPRINT_3M M20): it stops before a step that costs
+    /// more than the <paramref name="points"/> left, and never goes onto a cell that blocks movement or off the map.
+    /// Also returns each step's cost (terrain plus a body's extra, <see cref="Pathfinder.StepCost"/>), for the budget.
     /// </summary>
-    private static List<GridPosition> LegalPrefix(List<GridPosition> path, EncounterState state, int movementRange)
+    private static (List<GridPosition> Path, int[] StepCosts) LegalPrefix(
+        List<GridPosition> path, BattleMap map, PathObstacles obstacles, int points)
     {
+        var costs = new List<int>();
         int length = 1; // the start cell
-        while (length < path.Count
-               && length <= movementRange
-               && state.Map.IsPassable(path[length]))
+        while (length < path.Count && map.IsPassable(path[length]))
         {
+            int cost = Pathfinder.StepCost(map, path[length - 1], path[length], obstacles);
+            if (cost > points) break;
+            points -= cost;
+            costs.Add(cost);
             length++;
         }
-        return length == path.Count ? path : path.GetRange(0, length);
+        return (length == path.Count ? path : path.GetRange(0, length), costs.ToArray());
     }
 
     /// <summary>An ability's effects this tick: its own, then its channeled ones if they triggered (SPRINT_3M M18).</summary>
@@ -1508,10 +1515,12 @@ public static class RoundResolver
     /// <summary>An ability going ahead this tick: its definition, the queued action, and its entry in <see cref="RoundContext.TickUses"/>.</summary>
     private sealed record ActiveAbility(AbilityDefinition Ability, PlannedAction Action, int UseIndex);
 
-    private sealed class Mover(string combatantId, List<GridPosition> fullPath, int speed)
+    private sealed class Mover(string combatantId, List<GridPosition> fullPath, int[] stepCosts, int speed)
     {
         public string CombatantId { get; } = combatantId;
         public List<GridPosition> FullPath { get; } = fullPath;
+        /// <summary>Movement points each step of <see cref="FullPath"/> costs (step i goes from cell i to cell i + 1).</summary>
+        public int[] StepCosts { get; } = stepCosts;
         public int Speed { get; } = speed;
         /// <summary>The ability moving this combatant (Dash, Charge), or null for a plain move.</summary>
         public string? AbilityId { get; init; }
@@ -1541,8 +1550,8 @@ public static class RoundResolver
         public Dictionary<string, GridPosition> Positions { get; }
         public Dictionary<string, int> Hp { get; }
 
-        /// <summary>Cells each combatant has stepped this round (the shared movement budget).</summary>
-        public Dictionary<string, int> CellsMoved { get; } = [];
+        /// <summary>Movement points each combatant has spent this round (the shared movement budget, M20).</summary>
+        public Dictionary<string, int> MovementSpent { get; } = [];
 
         /// <summary>Cells each caster's ability move covered in the current tick (Charge's bonus reads it).</summary>
         public Dictionary<string, int> AbilityCellsMoved { get; } = [];

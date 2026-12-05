@@ -1,8 +1,12 @@
 import cases from '../../../../../contracts/plan-validation-cases.json';
+import terrainFile from '../../../../../contracts/terrain-types.json';
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
 import { leyPointFromFile, makeAbility } from '../../testing/builders';
 import { compileLeyField, leyAt } from '../../rules/ley-field';
-import { blankGrid, gridFromTerrain } from '../../rules/pathfinder';
+import { blankGrid, gridFromTerrain, TerrainInfo } from '../../rules/pathfinder';
+
+/** The server's terrain table (3M PR 5), as MapDto.terrainTypes sends it. */
+const terrainTypes = (terrainFile as unknown as { terrainTypes: TerrainInfo[] }).terrainTypes;
 import { Position } from '../map/map.state.model';
 import { entry, validatePlan } from './plan-queue';
 
@@ -100,7 +104,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         return by ? [{ kind, conditionName: by.name }] : [];
       });
       // So does Channeling where the queue starts (3M.5): affinities × the cell's power.
-      const grid = c.terrain ? gridFromTerrain(c.terrain) : blankGrid(file.grid.width, file.grid.height);
+      const grid = c.terrain ? gridFromTerrain(c.terrain, terrainTypes) : blankGrid(file.grid.width, file.grid.height);
       const ley = compileLeyField((c.leyPoints ?? []).map(leyPointFromFile), grid);
       const power = (start && leyAt(ley, at(start))?.power) || 0;
       const channel = (f: 'movement' | 'ap') => (c.affinities ?? []).reduce((n, a) => n + a[f], 0) * power;
@@ -116,6 +120,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         gridWidth: file.grid.width,
         gridHeight: file.grid.height,
         terrain: c.terrain,
+        terrainTypes,
       });
 
       if (c.expect.error !== undefined) {

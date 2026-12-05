@@ -8,7 +8,23 @@
   <button type="button" data-testid="camera-follow" [class.active]="follow()"
           [title]="follow() ? 'Following playback: click to stop' : 'Not following playback: click to follow'"
           (click)="toggleFollow()">🎥</button>
+  @if (legend().length > 0) {
+    <button type="button" data-testid="terrain-legend-toggle" [class.active]="legendOpen()"
+            [title]="legendOpen() ? 'Hide the terrain legend' : 'Show the terrain legend'"
+            (click)="legendOpen.set(!legendOpen())">Legend</button>
+  }
 </div>
+
+@if (legendOpen() && legend().length > 0) {
+  <ul class="camera-ui terrain-legend" data-testid="terrain-legend">
+    @for (entry of legend(); track entry.code) {
+      <li [attr.data-code]="entry.code">
+        <span class="swatch" [style.background]="entry.fill" [style.border-color]="entry.ink"></span>
+        {{ entry.text }}
+      </li>
+    }
+  </ul>
+}
 
 <div
   #viewport

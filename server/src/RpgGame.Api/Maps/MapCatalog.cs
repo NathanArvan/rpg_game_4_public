@@ -86,7 +86,7 @@ public sealed class MapCatalog
             {
                 if (xy is not { Length: 2 }) Fail($"'spawns.{side}' cells must be [x, y]");
                 var cell = new GridPosition(xy[0], xy[1]);
-                if (!map.IsPassable(cell)) Fail($"'spawns.{side}' cell [{cell.X}, {cell.Y}] is a wall or off the map");
+                if (!map.IsPassable(cell)) Fail($"'spawns.{side}' cell [{cell.X}, {cell.Y}] can't be stood on ({(map.InBounds(cell) ? map.TerrainAt(cell).Name : "off the map")})");
                 if (!taken.Add(cell)) Fail($"'spawns' cell [{cell.X}, {cell.Y}] is listed twice");
                 list.Add(cell);
             }

@@ -4,7 +4,7 @@
       "The server's LineOfSight (server/tests/RpgGame.Rules.Tests/LineOfSightTests.cs) and the client's line-of-sight.ts",
       "(client/src/app/rules/line-of-sight-cases.spec.ts) both run every case, each way round (sight is symmetric), so a",
       "rule only one side has fails CI.",
-      "A case: the map as 'terrain' rows ('.' floor, '#' wall) or a blank 'grid' [w, h]; from, to; 'clear' (true when",
+      "A case: the map as 'terrain' rows ('.' floor, '#' wall; 3M PR 5 terrain codes from contracts/terrain-types.json, of which walls and thickets block sight) or a blank 'grid' [w, h]; from, to; 'clear' (true when",
       "nothing blocks the line from the centre of 'from' to the centre of 'to').",
       "The rules: a wall blocks when the line passes through its interior; the end cells never block; where the line passes",
       "exactly through a grid corner, the two cells that only touch that corner block only if both are walls.",
@@ -39,6 +39,13 @@
     {"name": "steep line: one wall at the corner it passes", "terrain": ["...", "...", "...", ".#.", "...", "..."], "from": [1, 0], "to": [2, 5], "clear": true},
     {"name": "doorway: straight through the gap", "terrain": ["...", "#.#", "..."], "from": [1, 0], "to": [1, 2], "clear": true},
     {"name": "doorway: a slant through the gap", "terrain": ["......", "##.###", "......", "......"], "from": [2, 0], "to": [3, 3], "clear": true},
-    {"name": "doorway: a slant that clips the jamb", "terrain": ["......", "##.###", "......", "......"], "from": [0, 0], "to": [4, 3], "clear": false}
+    {"name": "doorway: a slant that clips the jamb", "terrain": ["......", "##.###", "......", "......"], "from": [0, 0], "to": [4, 3], "clear": false},
+    {"name": "terrain: a thicket blocks sight like a wall", "terrain": [".....", "..T..", "....."], "from": [0, 1], "to": [4, 1], "clear": false},
+    {"name": "terrain: a thicket corner alone doesn't block a diagonal", "terrain": ["T.", ".."], "from": [0, 1], "to": [1, 0], "clear": true},
+    {"name": "terrain: a thicket and a wall meeting at a corner block together", "terrain": ["T.", ".#"], "from": [0, 1], "to": [1, 0], "clear": false},
+    {"name": "terrain: a chasm doesn't block sight", "terrain": [".....", "..x..", "....."], "from": [0, 1], "to": [4, 1], "clear": true},
+    {"name": "terrain: deep water doesn't block sight", "terrain": ["..=.."], "from": [0, 0], "to": [4, 0], "clear": true},
+    {"name": "terrain: shallow water and rough ground don't block sight", "terrain": [".~,."], "from": [0, 0], "to": [3, 0], "clear": true},
+    {"name": "terrain: standing in a thicket you see and are seen (end cells never block)", "terrain": ["T...T"], "from": [0, 0], "to": [4, 0], "clear": true}
   ]
 }

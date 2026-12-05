@@ -1,21 +1,21 @@
-import { BattleGrid, Cell, hasWalls, isWall } from './pathfinder';
+import { BattleGrid, Cell, hasSightBlockers, terrainAt } from './pathfinder';
 
 /**
  * The client's twin of the server's LineOfSight (server/src/RpgGame.Rules/LineOfSight.cs, SPRINT_3M M13): a segment from
- * the centre of one cell to the centre of another, blocked by any wall whose interior it passes through; the end cells
+ * the centre of one cell to the centre of another, blocked by any cell that blocks sight (walls, thickets) whose interior it passes through; the end cells
  * never block; where it passes exactly through a grid corner, the two cells that only touch that corner block only if
  * both do. Integers only, in doubled coordinates (a cell (x, y) spans [2x, 2x + 2]; its centre is (2x + 1, 2y + 1)), so
  * the two sides can't disagree on rounding. Symmetric. Both run contracts/line-of-sight-cases.json. Pure: no Angular.
  */
 
-/** A cell that blocks line of sight: a wall (off the map counts as one). Blocks-sight terrain and height come later. */
+/** A cell that blocks line of sight: walls and blocks-sight terrain (thickets, 3M PR 5); off the map counts. Height comes later. */
 export function blocksSight(grid: BattleGrid, p: Cell): boolean {
-  return isWall(grid, p);
+  return terrainAt(grid, p).blocksSight;
 }
 
 /** Whether `a` and `b` can see each other. */
 export function lineOfSightClear(grid: BattleGrid, a: Cell, b: Cell): boolean {
-  if ((a.x === b.x && a.y === b.y) || !hasWalls(grid)) return true;
+  if ((a.x === b.x && a.y === b.y) || !hasSightBlockers(grid)) return true;
 
   const ax = 2 * a.x + 1, ay = 2 * a.y + 1;
   const dx = 2 * (b.x - a.x), dy = 2 * (b.y - a.y);

@@ -48,7 +48,7 @@ Comments (`//`, `/* */`) and trailing commas are allowed.
 | `hp` | 20 | HP at the start of the round |
 | `maxHp` | `hp` | Max HP |
 | `speed` | 10 | Movement tiebreaker when two movers claim the same cell |
-| `move` | 6 | Movement range: max cells per round, shared by all of the combatant's moves |
+| `move` | 6 | Movement range: movement points per round (one per floor cell; terrain costs more, 3M PR 5), shared by all of the combatant's moves |
 | `maxAp` | 4 | Action points per round. A queue costing more is cut to the actions that fit |
 | `meleeAccuracy` | 0 | Added to the d20 of this combatant's melee attacks |
 | `rangedAccuracy` | 0 | Added to the d20 of this combatant's ranged attacks |
@@ -77,8 +77,8 @@ do nothing.
 **Action points (3B.2).** Each action costs AP: move 1, melee 2, ranged 2, defend 1. A queue
 must fit the combatant's `maxAp`. If it doesn't, the resolver drops every action from the first
 one that doesn't fit (the server would have rejected such a plan). All of a combatant's moves in
-one round share its `move` cells: each move starts where the last one stopped, and a move stops
-early once the budget runs out. Steps a move doesn't take because it was blocked aren't counted.
+one round share its `move` points: each move starts where the last one stopped, and a move stops
+before a step that costs more than the points left (3M PR 5: a step costs the cell it enters, +1 onto a body). Steps a move doesn't take because it was blocked aren't counted.
 
 **`"ai"`** as a combatant's whole plan (`"Goblin": ["ai"]`) lets the enemy AI (`EnemyAi`)
 choose its queue from the starting positions, the same way the server does for AI-controlled
@@ -88,7 +88,7 @@ toward it, then melee with the AP left if the walk ends next to it. Give combata
 
 | Action | Meaning |
 |---|---|
-| `"move X,Y"` | Walk to cell (X, Y) along the shortest path, one cell per step |
+| `"move X,Y"` | Walk to cell (X, Y) along the cheapest path, one cell per step (each step costs the terrain it enters) |
 | `"disengage X,Y"` | A move that provokes no opportunity attacks (3B.6). Costs 2 AP; shares the movement budget like a move |
 | `"melee ID"` | Melee attack. Requires the target to be adjacent (diagonals count) **after** this tick's movement |
 | `"ranged ID"` | Ranged attack, unlimited range |
@@ -138,7 +138,8 @@ when it started loses a bleedout round, and dies at 0.
 
 **Blocking (3M PR 0).** A mover passes through a cell an **ally** (same `side`) holds but can't end its move there;
 an **enemy** (any other side, or no side) blocks unless it leaves that cell in the same step to somewhere other than
-the mover's cell, so enemies can't swap head-on. Bodies block everyone. After the tick's movement, anyone left sharing a
+the mover's cell, so enemies can't swap head-on. Bodies (3M PR 5) can be walked through by anyone for +1 movement but
+never ended on. After the tick's movement, anyone left sharing a
 cell backs up along the path it walked until it reaches a cell nobody got to before it (a start cell counts as reached
 first); cells backed off don't count toward `move`, and it's logged as blocked by whoever kept the cell. A mover a
 reaction dropped on an ally's cell lands on the last free cell it passed (logged at the reaction's step).
@@ -290,8 +291,10 @@ roll is impossible for the die (for example, 7 on a d6), or if any rolls are lef
 
 The map, written like a map file's `terrain` (`server/src/RpgGame.Api/Maps/*.json`): one string per row, top
 (y = 0) first, every row the same length. `.` is floor, `#` is a wall (a whole cell: nobody can stand on it or walk
-through it). The map's size is the rows' size, so give `terrain` **or** `grid`, not both. Every combatant's `at` must
-be a floor cell.
+through it). 3M PR 5 adds the rest of the terrain table (`contracts/terrain-types.json`): `,` rough ground and `~`
+shallow water (2 movement a cell), `T` thicket (2, and blocks line of sight), `=` deep water and `x` chasm (can't be
+entered, can be seen across). The map's size is the rows' size, so give `terrain` **or** `grid`, not both. Every
+combatant's `at` must be a cell it can stand on.
 
 ```jsonc
 "terrain": [

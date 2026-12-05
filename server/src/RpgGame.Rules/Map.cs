@@ -1,40 +1,56 @@
 namespace RpgGame.Rules;
 
 /// <summary>
-/// One kind of terrain cell (SPRINT_3M M20). 3M PR 2 has floor and wall; PR 5 fills out the list with costs and flags.
-/// Sent to the client on the map so it renders and paths from the server's table.
+/// One kind of terrain cell (SPRINT_3M M20): a fixed list in code (<see cref="All"/>, also
+/// <see cref="RulesConfig.Terrain"/>), sent to the client on the map so it renders and paths from the server's table.
+/// Stepping into a cell costs its <see cref="MoveCost"/> (the same for diagonal and cardinal steps); a
+/// <see cref="BlocksMovement"/> cell can't be entered or cut past diagonally; a <see cref="BlocksSight"/> cell blocks
+/// line of sight like a wall.
 /// </summary>
 /// <param name="MoveCost">Movement points to step in; null when <paramref name="BlocksMovement"/>.</param>
 public sealed record TerrainType(char Code, string Name, int? MoveCost, bool BlocksMovement, bool BlocksSight)
 {
     public static readonly TerrainType Floor = new(BattleMap.Floor, "Floor", 1, false, false);
     public static readonly TerrainType Wall = new(BattleMap.Wall, "Wall", null, true, true);
+    public static readonly TerrainType Rough = new(',', "Rough ground", 2, false, false);
+    public static readonly TerrainType ShallowWater = new('~', "Shallow water", 2, false, false);
+    public static readonly TerrainType Thicket = new('T', "Thicket", 2, false, true);
+    public static readonly TerrainType DeepWater = new('=', "Deep water", null, true, false);
+    public static readonly TerrainType Chasm = new('x', "Chasm", null, true, false);
 
-    /// <summary>Every terrain a map may use.</summary>
-    public static IReadOnlyList<TerrainType> All { get; } = [Floor, Wall];
+    /// <summary>Every terrain a map may use, in the order the client's legend lists them.</summary>
+    public static IReadOnlyList<TerrainType> All { get; } = [Floor, Wall, Rough, ShallowWater, Thicket, DeepWater, Chasm];
+
+    /// <summary>The terrain for a map character, or null if it isn't one.</summary>
+    public static TerrainType? ForCode(char code)
+    {
+        foreach (var t in All) if (t.Code == code) return t;
+        return null;
+    }
 }
 
 /// <summary>
 /// The battlefield (SPRINT_3M M5, M6): its size and a terrain grid, one row string per y, one character per cell.
 /// Immutable, and copied into the encounter when it starts, so retuning a map file never changes a running fight.
-/// In 3M PR 2 the only terrain is <see cref="Floor"/> (<c>.</c>) and <see cref="Wall"/> (<c>#</c>): a wall fills its
-/// whole cell and blocks movement and line of sight (<see cref="LineOfSight"/>).
+/// Each character is a <see cref="TerrainType"/> code (SPRINT_3M M20): <see cref="Floor"/> (<c>.</c>), <see cref="Wall"/>
+/// (<c>#</c>: fills its whole cell, blocks movement and line of sight), and from 3M PR 5 rough ground, water, thicket and
+/// chasm, which cost more to cross or block movement or sight.
 /// </summary>
 public sealed class BattleMap : IEquatable<BattleMap>
 {
     public const char Floor = '.';
     public const char Wall = '#';
 
-    private readonly bool[] _walls;
+    private readonly TerrainType[] _cells;
     private readonly Dictionary<GridPosition, LeyCell> _ley;
 
-    private BattleMap(int width, int height, IReadOnlyList<string> terrain, bool[] walls,
+    private BattleMap(int width, int height, IReadOnlyList<string> terrain, TerrainType[] cells,
         IReadOnlyList<LeyPoint>? leyPoints = null, IReadOnlyList<LeyPointSpec>? leySpecs = null)
     {
         Width = width;
         Height = height;
         Terrain = terrain;
-        _walls = walls;
+        _cells = cells;
         LeyPoints = leyPoints ?? [];
         LeySpecs = leySpecs ?? [];
         _ley = LeyField.Compile(LeyPoints);
@@ -54,7 +70,7 @@ public sealed class BattleMap : IEquatable<BattleMap>
     {
         ArgumentNullException.ThrowIfNull(specs);
         var points = specs.Select(s => LeyPoint.FromSpec(s, this)).ToList();
-        return new BattleMap(Width, Height, Terrain, _walls, points, specs.ToList());
+        return new BattleMap(Width, Height, Terrain, _cells, points, specs.ToList());
     }
 
     /// <summary>What ley energy surfaces at <paramref name="p"/> (power and aspects after overlaps), or null for none.</summary>
@@ -69,13 +85,15 @@ public sealed class BattleMap : IEquatable<BattleMap>
     /// <summary>The terrain rows, top (y = 0) first.</summary>
     public IReadOnlyList<string> Terrain { get; }
 
-    /// <summary>A map with no walls.</summary>
+    /// <summary>A map with no walls: every cell floor.</summary>
     public static BattleMap Open(int width, int height)
     {
         if (width <= 0 || height <= 0)
             throw new ArgumentOutOfRangeException(nameof(width), $"A map needs a positive size, not {width}×{height}.");
         var row = new string(Floor, width);
-        return new BattleMap(width, height, Enumerable.Repeat(row, height).ToList(), new bool[width * height]);
+        var cells = new TerrainType[width * height];
+        Array.Fill(cells, TerrainType.Floor);
+        return new BattleMap(width, height, Enumerable.Repeat(row, height).ToList(), cells);
     }
 
     /// <summary>
@@ -88,41 +106,57 @@ public sealed class BattleMap : IEquatable<BattleMap>
         if (rows.Count == 0 || rows[0].Length == 0)
             throw new FormatException("'terrain' must have at least one non-empty row.");
         int width = rows[0].Length, height = rows.Count;
-        var walls = new bool[width * height];
+        var cells = new TerrainType[width * height];
         for (int y = 0; y < height; y++)
         {
             if (rows[y].Length != width)
                 throw new FormatException($"'terrain' row {y} is {rows[y].Length} cells long; row 0 is {width}.");
             for (int x = 0; x < width; x++)
             {
-                switch (rows[y][x])
-                {
-                    case Floor: break;
-                    case Wall: walls[y * width + x] = true; break;
-                    default:
-                        throw new FormatException($"'terrain' row {y}, column {x}: unknown terrain '{rows[y][x]}' (use '.' or '#').");
-                }
+                cells[y * width + x] = TerrainType.ForCode(rows[y][x])
+                    ?? throw new FormatException(
+                        $"'terrain' row {y}, column {x}: unknown terrain '{rows[y][x]}' (use one of {Codes}).");
             }
         }
-        return new BattleMap(width, height, rows.ToList(), walls);
+        return new BattleMap(width, height, rows.ToList(), cells);
     }
+
+    private static string Codes => string.Join(" ", TerrainType.All.Select(t => $"'{t.Code}'"));
 
     public bool InBounds(GridPosition p) => p.X >= 0 && p.Y >= 0 && p.X < Width && p.Y < Height;
 
-    /// <summary>A wall cell. Off the map counts as a wall.</summary>
-    public bool IsWall(GridPosition p) => !InBounds(p) || _walls[p.Y * Width + p.X];
+    /// <summary>The terrain at <paramref name="p"/>; off the map counts as a wall.</summary>
+    public TerrainType TerrainAt(GridPosition p) => InBounds(p) ? _cells[p.Y * Width + p.X] : TerrainType.Wall;
 
-    /// <summary>A cell something can stand on: on the map and not a wall.</summary>
-    public bool IsPassable(GridPosition p) => InBounds(p) && !_walls[p.Y * Width + p.X];
+    /// <summary>A wall cell. Off the map counts as a wall.</summary>
+    public bool IsWall(GridPosition p) => TerrainAt(p) == TerrainType.Wall;
+
+    /// <summary>A cell that can't be entered (SPRINT_3M M20): walls, deep water, chasms; off the map counts.</summary>
+    public bool BlocksMovement(GridPosition p) => TerrainAt(p).BlocksMovement;
+
+    /// <summary>A cell something can stand on: on the map and not blocking movement.</summary>
+    public bool IsPassable(GridPosition p) => !BlocksMovement(p);
+
+    /// <summary>Movement points to step into <paramref name="p"/> (M20), or null if it can't be entered.</summary>
+    public int? MoveCost(GridPosition p) => TerrainAt(p).MoveCost;
 
     /// <summary>
-    /// A cell that blocks line of sight (SPRINT_3M M13): a wall (off the map counts as one). Blocks-sight terrain
-    /// (PR 5) and higher ground (PR 6) join it later.
+    /// A cell that blocks line of sight (SPRINT_3M M13, M20): walls and thickets (off the map counts as a wall). Higher
+    /// ground (PR 6) joins it later.
     /// </summary>
-    public bool BlocksSight(GridPosition p) => IsWall(p);
+    public bool BlocksSight(GridPosition p) => TerrainAt(p).BlocksSight;
 
-    /// <summary>Whether the map has any walls (a blank map behaves exactly like the old open grid).</summary>
-    public bool HasWalls => _walls.Any(w => w);
+    /// <summary>Whether the map has any walls.</summary>
+    public bool HasWalls => _cells.Any(c => c == TerrainType.Wall);
+
+    /// <summary>Whether any cell blocks sight (a map without one: everyone sees everyone).</summary>
+    public bool HasSightBlockers => _cells.Any(c => c.BlocksSight);
+
+    /// <summary>
+    /// Every cell plain floor: paths are the old straight lines and cost their length (a blank map behaves exactly like
+    /// the old open grid).
+    /// </summary>
+    public bool IsPlain => _cells.All(c => c == TerrainType.Floor);
 
     public bool Equals(BattleMap? other) =>
         other is not null && Width == other.Width && Height == other.Height && Terrain.SequenceEqual(other.Terrain)

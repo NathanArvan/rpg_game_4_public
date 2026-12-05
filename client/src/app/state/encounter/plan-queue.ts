@@ -1,5 +1,5 @@
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
-import { BattleGrid, blankGrid, findPath, gridFromTerrain, inBounds, NO_OBSTACLES, PathObstacles, pathCost } from '../../rules/pathfinder';
+import { BattleGrid, blankGrid, findPath, gridFor, inBounds, NO_OBSTACLES, PathObstacles, pathCost, stepCost, TerrainInfo } from '../../rules/pathfinder';
 import { LeyField, leyAt } from '../../rules/ley-field';
 import { Position } from '../map/map.state.model';
 
@@ -7,14 +7,14 @@ import { Position } from '../map/map.state.model';
  * Action-point helpers for planning a queue of actions (roadmap 3B.2). They mirror the server's
  * PlanValidator so the UI only offers plans the server will accept:
  *  - the queue's total AP cost must fit the combatant's maxAp;
- *  - all of a round's moves share the combatant's movementRange cells, each move measured along its
- *    path around walls (3M.2, rules/pathfinder.ts) from where the previous queued move ends; a wall or
- *    walled-off cell can't be reached;
+ *  - all of a round's moves share the combatant's movementRange movement points, each move costing its
+ *    path around walls (3M.2, rules/pathfinder.ts; a step costs the terrain it enters, 3M PR 5) from where
+ *    the previous queued move ends; a cell that blocks movement or is walled off can't be reached;
  *  - an ability (3B.3) costs its own AP, can't be queued while on cooldown, and one with a
  *    cooldown can be queued at most once per round;
  *  - an ability that moves (Dash, Charge) moves the planner too: a move to a cell within its
- *    maxCells of where the earlier moves end, a move to a target estimated toward it; cells of a
- *    move that uses the movement budget count toward it;
+ *    maxCells movement points of where the earlier moves end, a move to a target estimated toward it;
+ *    the points of a move that uses the movement budget count toward it;
  *  - a Disengage (3B.6) is a move in every way (budget, route, Rooted) that costs 2 AP and provokes
  *    no opportunity attacks;
  *  - a prepared reaction (3B.6 PR 2: Brace, Overwatch) takes no target and must be the last action
@@ -218,8 +218,8 @@ export function chebyshev(a: Position, b: Position): number {
 export const MELEE_REACH = 1;
 
 /**
- * Movement cells from `from` to `to` along the map's path (3M.2, SPRINT_3M M10), ignoring everyone else; null when the
- * map gives no path. Without a map, the open-grid (Chebyshev) distance.
+ * Movement points from `from` to `to` along the map's cheapest path (3M.2, SPRINT_3M M10, M20), ignoring everyone else;
+ * null when the map gives no path. Without a map, the open-grid (Chebyshev) distance.
  */
 export function moveCost(grid: BattleGrid | undefined, from: Position, to: Position): number | null {
   return grid ? pathCost(grid, from, to) : chebyshev(from, to);
@@ -230,20 +230,38 @@ export function cantReachError(cell: Position): string {
   return `Can't reach (${cell.x}, ${cell.y}) from here.`;
 }
 
+/** The server's message for a move that costs more movement than is left this round (SPRINT_3M M20). */
+export function overBudgetError(cell: Position, cost: number, left: number): string {
+  return `(${cell.x}, ${cell.y}) costs ${cost} movement; you have ${Math.max(0, left)} left.`;
+}
+
+/** The server's message for an ability move (Dash) whose path costs more than its maxCells points (SPRINT_3M M20). */
+export function abilityOverBudgetError(abilityName: string, max: number, cell: Position, cost: number): string {
+  return `${abilityName} moves at most ${max} movement; (${cell.x}, ${cell.y}) costs ${cost}.`;
+}
+
 /**
- * Where a move to a target (Charge) is expected to end, the cells it covers and the path it walks: along the map's path
- * toward the target's current position until within melee reach, at most `cap` cells (mirrors the server's
- * PlanValidator estimate; the real cell is picked when the round resolves). With `obstacles`, the path goes around
- * them (the planning preview).
+ * Where a move to a target (Charge) is expected to end, the movement points it uses (`cells`) and the path it walks:
+ * along the map's path toward the target's current position until within melee reach, stopping before a step that
+ * `cap` points can't pay for (mirrors the server's PlanValidator estimate; the real cell is picked when the round
+ * resolves). With `obstacles`, the path goes around them and pays for bodies (the planning preview).
  */
 export function estimateMoveToTarget(
   from: Position, target: Position, cap: number, grid?: BattleGrid, obstacles: PathObstacles = NO_OBSTACLES,
 ): { end: Position; cells: number; path: Position[] } {
   const map = grid ?? blankGrid(Math.max(from.x, target.x) + 1, Math.max(from.y, target.y) + 1);
-  const full = findPath(map, from, target, { blocked: withoutKey(obstacles.blocked, target), noEnd: obstacles.noEnd }) ?? [from];
+  const routed: PathObstacles = { ...obstacles, blocked: withoutKey(obstacles.blocked, target) };
+  const full = findPath(map, from, target, routed) ?? [from];
   const toReach = full.findIndex(c => chebyshev(c, target) <= MELEE_REACH);
-  const cells = Math.min(cap, toReach < 0 ? 0 : toReach);
-  return { end: full[cells], cells, path: full.slice(0, cells + 1) };
+  const last = toReach < 0 ? 0 : toReach;
+  let at = 0, spent = 0;
+  while (at < last) {
+    const step = stepCost(map, full[at], full[at + 1], routed);
+    if (spent + step > cap) break;
+    spent += step;
+    at++;
+  }
+  return { end: full[at], cells: spent, path: full.slice(0, at + 1) };
 }
 
 function withoutKey(keys: ReadonlySet<string>, p: Position): ReadonlySet<string> {
@@ -256,9 +274,9 @@ function withoutKey(keys: ReadonlySet<string>, p: Position): ReadonlySet<string>
 
 /**
  * Walks a queue the way the server's PlanValidator does: where each move (plain or by an ability)
- * leaves the planner, and how many of the round's movement cells they use, measured along the map's paths (3M.2).
- * Ability moves off the budget (Dash) move the planner without using cells; a move to a target is estimated from the
- * target's current position (`positions`), capped at its maxCells and the budget left.
+ * leaves the planner, and how many of the round's movement points they use (`cells`), measured along the map's paths
+ * (3M.2, 3M PR 5). Ability moves off the budget (Dash) move the planner without using points; a move to a target is
+ * estimated from the target's current position (`positions`), capped at its maxCells and the budget left.
  */
 export function walkQueue(
   start: Position | undefined, queue: readonly PlannedActionEntry[], abilities: readonly AbilityDto[] = [],
@@ -298,7 +316,7 @@ export function projectedPosition(
   return walkQueue(start, queue, abilities, movementRange, positions, grid).position;
 }
 
-/** Cells of the round's movement budget the queued moves cover, each measured from where the previous one ends. */
+/** Movement points of the round's budget the queued moves use, each measured from where the previous one ends. */
 export function moveCellsUsed(
   start: Position | undefined, queue: readonly PlannedActionEntry[], abilities: readonly AbilityDto[] = [],
   movementRange = Infinity, positions: Readonly<Record<string, Position>> = {}, grid?: BattleGrid,
@@ -308,8 +326,8 @@ export function moveCellsUsed(
 
 /**
  * Why a move-to-cell ability (Dash) can't go to `cell` from where the queue's moves end, or null
- * (mirrors the server's PlanValidator): on the map, reachable, within its maxCells along the path, and within the
- * budget left if it uses the movement budget.
+ * (mirrors the server's PlanValidator): on the map, reachable, its path costing at most its maxCells movement points,
+ * and within the budget left if it uses the movement budget.
  */
 export function abilityCellError(
   ability: AbilityDto, from: Position, cell: Position, cellsUsed: number, movementRange: number, grid: BattleGrid,
@@ -319,9 +337,9 @@ export function abilityCellError(
   if (!inBounds(grid, cell)) return outOfBoundsError(grid.width, grid.height);
   const steps = pathCost(grid, from, cell);
   if (steps === null) return cantReachError(cell);
-  if (steps > move.maxCells) return `${ability.name} moves at most ${move.maxCells} ${move.maxCells === 1 ? 'square' : 'squares'}.`;
+  if (steps > move.maxCells) return abilityOverBudgetError(ability.name, move.maxCells, cell, steps);
   if (move.usesMovementBudget && cellsUsed + steps > movementRange)
-    return `Moves this round exceed maximum range (${movementRange} squares).`;
+    return overBudgetError(cell, steps, movementRange - cellsUsed);
   return null;
 }
 
@@ -357,6 +375,8 @@ export interface PlanFacts {
   gridHeight: number;
   /** The map's terrain rows (3M.2); empty or absent: a blank gridWidth × gridHeight map. */
   terrain?: readonly string[];
+  /** The server's terrain table (3M PR 5): what each code costs and blocks; absent: floor and wall only. */
+  terrainTypes?: readonly TerrainInfo[];
   /** AP per basic action type; defaults to {@link DEFAULT_AP_COSTS}. */
   costs?: Readonly<Record<string, number>>;
   /** What the planner's conditions stop it doing this round (3B.4 PR 3). maxAp / movementRange are already the effective values. */
@@ -371,7 +391,7 @@ export interface PlanCheck {
   error: string | null;
   /** AP the queue costs (up to the failing entry when invalid). */
   ap: number;
-  /** Movement cells the queue's moves use (up to the failing entry when invalid). */
+  /** Movement points the queue's moves use (up to the failing entry when invalid). */
   cells: number;
 }
 
@@ -385,7 +405,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
   const costs = facts.costs ?? DEFAULT_AP_COSTS;
   const positions = facts.positions ?? {};
   const { movementRange } = facts;
-  const grid = facts.terrain?.length ? gridFromTerrain(facts.terrain) : blankGrid(facts.gridWidth, facts.gridHeight);
+  const grid = gridFor(facts.terrain, facts.gridWidth, facts.gridHeight, facts.terrainTypes);
   const stun = blockOf(facts.blocks, 'all');
   if (queue.length > 0 && stun) return { error: `This combatant is ${stun.conditionName} and can't act this round.`, ap: 0, cells: 0 };
   const root = blockOf(facts.blocks, 'move');
@@ -433,7 +453,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
     const cost = pathCost(grid, walked.position, action.targetCell);
     if (cost === null) return fail(cantReachError(action.targetCell));
     if (walked.cells + cost > movementRange)
-      return fail(`Moves this round exceed maximum range (${movementRange} squares).`);
+      return { error: overBudgetError(action.targetCell, cost, movementRange - walked.cells), ap, cells: walked.cells + cost };
   }
   return { error: null, ap, cells: walkQueue(facts.start, queue, facts.abilities, movementRange, positions, grid).cells };
 }

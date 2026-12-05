@@ -6,6 +6,7 @@
     [gridWidth]="gridWidth()"
     [gridHeight]="gridHeight()"
     [terrain]="terrain()"
+    [terrainTypes]="terrainTypes()"
     [ley]="leyField()"
     [leyPoints]="leyPoints()"
     [partyCells]="partyCells()"
@@ -102,9 +103,11 @@
       </ng-container>
       <ng-template #planning>
         <span class="ap-budget" *ngIf="selected" [class.ap-spent]="apUsed >= maxAp"
-              [title]="'Moves left this round: ' + moveCellsLeft + ' cells' + (moveNote ? ' (' + moveNote + ')' : '')">
+              [title]="'Movement left this round: ' + moveCellsLeft + (moveNote ? ' (' + moveNote + ')' : '')">
           AP {{ apUsed }}/{{ maxAp }}<span class="budget-note" *ngIf="apNote"> ({{ apNote }})</span>
         </span>
+        <span class="movement-left" *ngIf="selected" data-testid="movement-left"
+              title="Movement points left this round: a step costs the terrain it enters (floor 1, water and rough ground 2), +1 over a body">🦶 {{ moveCellsLeft }} movement left</span>
         <span class="move-note" *ngIf="moveNote" data-testid="move-note" title="Movement this round">🦶 {{ selected?.movementRange }} ({{ moveNote }})</span>
         <span class="root-note" *ngIf="selected && selected.blocks.length && selected.blocks[0].kind === 'move'" data-testid="rooted">
           {{ selected.blocks[0].conditionName }}: can't move this round

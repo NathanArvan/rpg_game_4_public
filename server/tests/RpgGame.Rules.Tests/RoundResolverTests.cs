@@ -179,27 +179,28 @@ public class RoundResolverTests
     }
 
     [Fact]
-    public void Quirk9_DefeatedCombatantBlocksCell()
+    public void Body_InACorridor_IsSteppedOverForOneExtraPoint()
     {
-        // In a corridor a body can't be walked around: the move is blocked by it.
+        // Quirk 9 is gone (3M PR 5, M20): a body can be walked through, at +1 movement, but not ended on.
         var o = Resolve(Corridor(C("A", 0, 0), C("Corpse", 1, 0, hp: 0, defeated: true)),
             new Plans().Add("A", PlannedAction.Move(2, 0)),
             new ScriptedDice());
 
-        Assert.Equal("Corpse", Assert.Single(Assert.Single(o.Ticks).Movements).BlockedById);
-        Assert.Equal(P(0, 0), Final(o, "A").Position);
+        var mv = Assert.Single(Assert.Single(o.Ticks).Movements);
+        Assert.Equal([P(0, 0), P(1, 0), P(2, 0)], mv.Path);
+        Assert.False(mv.WasBlocked);
     }
 
     [Fact]
-    public void Body_OnAnOpenMap_IsWalkedAround()
+    public void Body_OnAnOpenMap_IsSteppedRoundWhenThatsCheaper()
     {
-        // SPRINT_3M M8: a body is an obstacle the path goes around, without cutting its corner.
+        // SPRINT_3M M8, M20: crossing the body costs 3; the diagonal detour costs 2 (a body doesn't stop corner cutting).
         var o = Resolve(State(C("A", 0, 0), C("Corpse", 1, 0, hp: 0, defeated: true)),
             new Plans().Add("A", PlannedAction.Move(2, 0)),
             new ScriptedDice());
 
         var mv = Assert.Single(Assert.Single(o.Ticks).Movements);
-        Assert.Equal([P(0, 0), P(0, 1), P(1, 1), P(2, 1), P(2, 0)], mv.Path);
+        Assert.Equal([P(0, 0), P(1, 1), P(2, 0)], mv.Path);
         Assert.False(mv.WasBlocked);
     }
 
@@ -265,14 +266,19 @@ public class RoundResolverTests
     }
 
     [Fact]
-    public void CanEnter_AllyBody_StillBlocks()
+    public void CanEnter_AllyBody_CanBeCrossedButNotEndedOn()
     {
+        // 3M PR 5: bodies no longer block (B1); a move aimed at one backs up off it (B2).
         var o = Resolve(Corridor(Team(C("A", 0, 0), "party"), Team(C("B", 1, 0, hp: 0, defeated: true), "party")),
             new Plans().Add("A", PlannedAction.Move(3, 0)),
             new ScriptedDice());
+        Assert.Equal(P(3, 0), Final(o, "A").Position);
 
-        Assert.Equal("B", Assert.Single(o.Ticks[0].Movements).BlockedById);
-        Assert.Equal(P(0, 0), Final(o, "A").Position);
+        var onBody = Resolve(Corridor(Team(C("A", 0, 0), "party"), Team(C("B", 2, 0, hp: 0, defeated: true), "party")),
+            new Plans().Add("A", PlannedAction.Move(2, 0)),
+            new ScriptedDice());
+        Assert.Equal("B", Assert.Single(onBody.Ticks[0].Movements).BlockedById);
+        Assert.Equal(P(1, 0), Final(onBody, "A").Position);
     }
 
     // ----- Stacking (SPRINT_3M B3) -----

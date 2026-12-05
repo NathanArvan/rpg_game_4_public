@@ -96,3 +96,33 @@
 .edge-top, .edge-bottom { left: calc(50% - 22px); width: 44px; height: 22px; font-size: 13px; }
 .edge-top { top: 4px; }
 .edge-bottom { bottom: 4px; }
+
+// The terrain legend (3M PR 5): under the toolbar, above the map.
+.terrain-legend {
+  flex-shrink: 0;
+  align-self: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 4px;
+  padding: 4px 8px;
+  list-style: none;
+  font-size: 12px;
+  background: #fafafa;
+  border: 1px solid #c5cae9;
+  border-radius: 4px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid;
+    border-radius: 2px;
+  }
+}

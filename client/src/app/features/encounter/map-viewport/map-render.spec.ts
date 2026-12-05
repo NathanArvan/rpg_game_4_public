@@ -1,7 +1,10 @@
-import { ASPECT_COLORS, DEFAULT_PALETTE, drawMap, leyAlpha, leyColors, readPalette, visibleCells, visibleLeyCells, visibleWalls } from './map-render';
+import {
+  ASPECT_COLORS, DEFAULT_PALETTE, FALLBACK_TERRAIN_STYLE, TERRAIN_STYLES, drawMap, leyAlpha, leyColors, readPalette, terrainStyle,
+  terrainLegend, visibleCells, visibleLeyCells, visibleTerrain, visibleWalls,
+} from './map-render';
 import { compileLeyField } from '../../../rules/ley-field';
 import { blankGrid } from '../../../rules/pathfinder';
-import { makeLeyPoint } from '../../../testing/builders';
+import { makeLeyPoint, TERRAIN_TYPES } from '../../../testing/builders';
 
 describe('map render (SPRINT_3M M2)', () => {
   const view = { width: 320, height: 160 };
@@ -82,5 +85,40 @@ describe('map render (SPRINT_3M M2)', () => {
     drawMap(ctx, { width: 5, height: 5, terrain: ['.....', '.##..', '.....', '.....', '.....'] }, { x: 0, y: 0, zoom: 1 }, view);
 
     expect(calls).toEqual(['fill 0,0 160x160', 'fill 32,32 32x32', 'fill 64,32 32x32']);
+  });
+
+  it('finds the visible terrain cells other than floor and wall, and styles each code (3M PR 5)', () => {
+    const terrain = ['.~,', 'T=x', '#..'];
+    expect(visibleTerrain({ width: 3, height: 3, terrain }, { x0: 0, y0: 0, x1: 2, y1: 2 })).toEqual([
+      { x: 1, y: 0, code: '~' }, { x: 2, y: 0, code: ',' }, { x: 0, y: 1, code: 'T' }, { x: 1, y: 1, code: '=' }, { x: 2, y: 1, code: 'x' },
+    ]);
+    expect(visibleTerrain({ width: 3, height: 3, terrain }, { x0: 2, y0: 2, x1: 2, y1: 2 })).toEqual([]);
+    expect(terrainStyle('~')).toBe(TERRAIN_STYLES['~']);
+    expect(terrainStyle('?')).toBe(FALLBACK_TERRAIN_STYLE);
+  });
+
+  it('fills each terrain cell under the grid lines, then draws its pattern (3M PR 5)', () => {
+    const fills: string[] = [];
+    const ctx = jasmine.createSpyObj<CanvasRenderingContext2D>('ctx',
+      ['setTransform', 'clearRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke', 'strokeRect', 'quadraticCurveTo']);
+    let style = '';
+    Object.defineProperty(ctx, 'fillStyle', { set: (v: string) => { style = v; }, get: () => style });
+    ctx.fillRect.and.callFake(((x: number, y: number) => { fills.push(`${style} ${x},${y}`); }) as never);
+
+    drawMap(ctx, { width: 5, height: 5, terrain: ['.~...', '.....', '.....', '.....', '.....'] }, { x: 0, y: 0, zoom: 1 }, view);
+
+    expect(fills[0]).toBe(`${DEFAULT_PALETTE.floor} 0,0`);
+    expect(fills[1]).toBe(`${TERRAIN_STYLES['~'].fill} 32,0`);
+    expect(ctx.quadraticCurveTo).toHaveBeenCalled();                    // the water's ripples
+  });
+
+  it('lists the terrain types a map uses in its legend, in the table order, with what they cost (3M PR 5)', () => {
+    const legend = terrainLegend(['.=#', '~..'], TERRAIN_TYPES);
+    expect(legend.map(e => e.code)).toEqual(['#', '~', '=']);
+    expect(legend.map(e => e.text)).toEqual([
+      'Wall — blocks movement and sight', 'Shallow water — costs 2', "Deep water — can't be crossed, can be seen across",
+    ]);
+    expect(legend[1].fill).toBe(TERRAIN_STYLES['~'].fill);
+    expect(terrainLegend(['...'], TERRAIN_TYPES)).toEqual([]);
   });
 });
