@@ -3,7 +3,8 @@ import { DEFAULT_AP_COSTS, entry } from '../../../state/encounter/plan-queue';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import { Position } from '../../../state/map/map.state.model';
 import { makeAbility, makeCombatant } from '../../../testing/builders';
-import { HighlightInput, cellKey, computeHighlights, occupantsByCell, threatText } from './grid-highlights';
+import { gridFromTerrain } from '../../../rules/pathfinder';
+import { HighlightInput, cellKey, computeHighlights, noSightText, occupantsByCell, sightWarning, threatText } from './grid-highlights';
 
 describe('grid highlights (SPRINT_3M M2)', () => {
   const hero = makeCombatant({ id: 'hero', characterName: 'Hero', movementRange: 2, maxAp: 4 });
@@ -134,6 +135,53 @@ describe('grid highlights (SPRINT_3M M2)', () => {
       const hl = computeHighlights(input({ positions: { hero: { x: 0, y: 0 }, goblin: { x: 1, y: 0 } }, hoveredCell: { x: 1, y: 1 } }));
       expect(hl.movePath).toEqual([{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
       expect(hl.inRange.has('2,0')).toBeFalse(); // round the goblin is 3 cells
+    });
+  });
+
+  describe('line of sight (3M PR 3)', () => {
+    // A pillar at (2, 1) between the hero (0, 1) and the goblin (4, 1).
+    const terrain = ['.....', '..#..', '.....'];
+    const positions = { hero: { x: 0, y: 1 }, goblin: { x: 4, y: 1 } };
+    const ally = makeCombatant({ id: 'ally', characterName: 'Ally' });
+
+    it('greys an enemy the planner cannot see, with the tooltip', () => {
+      const hl = computeHighlights(input({ width: 5, height: 3, positions, terrain }));
+      expect(hl.outOfSight.get('goblin')).toBe(noSightText({ x: 0, y: 1 }));
+      expect(hl.outOfSight.get('goblin')).toBe('No line of sight from (0, 1)');
+    });
+
+    it('measures from where the queued moves end', () => {
+      const queue = [entry('move', { targetCell: { x: 1, y: 0 } })];
+      const hl = computeHighlights(input({
+        width: 5, height: 3, positions, terrain, mover: { combatant: hero, queue, moveType: 'move' },
+      }));
+      expect(hl.outOfSight.size).toBe(0); // (1, 0) sees (4, 1) over the pillar
+    });
+
+    it('greys nobody on a map without walls, and never allies for a plain click', () => {
+      expect(computeHighlights(input({ width: 5, height: 3, positions })).outOfSight.size).toBe(0);
+      const hl = computeHighlights(input({
+        width: 5, height: 3, terrain, combatants: [hero, goblin, ally], positions: { ...positions, ally: { x: 4, y: 0 } },
+      }));
+      expect(hl.outOfSight.has('ally')).toBeFalse();
+    });
+
+    it("with an ability armed, greys the targets it may be planned on that it can't see", () => {
+      const mend = makeAbility({ id: 'mend', targeting: { kind: 'combatant', filter: 'ally', range: 3 } });
+      const hl = computeHighlights(input({
+        width: 5, height: 3, terrain, combatants: [hero, goblin, ally], positions: { ...positions, ally: { x: 4, y: 1 } },
+        armed: { ability: mend, user: hero, queue: [] },
+      }));
+      expect(hl.outOfSight.has('ally')).toBeTrue();
+      expect(hl.outOfSight.has('goblin')).toBeFalse(); // not a Mend target
+    });
+
+    it('warns about a queued attack the planner cannot see from there, and not once a move gets it into view', () => {
+      const grid = gridFromTerrain(terrain);
+      const ranged = entry('ranged_attack', { targetCombatantId: 'goblin' });
+      expect(sightWarning(grid, hero, [ranged], positions)).toBe('No line of sight from (0, 1) right now');
+      expect(sightWarning(grid, hero, [entry('move', { targetCell: { x: 1, y: 0 } }), ranged], positions)).toBeNull();
+      expect(sightWarning(gridFromTerrain(['.....', '.....', '.....']), hero, [ranged], positions)).toBeNull();
     });
   });
 });

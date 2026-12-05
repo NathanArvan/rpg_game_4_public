@@ -18,6 +18,10 @@ namespace RpgGame.Rules;
 /// enemy next to it instead; a Charge that would provoke isn't used. A ready prepared reaction (3B.6 PR 2) ends the
 /// queue instead of a lone Defend or leftover AP when its trigger could happen this round (<see cref="Finish"/>):
 /// Brace, Overwatch, and (PR 3) Parry when an enemy is in reach, Intercept for a hurt ally with an enemy next to it.
+/// Line of sight (3M PR 3, SPRINT_3M M23): every reach and range check also needs sight (a melee strike, a heal, a
+/// condition, Cleave's targets, the reactions it readies), and a combatant with a ranged attack ability (Firebolt, Twin
+/// Shot) is a shooter: when its target is out of reach it shoots it if it sees it from where it stands, else walks to the
+/// nearest cell it would see it from and shoots, else closes in as before and shoots if the walk ends in sight.
 /// </summary>
 /// <remarks>
 /// <para>Pure and deterministic: same input, same plans. No dice, no I/O.</para>
@@ -118,9 +122,19 @@ public static class EnemyAi
             }
 
             var targetPos = target.Position!.Value;
-            if (from.ChebyshevDistanceTo(targetPos) <= config.MeleeReach)
+            if (InReach(state, from, targetPos, config))
             {
                 AddAttacks(queue, state, self, from, target, apLeft, config);
+                plans[id] = Finish(queue, state, self, from, config);
+                blockers[from] = self.Team;
+                continue;
+            }
+
+            // A shooter (3M PR 3, SPRINT_3M M23) that sees its target from here shoots it from where it stands.
+            bool shooter = IsShooter(self);
+            if (shooter && Sees(state, from, targetPos))
+            {
+                AddShots(queue, state, self, from, target, apLeft, config);
                 plans[id] = Finish(queue, state, self, from, config);
                 blockers[from] = self.Team;
                 continue;
@@ -130,6 +144,20 @@ public static class EnemyAi
             {
                 plans[id] = Finish(queue, state, self, from, config); // can't close the distance
                 blockers[from] = self.Team;
+                continue;
+            }
+
+            // A shooter that can't see its target walks to the nearest cell it would shoot from, then shoots.
+            if (shooter && apLeft >= config.MoveApCost
+                && ChooseShootingSpot(state, self, from, target, apLeft - config.MoveApCost, config, occupied, blockers, reservedPaths) is { } spotPath)
+            {
+                var spot = spotPath[^1];
+                reservedPaths.Add(spotPath);
+                occupied.Add(spot);
+                blockers[spot] = self.Team;
+                queue.Add(PlannedAction.Move(spot.X, spot.Y));
+                AddShots(queue, state, self, spot, target, apLeft - config.MoveApCost, config);
+                plans[id] = Finish(queue, state, self, spot, config);
                 continue;
             }
 
@@ -181,10 +209,13 @@ public static class EnemyAi
             queue.Add(disengage
                 ? PlannedAction.Disengage(destination.X, destination.Y)
                 : PlannedAction.Move(destination.X, destination.Y));
-            // Strike with what's left if the walk ends in reach (the target may still step away).
-            if (destination.ChebyshevDistanceTo(targetPos) <= config.MeleeReach)
-                AddAttacks(queue, state, self, destination, target,
-                    apLeft - (disengage ? config.DisengageApCost : config.MoveApCost), config);
+            // Strike with what's left if the walk ends in reach (the target may still step away); a shooter that ends
+            // the walk out of reach but in sight shoots instead.
+            int apAfterWalk = apLeft - (disengage ? config.DisengageApCost : config.MoveApCost);
+            if (InReach(state, destination, targetPos, config))
+                AddAttacks(queue, state, self, destination, target, apAfterWalk, config);
+            else if (shooter && Sees(state, destination, targetPos))
+                AddShots(queue, state, self, destination, target, apAfterWalk, config);
             plans[id] = Finish(queue, state, self, destination, config);
         }
 
@@ -222,23 +253,31 @@ public static class EnemyAi
         int reach = config.MeleeReach;
         var living = state.Combatants.Where(c => IsLivingEnemy(self, c)).ToList();
         var enemies = living
-            .Select(c => (Distance: at.ChebyshevDistanceTo(c.Position!.Value),
+            .Select(c => (At: c.Position!.Value, Distance: at.ChebyshevDistanceTo(c.Position!.Value),
                           Move: ConditionMath.IsBlocked(c.Conditions, BlockKind.Move) ? 0 : ConditionMath.EffectiveMovementRange(c.Profile, c.Conditions)))
             .Where(e => e.Move > 0)
             .ToList();
-        bool EnemyInReach() => living.Any(c => at.ChebyshevDistanceTo(c.Position!.Value) <= reach);
+        // On a map with walls (3M PR 3), a movement trigger only fires on a cell the watcher sees: some floor cell within
+        // its range that the enemy could get to (by distance) must be in sight.
+        bool CouldStepIntoView((GridPosition At, int Distance, int Move) e, int range) =>
+            !state.Map.HasWalls || CellsWithin(state.Map, at, range).Any(c =>
+                c.ChebyshevDistanceTo(e.At) <= e.Move && Sees(state, at, c));
+        bool EnemyInReach() => living.Any(c => InReach(state, at, c.Position!.Value, config));
         bool HurtAllyUnderAttack(int range) => state.Combatants.Any(ally =>
             !ally.IsDefeated && ally.Position is { } allyAt && ally.Team.Length > 0
             && Relations.Between(self, ally) == Relation.Ally
             && at.ChebyshevDistanceTo(allyAt) <= range
+            && Sees(state, at, allyAt)
             && ally.Hp * 2 < ally.MaxHp
             && living.Any(c => c.Position!.Value.ChebyshevDistanceTo(allyAt) <= reach));
         return self.Profile.Abilities.FirstOrDefault(a =>
             a is { IsPrepared: true, Trigger: { } trigger } && a.ApCost <= apLeft && self.CooldownLeft(a.Id) == 0
             && trigger.Kind switch
             {
-                TriggerKind.EnemyEntersReach => enemies.Any(e => e.Distance > reach && e.Distance <= e.Move + reach),
-                TriggerKind.EnemyMovesWithin => enemies.Any(e => e.Distance <= (trigger.Range ?? reach) + e.Move),
+                TriggerKind.EnemyEntersReach => enemies.Any(e => e.Distance > reach && e.Distance <= e.Move + reach
+                                                                 && CouldStepIntoView(e, reach)),
+                TriggerKind.EnemyMovesWithin => enemies.Any(e => e.Distance <= (trigger.Range ?? reach) + e.Move
+                                                                 && CouldStepIntoView(e, trigger.Range ?? reach)),
                 TriggerKind.Attacked => EnemyInReach(),
                 TriggerKind.AllyAttacked => HurtAllyUnderAttack(trigger.Range ?? reach),
                 _ => false,
@@ -305,7 +344,7 @@ public static class EnemyAi
 
     /// <summary>
     /// Step 1 (ABILITIES.md A13): a ready single-target heal on an ally (or itself, if the heal allows)
-    /// within its range from where it stands now, who is Downed or Stable (if the heal can revive) or
+    /// within its range and sight from where it stands now, who is Downed or Stable (if the heal can revive) or
     /// below half HP. Downed allies first, then the lowest share of HP, then state order.
     /// </summary>
     private static (AbilityDefinition Ability, PlannedAction Action)? ChooseHeal(
@@ -324,6 +363,7 @@ public static class EnemyAi
                             && Relations.Between(self, x.c) != Relation.Enemy
                             && Relations.Matches(self, x.c, ability.Targeting)
                             && x.c.Position is { } p && from.ChebyshevDistanceTo(p) <= ability.Targeting.Range
+                            && (x.c.Id == self.Id || Sees(state, from, p))
                             && NeedsHealing(x.c, ability.Targeting, heal))
                 .OrderBy(x => x.c.Status == CombatantStatus.Downed ? 0 : 1)
                 .ThenBy(x => (double)x.c.Hp / Math.Max(1, x.c.MaxHp))
@@ -346,7 +386,7 @@ public static class EnemyAi
 
     /// <summary>
     /// Step 2 (ABILITIES.md A13): a ready <see cref="TargetKind.Auto"/> attack ability on enemies that
-    /// would catch at least two standing enemies within its range of <paramref name="at"/>.
+    /// would catch at least two standing enemies within its range and sight of <paramref name="at"/>.
     /// </summary>
     private static AbilityDefinition? AutoAttackAbility(EncounterState state, CombatantState self, GridPosition at, int apLeft) =>
         self.Profile.Abilities.FirstOrDefault(a =>
@@ -355,7 +395,8 @@ public static class EnemyAi
             && a.Effects.Count > 0
             && a.Effects.All(e => e is AttackEffect)
             && state.Combatants.Count(c => IsLivingEnemy(self, c)
-                                           && at.ChebyshevDistanceTo(c.Position!.Value) <= a.Targeting.Range) >= 2);
+                                           && at.ChebyshevDistanceTo(c.Position!.Value) <= a.Targeting.Range
+                                           && Sees(state, at, c.Position!.Value)) >= 2);
 
     /// <summary>
     /// The first loadout ability that is a single-target melee attack on an enemy (possibly with
@@ -394,7 +435,7 @@ public static class EnemyAi
                 continue;
             var t = ability.Targeting;
             bool InRange(CombatantState c) =>
-                c.Id == self.Id || (c.Position is { } p && from.ChebyshevDistanceTo(p) <= t.Range);
+                c.Id == self.Id || (c.Position is { } p && from.ChebyshevDistanceTo(p) <= t.Range && Sees(state, from, p));
 
             if (ability.ConditionEffects.All(e => e.Condition.Harmful))
             {
@@ -439,7 +480,8 @@ public static class EnemyAi
             .ToList();
         for (int step = 1; step < path.Count; step++)
             foreach (var at in reactors)
-                if (at.ChebyshevDistanceTo(path[step - 1]) <= reach && at.ChebyshevDistanceTo(path[step]) > reach)
+                if (at.ChebyshevDistanceTo(path[step - 1]) <= reach && at.ChebyshevDistanceTo(path[step]) > reach
+                    && Sees(state, at, path[step - 1]))
                     return true;
         return false;
     }
@@ -447,7 +489,98 @@ public static class EnemyAi
     /// <summary>A standing enemy within melee reach of <paramref name="at"/> (state order), or null.</summary>
     private static CombatantState? AdjacentEnemy(EncounterState state, CombatantState self, GridPosition at, RulesConfig config) =>
         state.Combatants.FirstOrDefault(c => !c.IsDefeated && c.Position is { } p && Relations.Between(self, c) == Relation.Enemy
-                                             && at.ChebyshevDistanceTo(p) <= config.MeleeReach);
+                                             && InReach(state, at, p, config));
+
+    /// <summary>Within melee reach of <paramref name="at"/> and in its line of sight (a melee strike needs both, SPRINT_3M M14).</summary>
+    private static bool InReach(EncounterState state, GridPosition at, GridPosition target, RulesConfig config) =>
+        at.ChebyshevDistanceTo(target) <= config.MeleeReach && Sees(state, at, target);
+
+    /// <summary>Nothing on the map blocks the line of sight between the two cells (SPRINT_3M M13).</summary>
+    private static bool Sees(EncounterState state, GridPosition a, GridPosition b) => LineOfSight.Clear(state.Map, a, b);
+
+    /// <summary>The cells on the map within <paramref name="range"/> (Chebyshev) of <paramref name="at"/>, row by row.</summary>
+    private static IEnumerable<GridPosition> CellsWithin(BattleMap map, GridPosition at, int range)
+    {
+        for (int y = Math.Max(0, at.Y - range); y <= Math.Min(map.Height - 1, at.Y + range); y++)
+            for (int x = Math.Max(0, at.X - range); x <= Math.Min(map.Width - 1, at.X + range); x++)
+                if (map.IsPassable(new GridPosition(x, y)))
+                    yield return new GridPosition(x, y);
+    }
+
+    /// <summary>
+    /// A ranged attack ability of the loadout that the AI shoots with (3M PR 3): active, aimed at chosen enemies, no move,
+    /// and only ranged attacks (possibly with conditions on hit), like Firebolt or Twin Shot. Only combatants that have one
+    /// shoot; everyone else closes to melee as before (so no shipped preset changes).
+    /// </summary>
+    private static bool IsRangedAttackAbility(AbilityDefinition a) =>
+        a.Activation == AbilityActivation.Active
+        && a.Targeting is { Kind: TargetKind.Combatant or TargetKind.Combatants, Filter: TargetFilter.Enemy }
+        && a.Move is null
+        && a.Effects.Any(e => e is AttackEffect)
+        && a.Effects.All(e => e is AttackEffect { Roll: AttackKind.Ranged } or ApplyConditionEffect);
+
+    /// <summary>A combatant that shoots: its loadout has a <see cref="IsRangedAttackAbility">ranged attack ability</see>.</summary>
+    private static bool IsShooter(CombatantState self) => self.Profile.Abilities.Any(IsRangedAttackAbility);
+
+    /// <summary>
+    /// The shots at <paramref name="target"/> from <paramref name="at"/> that <paramref name="apLeft"/> pays for, only if
+    /// the target is in sight from there (SPRINT_3M M23): a ready ranged attack ability with the target in its range,
+    /// then basic ranged attacks with what's left.
+    /// </summary>
+    private static void AddShots(
+        List<PlannedAction> queue, EncounterState state, CombatantState self, GridPosition at, CombatantState target,
+        int apLeft, RulesConfig config)
+    {
+        var targetPos = target.Position!.Value;
+        if (!Sees(state, at, targetPos)) return;
+        if (self.Profile.Abilities.FirstOrDefault(a => IsRangedAttackAbility(a) && Ready(self, a, apLeft)
+                && at.ChebyshevDistanceTo(targetPos) <= a.Targeting.Range) is { } ability)
+        {
+            queue.Add(PlannedAction.Ability(ability.Id, target.Id));
+            apLeft -= ability.ApCost;
+        }
+        if (config.RangedApCost <= 0) return;
+        for (; apLeft >= config.RangedApCost; apLeft -= config.RangedApCost)
+            queue.Add(PlannedAction.Ranged(target.Id));
+    }
+
+    /// <summary>
+    /// Where a shooter that can't see its target walks to shoot it (3M PR 3): the free cell it can reach within its
+    /// movement that sees the target (within a ready ranged ability's range when one is affordable after the move),
+    /// fewest cells walked first, then nearest the target, then top-to-bottom, left-to-right. A walk that would provoke
+    /// an opportunity attack or isn't clear (see <see cref="PathIsClear"/>) is skipped. Null when there's none.
+    /// </summary>
+    private static List<GridPosition>? ChooseShootingSpot(
+        EncounterState state, CombatantState self, GridPosition from, CombatantState target, int apAfterMove, RulesConfig config,
+        HashSet<GridPosition> occupied, Dictionary<GridPosition, string> blockers, List<List<GridPosition>> reservedPaths)
+    {
+        var targetPos = target.Position!.Value;
+        int? abilityRange = self.Profile.Abilities
+            .Where(a => IsRangedAttackAbility(a) && Ready(self, a, apAfterMove))
+            .Select(a => (int?)a.Targeting.Range)
+            .FirstOrDefault();
+        if (abilityRange is null && apAfterMove < config.RangedApCost) return null;
+
+        var obstacles = ObstaclesFor(state, self);
+        var reachable = Pathfinder.Reachable(state.Map, from, self.Profile.MovementRange, obstacles);
+        var ordered = reachable
+            .Where(kv => kv.Key != from && !occupied.Contains(kv.Key)
+                         && (abilityRange is not { } r || kv.Key.ChebyshevDistanceTo(targetPos) <= r)
+                         && kv.Key.ChebyshevDistanceTo(targetPos) > config.MeleeReach
+                         && Sees(state, kv.Key, targetPos))
+            .OrderBy(kv => kv.Value)
+            .ThenBy(kv => kv.Key.ChebyshevDistanceTo(targetPos))
+            .ThenBy(kv => kv.Key.Y)
+            .ThenBy(kv => kv.Key.X)
+            .Select(kv => kv.Key);
+        foreach (var cell in ordered)
+        {
+            var path = Pathfinder.Path(state.Map, from, cell, obstacles);
+            if (path is not null && !Provokes(state, self, path, config) && PathIsClear(path, self.Team, blockers, reservedPaths))
+                return path;
+        }
+        return null;
+    }
 
     /// <summary>Appends as many melee attacks on <paramref name="targetId"/> as <paramref name="apLeft"/> pays for.</summary>
     private static void AddMelees(List<PlannedAction> queue, string targetId, int apLeft, RulesConfig config)

@@ -213,7 +213,7 @@ public static class RoundResolver
 
     /// <summary>
     /// Targets of an <see cref="TargetKind.Auto"/> ability (ABILITIES.md A4): everyone who passes the
-    /// filter and is within range of the caster right now, nearest first, ties in the state's combatant
+    /// filter and is within range of the caster right now and in its line of sight, nearest first, ties in the state's combatant
     /// order (the Api loads combatants in creation order, so this repeats from run to run), at
     /// most <see cref="Targeting.Count"/>. Only standing combatants count, except for a
     /// <see cref="TargetFilter.DownedAlly"/> filter, which looks for Downed ones; nobody is finished
@@ -227,7 +227,8 @@ public static class RoundResolver
         var found = round.State.Combatants
             .Where(c => round.Status[c.Id] == wanted
                         && Relations.Matches(caster, c, targeting)
-                        && round.WithinRange(casterId, c.Id, targeting.Range))
+                        && round.WithinRange(casterId, c.Id, targeting.Range)
+                        && round.CanSee(casterId, c.Id)) // Cleave finds only targets it can see (SPRINT_3M M14)
             .OrderBy(c => from.ChebyshevDistanceTo(round.Positions[c.Id])) // stable: ties keep the state's order
             .Select(c => c.Id);
         return (targeting.Count is { } n ? found.Take(n) : found).ToList();
@@ -556,7 +557,8 @@ public static class RoundResolver
                     && !round.PassiveUsedThisTick.Contains(reactor.Id)
                     && !ConditionMath.IsBlocked(round.Conditions[reactor.Id], BlockKind.All)
                     && at.ChebyshevDistanceTo(from) <= reach
-                    && at.ChebyshevDistanceTo(to) > reach)
+                    && at.ChebyshevDistanceTo(to) > reach
+                    && LineOfSight.Clear(round.State.Map, at, from)) // it must see the cell the mover leaves (M14)
                 {
                     round.PassiveUsedThisTick.Add(reactor.Id);
                     fired.Add((reactor.Id, mover.CombatantId, ReactionKind.Opportunity, null,
@@ -566,7 +568,7 @@ public static class RoundResolver
                 }
 
                 if (round.Watching.TryGetValue(reactor.Id, out var watch)
-                    && MovementTriggerMet(watch.Trigger!, at, from, to, reach))
+                    && MovementTriggerMet(round.State.Map, watch.Trigger!, at, from, to, reach))
                 {
                     round.Watching.Remove(reactor.Id); // fires once (X9)
                     var attacks = watch.Effects.OfType<AttackEffect>().ToList();
@@ -598,15 +600,17 @@ public static class RoundResolver
 
     /// <summary>
     /// Whether a movement step from <paramref name="from"/> to <paramref name="to"/> meets a prepared movement trigger of a
-    /// watcher standing at <paramref name="at"/> (SPRINT_3B6 X12). Attack triggers never fire here.
+    /// watcher standing at <paramref name="at"/> (SPRINT_3B6 X12): the watcher must also see the mover's new cell
+    /// (SPRINT_3M M14). Attack triggers never fire here.
     /// </summary>
-    private static bool MovementTriggerMet(ReactionTrigger trigger, GridPosition at, GridPosition from, GridPosition to, int reach) =>
+    private static bool MovementTriggerMet(
+        BattleMap map, ReactionTrigger trigger, GridPosition at, GridPosition from, GridPosition to, int reach) =>
         trigger.Kind switch
         {
             TriggerKind.EnemyEntersReach => at.ChebyshevDistanceTo(from) > reach && at.ChebyshevDistanceTo(to) <= reach,
             TriggerKind.EnemyMovesWithin => at.ChebyshevDistanceTo(to) <= (trigger.Range ?? reach),
             _ => false,
-        };
+        } && LineOfSight.Clear(map, at, to);
 
     /// <summary>The action type an attack effect is reported as.</summary>
     private static ActionType AttackActionType(AttackKind roll) => roll switch
@@ -662,7 +666,8 @@ public static class RoundResolver
         }
         else if (active.Action.TargetCombatantId is { } targetId
                  && startPositions.TryGetValue(targetId, out var targetAt)
-                 && start.ChebyshevDistanceTo(targetAt) <= active.Ability.Targeting.Range)
+                 && start.ChebyshevDistanceTo(targetAt) <= active.Ability.Targeting.Range
+                 && LineOfSight.Clear(round.State.Map, start, targetAt)) // checked when the move starts, as range is (M14)
         {
             destination = DestinationNear(start, targetAt, round.Config.MeleeReach, round.State.Map,
                 c => !startPositions.Values.Contains(c), ObstaclesFor(round, casterId, startPositions)) ?? start;
@@ -942,7 +947,8 @@ public static class RoundResolver
                 && a.TargetId != watcher.Id
                 && Relations.Between(watcher, round.Combatants[a.TargetId]) == Relation.Ally
                 && Relations.Between(watcher, round.Combatants[a.AttackerId]) == Relation.Enemy
-                && round.WithinRange(watcher.Id, a.TargetId, range));
+                && round.WithinRange(watcher.Id, a.TargetId, range)
+                && round.CanSee(watcher.Id, a.TargetId));
             if (index < 0) continue;
 
             var attack = (AttackIntent)items[index];
@@ -1013,7 +1019,7 @@ public static class RoundResolver
     /// Whether a heal can reach a target right now (the heal side of <see cref="CheckAttackTarget"/>):
     /// the target exists → it's on the side the targeting allows → it isn't dead, and if it's down
     /// the heal can revive (or, for a downed-ally heal, it is Downed) → it's within range of the
-    /// healer's current cell. Unlike attacks, a heal reaches someone who went down earlier this round.
+    /// healer's current cell → the healer can see it. Unlike attacks, a heal reaches someone who went down earlier this round.
     /// </summary>
     private static WastedReason CheckHealTarget(
         RoundContext round, string healerId, string targetId, Targeting targeting, HealEffect heal)
@@ -1031,6 +1037,8 @@ public static class RoundResolver
 
         if (healerId != targetId && !round.WithinRange(healerId, targetId, targeting.Range))
             return WastedReason.OutOfRange;
+        if (healerId != targetId && !round.CanSee(healerId, targetId))
+            return WastedReason.NoLineOfSight;
         return WastedReason.None;
     }
 
@@ -1054,9 +1062,10 @@ public static class RoundResolver
     /// <summary>
     /// The single place that decides whether an attacker can hit a target right now (ABILITIES.md
     /// A4): the target exists → it's on the side the targeting allows → it isn't already out of
-    /// reach of attacks by status → it's within range of the attacker's current cell. Line of
-    /// sight (3M.2), the high-ground range bonus (3M.4) and "the attacker can see the target"
-    /// (3C.1) belong here too. Nothing else in the resolver checks range.
+    /// reach of attacks by status → it's within range of the attacker's current cell → nothing blocks
+    /// the line of sight between them (SPRINT_3M M14, <see cref="LineOfSight"/>). The high-ground range
+    /// bonus (3M.4) and "the attacker can see the target" (3C.1) belong here too. Nothing else in the
+    /// resolver checks range.
     /// </summary>
     /// <param name="targeting">The ability's targeting, for its side filter; null for basic attacks (anyone).</param>
     /// <param name="range">Max Chebyshev distance, or null for unlimited (basic ranged attacks).</param>
@@ -1081,6 +1090,8 @@ public static class RoundResolver
         // A combatant with no map position isn't on the map: it can't be reached by anything with a range.
         if (range is { } r && !round.WithinRange(attackerId, targetId, r))
             return outOfRange;
+        if (!round.CanSee(attackerId, targetId))
+            return WastedReason.NoLineOfSight;
         return WastedReason.None;
     }
 
@@ -1245,7 +1256,8 @@ public static class RoundResolver
     /// <summary>
     /// Whether a condition can land on a target right now (the condition side of <see cref="CheckAttackTarget"/>):
     /// the target exists → it's on the side the targeting allows → it's standing (conditions never go on
-    /// someone who is down, SPRINT_3B4 C10) → it's within range of the caster (the caster itself always is).
+    /// someone who is down, SPRINT_3B4 C10) → it's within range of the caster and in its line of sight (the caster
+    /// itself always is).
     /// </summary>
     private static WastedReason CheckConditionTarget(
         RoundContext round, string casterId, string targetId, Targeting targeting, bool waiveRange = false)
@@ -1260,6 +1272,8 @@ public static class RoundResolver
             return WastedReason.TargetDefeated;
         if (!waiveRange && !round.WithinRange(casterId, targetId, targeting.Range))
             return WastedReason.OutOfRange;
+        if (!waiveRange && !round.CanSee(casterId, targetId))
+            return WastedReason.NoLineOfSight;
         return WastedReason.None;
     }
 
@@ -1276,6 +1290,8 @@ public static class RoundResolver
             wasted = WastedReason.TargetNotDowned;
         else if (!round.InMeleeReach(stabilizerId, targetId))
             wasted = WastedReason.OutOfMeleeReach;
+        else if (!round.CanSee(stabilizerId, targetId))
+            wasted = WastedReason.NoLineOfSight;
 
         if (wasted == WastedReason.None)
         {
@@ -1616,6 +1632,15 @@ public static class RoundResolver
         /// position isn't on the map, so it can't make or receive melee attacks.
         /// </summary>
         public bool InMeleeReach(string attackerId, string targetId) => WithinRange(attackerId, targetId, Config.MeleeReach);
+
+        /// <summary>
+        /// Nothing on the map blocks the line of sight between the two (SPRINT_3M M13). A combatant with no map
+        /// position has nothing to block: range (or reach) is what keeps it from being targeted.
+        /// </summary>
+        public bool CanSee(string fromId, string toId) =>
+            !Positions.TryGetValue(fromId, out var a)
+            || !Positions.TryGetValue(toId, out var t)
+            || LineOfSight.Clear(State.Map, a, t);
 
         /// <summary>Both combatants are on the map and at most <paramref name="range"/> cells apart.</summary>
         public bool WithinRange(string attackerId, string targetId, int range) =>

@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M14: a wall between the Scout and the Goblin wastes both a ranged ability and a basic ranged attack with
+  // "no line of sight"; nothing is rolled, and Firebolt's cooldown starts anyway, as it does for range.
+  "description": "Line of sight: a wall stops a ranged ability and a ranged attack; the ability's cooldown still starts",
+  "terrain": [
+    ".....",
+    "..#..",
+    "....."
+  ],
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 1], "maxAp": 5, "abilities": ["firebolt"] },
+    { "id": "Goblin", "side": "enemy", "at": [4, 1] }
+  ],
+  "plans": { "Scout": ["ability firebolt Goblin", "ranged Goblin"] },
+  "dice": [],
+  "expect": {
+    "hp": { "Goblin": 20 },
+    "cooldowns": { "Scout": { "firebolt": 1 } },
+    "events": ["t1 Scout firebolt Goblin: wasted no_line_of_sight", "t2 Scout ranged Goblin: wasted no_line_of_sight"]
+  }
+}

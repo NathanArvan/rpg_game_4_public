@@ -331,6 +331,24 @@ public partial class ResolutionServiceTests
     }
 
     [Fact]
+    public async Task Char_RangedThroughWall_NoLineOfSight_ExactFeedText()
+    {
+        // 3M PR 3 (SPRINT_3M M14): a wall between attacker and target wastes the attack; nothing is rolled.
+        await using var s = new Scene { Terrain = ["..#..", "....."] };
+        var a = s.Monster("Goblin A", (0, 0));
+        var b = s.Player("Fighter", (4, 0));
+        s.Ranged(a, b);
+        s.Defend(b);
+
+        var r = await s.Run(new ScriptedDice());
+
+        var atk = SingleAttack(r);
+        Assert.True(atk.Wasted);
+        Assert.Equal("no_line_of_sight", atk.WastedReason);
+        Assert.Equal("Goblin A's attack on Fighter fails — no line of sight", atk.FeedText);
+    }
+
+    [Fact]
     public async Task Char_MeleeReach_DiagonalAdjacencyCounts()
     {
         await using var s = new Scene();

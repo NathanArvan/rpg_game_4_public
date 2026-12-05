@@ -1,0 +1,22 @@
+{
+  // SPRINT_3M M14: the one case where line of sight matters for melee. Diagonal neighbours with walls on both of the
+  // other corner cells can't hit each other (M13's corner rule); with a wall on only one of them they can.
+  "description": "Line of sight: diagonal neighbours squeezed between two wall corners can't strike each other",
+  "terrain": [
+    ".#..",
+    "#...",
+    "...#",
+    "...."
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0] },
+    { "id": "Goblin", "side": "enemy", "at": [1, 1] },
+    { "id": "Knight", "side": "party", "at": [2, 2] }
+  ],
+  "plans": { "Hero": ["melee Goblin"], "Knight": ["melee Goblin"] },
+  "dice": [12, 3],                       // the Knight (one wall corner, at (3,2)) hits for 3
+  "expect": {
+    "hp": { "Goblin": 17 },
+    "events": ["t1 Hero melee Goblin: wasted no_line_of_sight", "t1 Knight melee Goblin: hit 3"]
+  }
+}

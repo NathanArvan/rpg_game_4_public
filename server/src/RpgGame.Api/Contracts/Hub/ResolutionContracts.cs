@@ -130,7 +130,7 @@ public record BlockedActionResult(
 /// <param name="TargetNewHp">Target HP after the tick's damage and healing.</param>
 /// <param name="Revived">The target was down and is standing again.</param>
 /// <param name="TargetStatus">"standing", "downed", "stable" or "dead" after the tick.</param>
-/// <param name="WastedReason">Why it did nothing ("out_of_range", "target_defeated", …), or null.</param>
+/// <param name="WastedReason">Why it did nothing ("out_of_range", "no_line_of_sight", "target_defeated", …), or null.</param>
 public record HealResult(
     string HealerId,
     string HealerName,

@@ -1,0 +1,23 @@
+{
+  // 3M PR 3 (SPRINT_3M): line of sight on the Ruins map. Goblin archers (Twin Shot) hide behind the colonnade and only
+  // shoot at someone they can see, walking out from behind a pillar first if they have to. The Scout has Firebolt and
+  // Overwatch: a target out of sight is greyed while you plan, and an attack at it is wasted ("no line of sight").
+  // E2E: the pillar at (14,13) stands between the Scout (14,15) and the Lookout (14,11), so the Scout's ranged attack
+  // on the Lookout in round 1 is wasted. The Lookout stays put in round 1: its nearest enemy is the Bruiser (11,13), which
+  // it can see, so it shoots from where it stands. Keep those cells as they are (MapCatalogTests pins the sight lines).
+  "id": "ruins",
+  "name": "Ruins",
+  "description": "Line of sight: goblin archers behind a colonnade. Walls and pillars block shots both ways.",
+  "order": 11,
+  "map": "ruins",
+  "combatants": [
+    { "name": "Bruiser",         "side": "party", "profile": "bruiser",    "at": [11, 13] },
+    { "name": "Skirmisher",      "side": "party", "profile": "skirmisher", "at": [12, 16] },
+    { "name": "Scout",           "side": "party", "profile": "scout",      "at": [14, 15], "abilities": ["firebolt", "dash", "overwatch"] },
+    { "name": "Goblin Archer 1", "side": "enemy", "profile": "grunt",      "at": [7, 3],   "rangedAccuracy": 2, "abilities": ["twin_shot"] },
+    { "name": "Goblin Archer 2", "side": "enemy", "profile": "grunt",      "at": [19, 3],  "rangedAccuracy": 2, "abilities": ["twin_shot"] },
+    { "name": "Goblin 1",        "side": "enemy", "profile": "grunt",      "at": [9, 6] },
+    { "name": "Goblin 2",        "side": "enemy", "profile": "grunt",      "at": [17, 6] },
+    { "name": "Lookout",         "side": "enemy", "profile": "grunt",      "at": [14, 11], "rangedAccuracy": 2, "abilities": ["twin_shot"] }
+  ]
+}

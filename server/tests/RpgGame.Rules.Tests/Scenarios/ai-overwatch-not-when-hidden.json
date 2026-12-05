@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M23 (PR 3): the AI readies Overwatch only when an enemy could move into a cell it can see. On an open map
+  // the Hero (8 away, 3 cells of movement) could come within 6; here every such cell is behind the wall, so it defends.
+  "description": "AI: no Overwatch when every cell an enemy could reach is out of sight",
+  "terrain": [
+    "...#.....",
+    "...#.....",
+    "...#.....",
+    "...#.....",
+    "...#....."
+  ],
+  "combatants": [
+    { "id": "Archer", "side": "enemy", "at": [0, 2], "abilities": ["overwatch"] },
+    { "id": "Hero",   "side": "party", "at": [8, 2], "move": 3 }
+  ],
+  "plans": { "Archer": ["ai"], "Hero": ["defend"] },
+  "dice": [],
+  "expect": {
+    "plans": { "Archer": ["defend"] }
+  }
+}

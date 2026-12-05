@@ -308,6 +308,16 @@ differ, then straight). When enemies wall the target off, the mover goes to the 
 reported as blocked by the first of them on the map's own path. A target the map gives no path to (a wall, off the
 map) is a stay-put move.
 
+Walls also block **line of sight** (3M PR 3, SPRINT_3M M13–M14): a straight line from the centre of one cell to the
+centre of the other, blocked by any wall whose interior it passes through; at a grid corner it passes exactly through,
+the two cells that only touch the corner block only if both are walls (so you can see diagonally past one wall corner,
+but not squeeze between two). Combatants never block sight. Everything that checks a range checks sight too, after
+movement: attacks (melee included: diagonal neighbours squeezed between two wall corners can't strike each other),
+heals, conditions, Stabilize, `auto` targets (Cleave finds only targets it can see), opportunity attacks (the reactor
+must see the cell the mover leaves), Brace / Overwatch (the mover's new cell), Intercept (the ally) and Charge (its
+target, when the run starts). A target out of sight is wasted with `no_line_of_sight`; an ability's cooldown still
+starts. The shared fixtures in `contracts/line-of-sight-cases.json` pin the geometry.
+
 ### `config` (optional)
 
 These override rule constants for this scenario only: `meleeReach` (default 1) and
@@ -355,7 +365,7 @@ blocked actions, ability uses, prepared reactions starting to watch (3B.6), Defe
 | Reaction (3B.6) | `t1 s2 Goblin opportunity Hero: hit 4`, `t1 s1 Goblin opportunity Hero: miss`, `t1 s1 Goblin opportunity Hero: hit 5, Hero downed` (`s2` = movement step 2); a prepared one names its ability: `t1 s2 Bruiser brace Grunt: hit 6`; a mover it dropped: `t1 s1 Hero falls` |
 | Attack trigger (3B.6 PR 3) | Before the tick's attacks, no step: `t1 Kestrel parry Goblin: +4 dodge` (the first attacker), `t1 Brakka intercept Goblin: takes the attack on Mira`; the attack it took: `t1 Goblin melee Brakka (meant for Mira): hit 5` |
 | Prepared (3B.6 PR 2) | Watching starts (after the tick's ability uses): `t2 Bruiser prepares brace`; never fired (last line of the round): `end Scout: overwatch unused` |
-| Attack | `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
+| Attack | `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Scout ranged Goblin: wasted no_line_of_sight`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
 | Heal | `t1 Mira mend Hero: +6`, `t1 Mira mend Hero: +6, revived`, `t1 Mira mend Hero: +4, too late`, `t1 Mira mend Hero: wasted out_of_range` |
 | Blocked (3B.4 PR 3) | `t2 Goblin stunned: melee Hero blocked`, `t1 Hero rooted: move 3,0 blocked` (first in the tick) |
 | Effect | `t1 Hero defends`, `t1 Knight stabilizes Archer`, `t1 Knight stabilizes Archer: wasted target_not_downed` |

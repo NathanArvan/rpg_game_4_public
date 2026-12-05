@@ -1,0 +1,22 @@
+{
+  // SPRINT_3M M14: an auto-targeted ability finds only targets it can see. G2 is next to the Bruiser but squeezed
+  // between two wall corners, so Cleave takes only G1.
+  "description": "Line of sight: Cleave skips an adjacent enemy it can't see",
+  "terrain": [
+    ".#..",
+    "#...",
+    "...."
+  ],
+  "combatants": [
+    { "id": "Bruiser", "side": "party", "at": [1, 1], "abilities": ["cleave"] },
+    { "id": "G2",      "side": "enemy", "at": [0, 0] },
+    { "id": "G1",      "side": "enemy", "at": [2, 1] }
+  ],
+  "plans": { "Bruiser": ["ability cleave"] },
+  "dice": [14, 5],
+  "expect": {
+    "hp": { "G1": 15, "G2": 20 },
+    "abilityUses": [ { "tick": 1, "id": "Bruiser", "ability": "cleave", "targets": ["G1"] } ],
+    "cooldowns": { "Bruiser": { "cleave": 2 } }
+  }
+}

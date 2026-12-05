@@ -1,0 +1,32 @@
+{
+  // 3M PR 3 (SPRINT_3M): line of sight. A long colonnade across the north (a pillar every other cell), two broken walls,
+  // and pillars scattered across the courtyard. Walls and pillars block sight as well as movement: a ranged attack or
+  // ability at someone behind one is wasted ("no line of sight"). Seeing past a single pillar's corner is fine.
+  "id": "ruins",
+  "name": "Ruins",
+  "description": "A ruined colonnade, broken walls and lone pillars: plenty to shoot around, and to hide behind.",
+  "terrain": [
+    "............................",
+    "....#..................#....",
+    "............................",
+    "............................",
+    "....#.#.#.#.#.#.#.#.#.#.....",
+    "............................",
+    "............................",
+    "..###.###..........###.###..",
+    "............................",
+    "............................",
+    "......#.............#.......",
+    "............................",
+    "..........##....#...........",
+    "..............#.............",
+    "............................",
+    "............................",
+    "............................",
+    "............................"
+  ],
+  "spawns": {
+    "party": [[10, 16], [12, 16], [14, 16], [8, 16], [16, 16], [6, 16]],
+    "enemy": [[7, 3], [19, 3], [9, 6], [17, 6], [13, 2], [15, 2]]
+  }
+}

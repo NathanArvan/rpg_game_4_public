@@ -18,7 +18,7 @@ public sealed record TerrainType(char Code, string Name, int? MoveCost, bool Blo
 /// The battlefield (SPRINT_3M M5, M6): its size and a terrain grid, one row string per y, one character per cell.
 /// Immutable, and copied into the encounter when it starts, so retuning a map file never changes a running fight.
 /// In 3M PR 2 the only terrain is <see cref="Floor"/> (<c>.</c>) and <see cref="Wall"/> (<c>#</c>): a wall fills its
-/// whole cell and blocks movement (and, from PR 3, line of sight).
+/// whole cell and blocks movement and line of sight (<see cref="LineOfSight"/>).
 /// </summary>
 public sealed class BattleMap : IEquatable<BattleMap>
 {
@@ -86,6 +86,12 @@ public sealed class BattleMap : IEquatable<BattleMap>
 
     /// <summary>A cell something can stand on: on the map and not a wall.</summary>
     public bool IsPassable(GridPosition p) => InBounds(p) && !_walls[p.Y * Width + p.X];
+
+    /// <summary>
+    /// A cell that blocks line of sight (SPRINT_3M M13): a wall (off the map counts as one). Blocks-sight terrain
+    /// (PR 5) and higher ground (PR 6) join it later.
+    /// </summary>
+    public bool BlocksSight(GridPosition p) => IsWall(p);
 
     /// <summary>Whether the map has any walls (a blank map behaves exactly like the old open grid).</summary>
     public bool HasWalls => _walls.Any(w => w);

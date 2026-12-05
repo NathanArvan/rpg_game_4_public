@@ -20,7 +20,7 @@ import { Combatant, isControlledBy } from '../../../state/encounter/encounter.mo
 import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
-import { GridHighlights, cellKey, computeHighlights, gridOf } from './grid-highlights';
+import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
 import { isWall } from '../../../rules/pathfinder';
 import { MapViewportComponent } from '../map-viewport/map-viewport.component';
 import { CELL_PX } from '../map-viewport/camera';
@@ -418,7 +418,23 @@ export class GridComponent implements OnInit {
     const shown = conditions.length > 0
       ? ` — ${conditions.map(c => `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
       : '';
-    return `${combatant.characterName} (HP: ${this.playback.hpOf(combatant)}/${combatant.maxHp})${state}${shown}`;
+    const hidden = this.highlights().outOfSight.get(combatant.id);
+    return `${combatant.characterName} (HP: ${this.playback.hpOf(combatant)}/${combatant.maxHp})${state}${shown}`
+      + (hidden ? ` — ${hidden}` : '');
+  }
+
+  /**
+   * A target the planner can't see from where its queued moves end (3M PR 3), shown greyed. Clicking it still queues the
+   * attack: the target may move, and the server checks sight when the action resolves.
+   */
+  isOutOfSight(combatant: Combatant): boolean {
+    return this.highlights().outOfSight.has(combatant.id);
+  }
+
+  /** "No line of sight from (x, y) right now" for the selected character's queue (3M PR 3), or null. */
+  get sightWarning(): string | null {
+    const me = this.selected;
+    return me && !this.lockedIn ? sightWarning(this.grid(), me, this.selectedPlan, this.positions) : null;
   }
 
   onTokenClick(token: TokenView): void {

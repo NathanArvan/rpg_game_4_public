@@ -29,6 +29,7 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "reactions");
         Assert.Contains(catalog.All, p => p.Id == "open-field");
         Assert.Contains(catalog.All, p => p.Id == "farmstead");
+        Assert.Contains(catalog.All, p => p.Id == "ruins");
         Assert.Equal("skirmish", catalog.All[0].Id); // default in the menu
     }
 
