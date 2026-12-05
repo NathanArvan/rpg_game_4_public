@@ -110,7 +110,7 @@ public sealed class BattlePresetCatalog
             if (c.At is not { Length: 2 }) Fail($"{who}: 'at' must be [x, y]");
             var (x, y) = (c.At![0], c.At[1]);
             if (x < 0 || y < 0 || x >= grid[0] || y >= grid[1]) Fail($"{who}: 'at' [{x}, {y}] is outside the grid");
-            if (battleMap.IsWall(new GridPosition(x, y))) Fail($"{who}: 'at' [{x}, {y}] is a wall");
+            if (!battleMap.IsPassable(new GridPosition(x, y))) Fail($"{who}: 'at' [{x}, {y}] can't be stood on ({battleMap.TerrainAt(new GridPosition(x, y)).Name})");
             if (!cells.Add((x, y))) Fail($"{who}: cell [{x}, {y}] is already taken");
             if (side == Party && c.Ai == true) Fail($"{who}: party combatants can't be AI-controlled yet");
 

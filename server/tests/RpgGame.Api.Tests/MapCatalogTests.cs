@@ -125,6 +125,34 @@ public class MapCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Marsh_ShoreCellsForTheE2E()
+    {
+        // 3M PR 5: the Marsh E2E test stands the Bruiser (move 4) at (3,14): two cells into the water is in reach, three
+        // aren't, and four dry cells north are.
+        var map = MapCatalog.FromAppDirectory().Find("marsh")!.Map;
+        var reach = Pathfinder.Reachable(map, new GridPosition(3, 14), 4);
+        Assert.Equal(TerrainType.ShallowWater, map.TerrainAt(new GridPosition(4, 14)));
+        Assert.True(reach.ContainsKey(new GridPosition(5, 14)));
+        Assert.False(reach.ContainsKey(new GridPosition(6, 14)));
+        Assert.True(reach.ContainsKey(new GridPosition(2, 10)));
+        // The deep pool blocks movement but not sight; the bridge crosses it.
+        Assert.True(map.BlocksMovement(new GridPosition(13, 9)));
+        Assert.True(map.IsPassable(new GridPosition(15, 9)));
+        Assert.True(LineOfSight.Clear(map, new GridPosition(11, 9), new GridPosition(20, 9)));
+    }
+
+    [Fact]
+    public void TerrainCodes_Load()
+    {
+        // 3M PR 5 (SPRINT_3M M20): every code in the terrain table is accepted.
+        Write("bog.json", """{ "id": "bog", "name": "Bog", "terrain": [".#,~T", "=x...", ".....", ".....", "....."] }""");
+        var map = Assert.Single(new MapCatalog(_dir).All).Map;
+        Assert.Equal(
+            ["Floor", "Wall", "Rough ground", "Shallow water", "Thicket", "Deep water", "Chasm"],
+            new[] { (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 1), (1, 1) }.Select(c => map.TerrainAt(new GridPosition(c.Item1, c.Item2)).Name));
+    }
+
+    [Fact]
     public void ValidMap_Loads()
     {
         Write("yard.json", $$"""{ "id": "yard", "name": "Yard", "terrain": {{Rows}}, "spawns": { "party": [[0, 0]], "enemy": [[5, 4]] } }""");
@@ -139,7 +167,8 @@ public class MapCatalogTests : IDisposable
     [InlineData("""{ "id": "x", "name": "X", "terrain": ["....", "...."] }""", "between 5 and 60")]
     [InlineData("""{ "id": "x", "name": "X", "terrain": [".....", ".....", "..?..", ".....", "....."] }""", "row 2, column 2")]
     [InlineData("""{ "id": "x", "name": "X", "terrain": [".....", "....", ".....", ".....", "....."] }""", "row 1 is 4 cells long")]
-    [InlineData("""{ "id": "x", "name": "X", "terrain": [".....", ".#...", ".....", ".....", "....."], "spawns": { "party": [[1, 1]] } }""", "'spawns.party' cell [1, 1] is a wall")]
+    [InlineData("""{ "id": "x", "name": "X", "terrain": [".....", ".#...", ".....", ".....", "....."], "spawns": { "party": [[1, 1]] } }""", "'spawns.party' cell [1, 1] can't be stood on (Wall)")]
+    [InlineData("""{ "id": "x", "name": "X", "terrain": [".....", ".=...", ".....", ".....", "....."], "spawns": { "party": [[1, 1]] } }""", "'spawns.party' cell [1, 1] can't be stood on (Deep water)")]
     [InlineData("""{ "id": "x", "name": "X", "terrain": [".....", ".....", ".....", ".....", "....."], "spawns": { "party": [[0, 0]], "enemy": [[0, 0]] } }""", "listed twice")]
     public void BrokenMap_FailsNamingTheFile(string json, string expected)
     {

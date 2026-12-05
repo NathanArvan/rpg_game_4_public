@@ -151,7 +151,9 @@ Delivers: A **map** has a terrain layer, authored as a text grid (e.g. `#` wall,
 
 Not in scope: walls between cells (edges), doors, destructible walls (3D.4), a visual map editor.
 
-### ⬜ Slice 3M.3 — Terrain Types
+### ✅ Slice 3M.3 — Terrain Types
+
+*Done (3M PR 5, 2026-12-05; `SPRINT_3M.md` "What changed in PR 5"): the fixed table in `RulesConfig.Terrain` (floor 1, wall, rough ground 2, shallow water 2, thicket 2 + blocks sight, deep water and chasm block movement), movement points everywhere, bodies crossable for +1, terrain fills and a legend, the **Marsh** preset.*
 
 Delivers: Each floor cell has a terrain type with a **movement cost** (e.g. open 1, difficult 2, shallow water 2) and flags (blocks movement / blocks sight). Some terrain blocks movement but not sight (chasm, deep water). The pathfinder and movement budget use costs; the client shows them (fill or pattern, plus a legend). Terrain types are a small fixed list in `RulesConfig` or a catalog file, not a database table.
 
@@ -512,7 +514,7 @@ What the rules engine consumes per combatant from 3B.1 on. Values are hand-autho
 | Value | Used by | Added in |
 |---|---|---|
 | `MaxHp` | HP pipeline | 3B.1 |
-| `MovementRange` | Move validation: cells per round, shared by all moves (3B.2); movement points per round once terrain costs and slopes exist (3M.3/3M.4) | 3B.1 |
+| `MovementRange` | Move validation: movement points per round, shared by all moves (3B.2; points since 3M PR 5: a step costs the cell it enters, +1 onto a body) | 3B.1 |
 | `Speed` | Contested-cell priority | 3B.1 |
 | `MeleeAccuracy`, `RangedAccuracy` | Hit check | 3B.1 |
 | `Dodge` | Hit check threshold (d20 + attacker accuracy ≥ target Dodge) | 3B.1 |
@@ -555,7 +557,7 @@ Values that are not blocking decisions — build with these, adjust through play
 | Melee range | Adjacent (Chebyshev ≤ 1) | Post-movement |
 | Ranged attack range | Unlimited in 3A | Range limits tied to Precision in 3B; needs line of sight from 3M.2 |
 | Grid size | 20×20 | Per map from 3M.1, capped (e.g. 60×60) |
-| Terrain movement cost | Open 1, difficult 2, shallow water 2 | 3M.3; chasm / deep water impassable |
+| Terrain movement cost | Floor 1, rough ground 2, shallow water 2, thicket 2; body +1 | 3M.3 (built 3M PR 5); chasm / deep water impassable |
 | High-ground bonuses | See `ELEVATION.md` | 3M.4 |
 | Movement range | Per combatant (`MovementRange` on the combat profile, 4–8 in the shipped presets) | Was 6 cells Chebyshev for everyone in 3A |
 

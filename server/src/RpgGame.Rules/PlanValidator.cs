@@ -124,9 +124,9 @@ public static class PlanValidator
             if (Pathfinder.Cost(map, from, target) is not { } cost)
                 return new PlanCheck(CantReach(target), ap, cells);
 
+            if (cells + cost > profile.MovementRange)
+                return new PlanCheck(OverBudget(target, cost, profile.MovementRange - cells), ap, cells + cost);
             cells += cost;
-            if (cells > profile.MovementRange)
-                return new PlanCheck($"Moves this round exceed maximum range ({profile.MovementRange} squares).", ap, cells);
             position = target;
         }
 
@@ -136,7 +136,18 @@ public static class PlanValidator
     private static string OutOfBounds(BattleMap map) =>
         $"Target cell is out of bounds (0–{map.Width - 1}, 0–{map.Height - 1}).";
 
-    /// <summary>SPRINT_3M M10: a wall, or a cell the map walls off from where the move starts.</summary>
+    /// <summary>
+    /// SPRINT_3M M20: a move whose path costs more movement points than are left this round (all moves share
+    /// <see cref="CombatProfile.MovementRange"/> points).
+    /// </summary>
+    public static string OverBudget(GridPosition cell, int cost, int left) =>
+        $"({cell.X}, {cell.Y}) costs {cost} movement; you have {Math.Max(0, left)} left.";
+
+    /// <summary>SPRINT_3M M20: an ability move (Dash) whose path costs more than its <see cref="MoveEffect.MaxCells"/> points.</summary>
+    public static string AbilityOverBudget(string abilityName, int max, GridPosition cell, int cost) =>
+        $"{abilityName} moves at most {max} movement; ({cell.X}, {cell.Y}) costs {cost}.";
+
+    /// <summary>SPRINT_3M M10: a cell that blocks movement, or one the map walls off from where the move starts.</summary>
     public static string CantReach(GridPosition cell) => $"Can't reach ({cell.X}, {cell.Y}) from here.";
 
     /// <summary>SPRINT_3M M18: an ability that requires Channeling, planned where its user wouldn't be on a ley cell.</summary>
@@ -146,12 +157,12 @@ public static class PlanValidator
     public const string PreparedNotLast = "A prepared reaction must be the last action in the queue.";
 
     /// <summary>
-    /// An ability's move effect (ABILITIES.md A7). A move to a cell must be reachable on the map and within
-    /// the effect's <see cref="MoveEffect.MaxCells"/> of where the earlier moves end, along its path. A move to a target
-    /// is estimated from the target's position at the start of planning: toward it until in melee
-    /// reach, capped at <see cref="MoveEffect.MaxCells"/> and the budget left (the resolver caps it the
-    /// same way, so it's never rejected for distance). Budget moves add their cells to the round's
-    /// total; a cell move that would go over it is rejected, like a plain move.
+    /// An ability's move effect (ABILITIES.md A7). A move to a cell must be reachable on the map and its path must cost
+    /// at most the effect's <see cref="MoveEffect.MaxCells"/> movement points (M20) from where the earlier moves end. A
+    /// move to a target is estimated from the target's position at the start of planning: along the map's path toward it
+    /// until in melee reach, stopping before a step the cap (<see cref="MoveEffect.MaxCells"/> and the points left) can't
+    /// pay for (the resolver caps it the same way, so it's never rejected for distance). Budget moves add their points
+    /// to the round's total; a cell move that would go over it is rejected, like a plain move.
     /// </summary>
     private static string? CheckAbilityMove(
         PlannedAction action, AbilityDefinition ability, MoveEffect move, CombatProfile profile,
@@ -173,9 +184,9 @@ public static class PlanValidator
                 return CantReach(target);
             steps = cost;
             if (steps > move.MaxCells)
-                return $"{ability.Name} moves at most {move.MaxCells} {(move.MaxCells == 1 ? "square" : "squares")}.";
+                return AbilityOverBudget(ability.Name, move.MaxCells, target, cost);
             if (move.UsesMovementBudget && cells + steps > profile.MovementRange)
-                return $"Moves this round exceed maximum range ({profile.MovementRange} squares).";
+                return OverBudget(target, cost, profile.MovementRange - cells);
             end = target;
         }
         else
@@ -184,11 +195,20 @@ public static class PlanValidator
                 return null;
             int cap = move.MaxCells;
             if (move.UsesMovementBudget) cap = Math.Min(cap, Math.Max(0, profile.MovementRange - cells));
-            // Along the map's path to the target, until in reach (on an open map: distance − reach), capped.
+            // Along the map's path to the target, until in reach (on an open map: distance − reach), stopping before a
+            // step the cap can't pay for.
             var path = Pathfinder.Path(map, from, targetAt) ?? [from];
             int toReach = path.FindIndex(c => c.ChebyshevDistanceTo(targetAt) <= config.MeleeReach);
-            steps = Math.Min(cap, toReach < 0 ? 0 : toReach);
-            end = path[steps];
+            int last = toReach < 0 ? 0 : toReach, at = 0;
+            steps = 0;
+            while (at < last)
+            {
+                int step = Pathfinder.StepCost(map, path[at], path[at + 1]);
+                if (steps + step > cap) break;
+                steps += step;
+                at++;
+            }
+            end = path[at];
         }
 
         if (move.UsesMovementBudget) cells += steps;

@@ -25,11 +25,14 @@
   //                 "damage": { "die": "weapon" | "d10", "bonus": 0, "multiplier": 1,
   //                             "bonusIfMoved": { "minCells": 2, "bonus": 3 } } }
   //               "weapon" rolls the caster's own damage die. One hit roll per target.
-  //               bonusIfMoved (optional): extra damage if the ability's move covered minCells+
+  //               bonusIfMoved (optional): extra damage if the ability's move covered minCells+ cells (cells walked,
+  //               not movement points)
   //               { "kind": "move", "to": "cell" | "target", "maxCells": 3, "usesMovementBudget": true }
   //               resolved with the tick's other moves. "cell": a planned cell (needs a "self"
   //               target). "target": the free cell next to the target closest to the caster (needs
-  //               a "combatant" target). usesMovementBudget false: on top of the round's movement
+  //               a "combatant" target). maxCells is movement points since 3M PR 5 (a step costs the terrain of the
+  //               cell stepped into: floor 1, rough ground / water / thicket 2), not cells; the name is kept.
+  //               usesMovementBudget false: on top of the round's movement
   //               { "kind": "heal", "amount": { "die": "d6", "bonus": 2 }, "canRevive": true }
   //               resolved with the attacks and netted with the tick's damage, capped at max HP.
   //               canRevive (default true): brings a downed or stable ally back on their feet
@@ -88,7 +91,7 @@
     },
     {
       "id": "charge", "name": "Charge",
-      "description": "Run at an enemy up to 6 cells away and strike in the same moment: weapon damage, +3 if you covered 2 or more cells. Uses your movement.",
+      "description": "Run at an enemy up to 6 cells away (6 movement: rough ground and water cost 2 a cell) and strike in the same moment: weapon damage, +3 if you covered 2 or more cells. Uses your movement.",
       "ap": 3, "cooldown": 2, "tags": ["melee", "movement"],
       "target": { "kind": "combatant", "filter": "enemy", "range": 6 },
       "effects": [
@@ -98,7 +101,7 @@
     },
     {
       "id": "dash", "name": "Dash",
-      "description": "Sprint up to 3 cells, on top of your normal movement.",
+      "description": "Sprint up to 3 movement (3 cells on open ground), on top of your normal movement.",
       "ap": 1, "cooldown": 2, "tags": ["movement"],
       "target": { "kind": "self" },
       "effects": [ { "kind": "move", "to": "cell", "maxCells": 3, "usesMovementBudget": false } ]
@@ -151,7 +154,7 @@
     },
     {
       "id": "hamstring", "name": "Hamstring",
-      "description": "A crippling strike with your weapon: a hit leaves the target Slowed (2 fewer cells of movement) next round.",
+      "description": "A crippling strike with your weapon: a hit leaves the target Slowed (2 less movement) next round.",
       "ap": 2, "cooldown": 2, "tags": ["melee"],
       "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
       "effects": [
@@ -161,7 +164,7 @@
     },
     {
       "id": "haste", "name": "Haste",
-      "description": "You or an ally within 3 cells is Hasted next round: 2 more cells of movement and 1 more AP.",
+      "description": "You or an ally within 3 cells is Hasted next round: 2 more movement and 1 more AP.",
       "ap": 2, "cooldown": 3, "tags": ["buff"],
       "target": { "kind": "combatant", "filter": "ally", "range": 3, "includeSelf": true },
       "effects": [ { "kind": "apply_condition", "condition": "hasted", "duration": 1 } ]

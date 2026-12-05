@@ -31,6 +31,7 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "farmstead");
         Assert.Contains(catalog.All, p => p.Id == "ruins");
         Assert.Contains(catalog.All, p => p.Id == "ley-points");
+        Assert.Contains(catalog.All, p => p.Id == "marsh");
         Assert.Equal("skirmish", catalog.All[0].Id); // default in the menu
     }
 
@@ -61,7 +62,7 @@ public class BattlePresetCatalogTests : IDisposable
     [Theory]
     [InlineData("\"map\": \"nowhere\",", "[0, 0]", "'map' must name a map file")]
     [InlineData("\"map\": \"yard\", \"grid\": [6, 5],", "[0, 0]", "give 'map' or 'grid', not both")]
-    [InlineData("\"map\": \"yard\",", "[2, 1]", "'at' [2, 1] is a wall")]
+    [InlineData("\"map\": \"yard\",", "[2, 1]", "'at' [2, 1] can't be stood on (Wall)")]
     [InlineData("\"map\": \"yard\",", "[6, 0]", "outside the grid")]
     public void PresetOnAMap_Broken_Fails(string mapField, string heroAt, string expected)
     {

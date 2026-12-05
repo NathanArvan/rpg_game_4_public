@@ -169,6 +169,38 @@ test('Farmstead: walls take no clicks; the move highlight and the walk follow th
   await expect(timeline.locator('.details li', { hasText: 'Scout moves 7 cells to (16, 13)' })).toHaveCount(1);
 });
 
+test('Marsh: wading costs 2 a cell, so the move highlight reaches half as far into the water (3M PR 5)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Marsh');
+  await fitMap(page);
+
+  // Bruiser (3,14), move 4, on the marsh's west shore (Maps/marsh.json): shallow water from x = 4.
+  await tokenAt(page, 3, 14).click();
+  const actionBar = page.locator('.action-bar');
+  await expect(actionBar).toContainText('Planning for Bruiser');
+  await expect(actionBar.locator('[data-testid="movement-left"]')).toHaveText('🦶 4 movement left');
+
+  // Two cells into the water is as far as 4 points go; four dry cells north are in reach.
+  await expect(cell(page, 5, 14)).toHaveClass(/in-range/);
+  await expect(cell(page, 6, 14)).not.toHaveClass(/in-range/);
+  await expect(cell(page, 2, 10)).toHaveClass(/in-range/);
+  await expect(cell(page, 4, 14)).toHaveAttribute('title', /Shallow water — costs 2/);
+
+  // The legend lists the map's terrain and what it costs.
+  await page.getByTestId('terrain-legend-toggle').click();
+  await expect(page.getByTestId('terrain-legend')).toContainText('Shallow water — costs 2');
+  await expect(page.getByTestId('terrain-legend')).toContainText("Deep water — can't be crossed");
+
+  await cell(page, 5, 14).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Move to (5, 14)');
+  await expect(actionBar.locator('[data-testid="movement-left"]')).toHaveText('🦶 0 movement left');
+
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser moves to (5, 14)' })).toHaveCount(1);
+  await expectPlanningRound(page, 2, 20_000);
+  await expect(tokenAt(page, 5, 14)).toBeVisible();
+});
+
 test('Ruins: a target behind a pillar is greyed, and a shot at it is wasted with "no line of sight" (3M PR 3)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Ruins');

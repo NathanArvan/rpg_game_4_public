@@ -1,0 +1,27 @@
+{
+  // SPRINT_3M M8, M20 (3M PR 5): a body costs +1 to cross, so in the open the path steps round it when that's no dearer.
+  // (0,0) → (2,0) with a body on (1,0): straight through costs 2 + 1 = 3; round by (1,1) costs 2. Round it is.
+  // Where going round costs more than crossing, it crosses: a body at (1,1) on the way from (0,1) to (4,1) between
+  // walls is crossed (Hero2).
+  "description": "Movement: the path goes round a body when that's cheaper, over it when that's cheaper",
+  "terrain": [
+    ".....",
+    ".....",
+    ".....",
+    "#####",
+    ".....",
+    "#####"
+  ],
+  "combatants": [
+    { "id": "Hero1",  "side": "party", "at": [0, 0] },
+    { "id": "Body1",  "side": "enemy", "hp": 0, "status": "dead", "at": [1, 0] },
+    { "id": "Hero2",  "side": "party", "at": [0, 4] },
+    { "id": "Body2",  "side": "enemy", "hp": 0, "status": "dead", "at": [1, 4] }
+  ],
+  "plans": { "Hero1": ["move 2,0"], "Hero2": ["move 4,4"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero1": [2, 0], "Hero2": [4, 4] },
+    "paths": { "Hero1": [[0, 0], [1, 1], [2, 0]], "Hero2": [[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]] }
+  }
+}

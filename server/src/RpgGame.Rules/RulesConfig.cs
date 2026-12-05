@@ -50,6 +50,18 @@ public sealed record RulesConfig
     /// <summary>Highest power a map's ley point may have.</summary>
     public const int MaxLeyPointPower = 3;
 
+    /// <summary>
+    /// The terrain types a map may use (SPRINT_3M M20), with their movement costs and blocks-movement / blocks-sight
+    /// flags: a fixed list in code, sent to the client on the map. The same list as <see cref="TerrainType.All"/>.
+    /// </summary>
+    public static IReadOnlyList<TerrainType> Terrain => TerrainType.All;
+
+    /// <summary>
+    /// Extra movement points to step onto a body (Downed, Stable or Dead, any side) on top of its terrain (SPRINT_3M B1,
+    /// M20). Nobody ends a move on one. The client's pathfinder mirrors it, pinned by contracts/pathfinding-cases.json.
+    /// </summary>
+    public const int BodyMoveCost = 1;
+
     /// <summary>Max Chebyshev distance for a melee attack, checked after movement.</summary>
     public int MeleeReach { get; init; } = 1;
 

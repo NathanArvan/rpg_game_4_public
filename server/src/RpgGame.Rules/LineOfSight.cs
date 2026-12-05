@@ -20,7 +20,7 @@ public static class LineOfSight
     public static bool Clear(BattleMap map, GridPosition a, GridPosition b)
     {
         ArgumentNullException.ThrowIfNull(map);
-        if (a == b || !map.HasWalls) return true;
+        if (a == b || !map.HasSightBlockers) return true;
 
         // Doubled coordinates: centres are odd, grid lines even.
         long ax = 2L * a.X + 1, ay = 2L * a.Y + 1;

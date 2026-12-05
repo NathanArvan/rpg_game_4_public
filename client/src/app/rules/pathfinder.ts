@@ -9,57 +9,142 @@ export interface Cell {
   y: number;
 }
 
-/** The battlefield: its size and terrain rows ('.' floor, '#' wall), as sent on the map (3M.2). */
-export interface BattleGrid {
-  width: number;
-  height: number;
-  /** One string per row, top first. Empty: every cell is floor. */
-  terrain: readonly string[];
+/**
+ * One kind of terrain (SPRINT_3M M20), as the server sends it on `MapDto.terrainTypes`: stepping in costs `moveCost`
+ * movement points (null: it can't be entered); `blocksSight` cells block line of sight like walls.
+ */
+export interface TerrainInfo {
+  code: string;
+  name: string;
+  moveCost: number | null;
+  blocksMovement: boolean;
+  blocksSight: boolean;
 }
 
 export const FLOOR = '.';
 export const WALL = '#';
 
-/** A map with no walls. */
-export function blankGrid(width: number, height: number): BattleGrid {
-  return { width, height, terrain: [] };
+/**
+ * Floor and wall, the only terrain until the server's table arrives (`MapDto.terrainTypes`). Every other code and every
+ * cost comes from the server, never from here (SPRINT_3M Risks: the client never hard-codes a number the server sends).
+ */
+export const BASIC_TERRAIN: readonly TerrainInfo[] = [
+  { code: FLOOR, name: 'Floor', moveCost: 1, blocksMovement: false, blocksSight: false },
+  { code: WALL, name: 'Wall', moveCost: null, blocksMovement: true, blocksSight: true },
+];
+
+/**
+ * Extra movement to step onto a body (the server's RulesConfig.BodyMoveCost, SPRINT_3M B1 / M20), pinned by
+ * contracts/terrain-types.json and the shared pathfinding cases.
+ */
+export const BODY_MOVE_COST = 1;
+
+/** The battlefield: its size, terrain rows and the terrain table, as sent on the map (3M.2, 3M PR 5). */
+export interface BattleGrid {
+  width: number;
+  height: number;
+  /** One string per row, top first. Empty: every cell is floor. */
+  terrain: readonly string[];
+  /** The terrain table by code (the server's); absent: {@link BASIC_TERRAIN}. */
+  types?: ReadonlyMap<string, TerrainInfo>;
 }
 
-/** The map from its terrain rows; their size is the map's. */
-export function gridFromTerrain(terrain: readonly string[]): BattleGrid {
-  return { width: terrain[0]?.length ?? 0, height: terrain.length, terrain };
+const BASIC_TYPES: ReadonlyMap<string, TerrainInfo> = terrainTable(BASIC_TERRAIN);
+const FLOOR_INFO = BASIC_TYPES.get(FLOOR)!;
+const WALL_INFO = BASIC_TYPES.get(WALL)!;
+
+/** The terrain table by code; floor and wall are always in it. */
+export function terrainTable(types: readonly TerrainInfo[] | null | undefined): ReadonlyMap<string, TerrainInfo> {
+  const table = new Map<string, TerrainInfo>((BASIC_TERRAIN).map(t => [t.code, t]));
+  for (const t of types ?? []) table.set(t.code, t);
+  return table;
+}
+
+/** A map with no walls: every cell floor. */
+export function blankGrid(width: number, height: number, types?: readonly TerrainInfo[] | null): BattleGrid {
+  return { width, height, terrain: [], types: types?.length ? terrainTable(types) : undefined };
+}
+
+/** The map from its terrain rows (their size is the map's) and the server's terrain table. */
+export function gridFromTerrain(terrain: readonly string[], types?: readonly TerrainInfo[] | null): BattleGrid {
+  return { width: terrain[0]?.length ?? 0, height: terrain.length, terrain, types: types?.length ? terrainTable(types) : undefined };
+}
+
+/** The map from its rows when it has any, else a blank `width` × `height` one. */
+export function gridFor(
+  terrain: readonly string[] | null | undefined, width: number, height: number, types?: readonly TerrainInfo[] | null,
+): BattleGrid {
+  return terrain?.length ? gridFromTerrain(terrain, types) : blankGrid(width, height, types);
 }
 
 export function inBounds(grid: BattleGrid, p: Cell): boolean {
   return p.x >= 0 && p.y >= 0 && p.x < grid.width && p.y < grid.height;
 }
 
-/** A wall cell. Off the map counts as a wall. */
-export function isWall(grid: BattleGrid, p: Cell): boolean {
-  if (!inBounds(grid, p)) return true;
-  const row = grid.terrain[p.y];
-  return row !== undefined && row[p.x] === WALL;
+/** The terrain at `p`: off the map counts as a wall, an unknown code as floor. */
+export function terrainAt(grid: BattleGrid, p: Cell): TerrainInfo {
+  if (!inBounds(grid, p)) return WALL_INFO;
+  const code = grid.terrain[p.y]?.[p.x];
+  if (code === undefined || code === FLOOR) return FLOOR_INFO;
+  return (grid.types ?? BASIC_TYPES).get(code) ?? FLOOR_INFO;
 }
 
-/** A cell something can stand on: on the map and not a wall. */
+/** A wall cell. Off the map counts as a wall. */
+export function isWall(grid: BattleGrid, p: Cell): boolean {
+  return terrainAt(grid, p).code === WALL;
+}
+
+/** A cell that can't be entered (walls, deep water, chasms; off the map counts). */
+export function blocksMovement(grid: BattleGrid, p: Cell): boolean {
+  return terrainAt(grid, p).blocksMovement;
+}
+
+/** A cell something can stand on: on the map and not blocking movement. */
 export function isPassable(grid: BattleGrid, p: Cell): boolean {
-  return inBounds(grid, p) && !isWall(grid, p);
+  return inBounds(grid, p) && !blocksMovement(grid, p);
 }
 
 export function hasWalls(grid: BattleGrid): boolean {
   return grid.terrain.some(row => row.includes(WALL));
 }
 
+/** Whether any cell blocks sight (walls, thickets): a map without one lets everyone see everyone. */
+export function hasSightBlockers(grid: BattleGrid): boolean {
+  if (grid.terrain.length === 0) return false;
+  const blockers = [...(grid.types ?? BASIC_TYPES).values()].filter(t => t.blocksSight).map(t => t.code);
+  return grid.terrain.some(row => blockers.some(code => row.includes(code)));
+}
+
+/** Every cell plain floor: paths are straight lines and cost their length. */
+export function isPlain(grid: BattleGrid): boolean {
+  return grid.terrain.every(row => /^\.*$/.test(row));
+}
+
+/**
+ * A terrain cell's tooltip (3M PR 5): "Shallow water — costs 2", "Thicket — costs 2, blocks sight", "Deep water — can't
+ * be crossed". Null for plain floor.
+ */
+export function describeTerrain(t: TerrainInfo): string | null {
+  if (t.code === FLOOR) return null;
+  if (t.code === WALL) return 'Wall';
+  const parts = [t.blocksMovement ? "can't be crossed" : `costs ${t.moveCost}`];
+  if (t.blocksSight) parts.push('blocks sight');
+  else if (t.blocksMovement) parts.push('can be seen across');
+  return `${t.name} — ${parts.join(', ')}`;
+}
+
 export const cellKey = (p: Cell): string => `${p.x},${p.y}`;
 
 /**
- * Combatants a path respects, from the mover's point of view (M8): `blocked` cells (standing enemies, bodies) can't be
- * entered or cut past diagonally; `noEnd` cells (allies) can be passed through but aren't picked as the end of a detour.
- * Keys are {@link cellKey}s.
+ * Combatants a path respects, from the mover's point of view (M8): `blocked` cells (standing enemies) can't be entered
+ * or cut past diagonally; `noEnd` cells (allies and bodies) can be passed through but aren't picked as the end of a
+ * detour; `bodies` (Downed, Stable or Dead, any side; also in `noEnd`) cost {@link BODY_MOVE_COST} extra to step into
+ * (3M PR 5). Keys are {@link cellKey}s.
  */
 export interface PathObstacles {
   blocked: ReadonlySet<string>;
   noEnd: ReadonlySet<string>;
+  bodies?: ReadonlySet<string>;
 }
 
 export const NO_OBSTACLES: PathObstacles = { blocked: new Set(), noEnd: new Set() };
@@ -67,9 +152,19 @@ export const NO_OBSTACLES: PathObstacles = { blocked: new Set(), noEnd: new Set(
 /** The 8 directions clockwise from north (north is y − 1). */
 const CLOCKWISE: readonly [number, number][] = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 
-/** Cost of stepping from `a` to its neighbour `b`, ignoring who stands where: 1 until terrain costs (3M PR 5). */
-export function stepCost(_grid: BattleGrid, _a: Cell, _b: Cell): number {
-  return 1;
+/**
+ * Cost of stepping from `a` to its neighbour `b` (SPRINT_3M M20): the terrain cost of the cell stepped into (the same
+ * diagonally), plus {@link BODY_MOVE_COST} if a body lies there. Only meaningful for a step {@link canStep} allows.
+ */
+export function stepCost(grid: BattleGrid, _a: Cell, b: Cell, obstacles?: PathObstacles): number {
+  return (terrainAt(grid, b).moveCost ?? 0) + (obstacles?.bodies?.has(cellKey(b)) ? BODY_MOVE_COST : 0);
+}
+
+/** The total step cost of walking `path` (its first cell is where the walk starts). */
+export function costOf(grid: BattleGrid, path: readonly Cell[], obstacles?: PathObstacles): number {
+  let cost = 0;
+  for (let i = 1; i < path.length; i++) cost += stepCost(grid, path[i - 1], path[i], obstacles);
+  return cost;
 }
 
 function enterable(grid: BattleGrid, p: Cell, obstacles: PathObstacles): boolean {
@@ -208,7 +303,7 @@ function distancesTo(grid: BattleGrid, target: Cell, stopAt: Cell | null, obstac
       if (!inBounds(grid, v)) continue;
       if (!(stopAt && same(v, stopAt)) && !enterable(grid, v, obstacles)) continue;
       if (!canStep(grid, v, u, obstacles)) continue;
-      const nd = du + stepCost(grid, v, u);
+      const nd = du + stepCost(grid, v, u, obstacles);
       const vi = index(grid, v);
       if (dist[vi] >= 0 && dist[vi] <= nd) continue;
       dist[vi] = nd;
@@ -232,7 +327,7 @@ function distancesFrom(grid: BattleGrid, from: Cell, obstacles: PathObstacles, b
     for (const [dx, dy] of CLOCKWISE) {
       const v = { x: u.x + dx, y: u.y + dy };
       if (!canStep(grid, u, v, obstacles)) continue;
-      const nd = du + stepCost(grid, u, v);
+      const nd = du + stepCost(grid, u, v, obstacles);
       if (nd > budget) continue;
       const vi = index(grid, v);
       if (dist[vi] >= 0 && dist[vi] <= nd) continue;
@@ -254,7 +349,7 @@ function walk(grid: BattleGrid, from: Cell, to: Cell, dist: readonly number[], o
       const n = { x: here.x + dx, y: here.y + dy };
       if (!canStep(grid, here, n, obstacles)) continue;
       const dn = dist[index(grid, n)];
-      if (dn >= 0 && dn + stepCost(grid, here, n) === dHere) { next = n; break; }
+      if (dn >= 0 && dn + stepCost(grid, here, n, obstacles) === dHere) { next = n; break; }
     }
     if (!next) throw new Error(`Pathfinder lost the way at (${here.x}, ${here.y})`);
     here = next;

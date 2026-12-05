@@ -10,6 +10,7 @@
  */
 import {
   MapDto,
+  TerrainTypeDto,
   LeyAffinityDto,
   LeyPointDto,
   AbilityConditionDto,
@@ -164,17 +165,28 @@ export function makePeriodic(overrides: Partial<PeriodicResultDto> = {}): Period
 // --- Combatants ---
 
 /** A combatant row as the server sends it in PlanningPhaseStarted / ResolutionCompleted. Standing, 10/10 HP, 4 AP. */
-/** A blank 20×20 map with nobody on it (3M.2: no map file, all-floor terrain, floor and wall types). */
+/**
+ * The server's terrain table (3M PR 5), as MapDto.terrainTypes carries it. Pinned to contracts/terrain-types.json by
+ * pathfinding-cases.spec.ts (the app build can't import JSON, and /preview uses these builders).
+ */
+export const TERRAIN_TYPES: readonly TerrainTypeDto[] = [
+  { code: '.', name: 'Floor', moveCost: 1, blocksMovement: false, blocksSight: false },
+  { code: '#', name: 'Wall', moveCost: null, blocksMovement: true, blocksSight: true },
+  { code: ',', name: 'Rough ground', moveCost: 2, blocksMovement: false, blocksSight: false },
+  { code: '~', name: 'Shallow water', moveCost: 2, blocksMovement: false, blocksSight: false },
+  { code: 'T', name: 'Thicket', moveCost: 2, blocksMovement: false, blocksSight: true },
+  { code: '=', name: 'Deep water', moveCost: null, blocksMovement: true, blocksSight: false },
+  { code: 'x', name: 'Chasm', moveCost: null, blocksMovement: true, blocksSight: false },
+];
+
+/** A blank 20×20 map with nobody on it (3M.2: no map file, all-floor terrain, the server's terrain table). */
 export function makeMapDto(overrides: Partial<MapDto> = {}): MapDto {
   const gridWidth = overrides.gridWidth ?? 20;
   const gridHeight = overrides.gridHeight ?? 20;
   return {
     gridWidth, gridHeight, positions: {}, fogOfWar: [], mapId: null, mapName: null,
     terrain: Array.from({ length: gridHeight }, () => '.'.repeat(gridWidth)),
-    terrainTypes: [
-      { code: '.', name: 'Floor', moveCost: 1, blocksMovement: false, blocksSight: false },
-      { code: '#', name: 'Wall', moveCost: null, blocksMovement: true, blocksSight: true },
-    ],
+    terrainTypes: TERRAIN_TYPES.map(t => ({ ...t })),
     heights: null, leyPoints: [], aspects: null,
     ...overrides,
   };

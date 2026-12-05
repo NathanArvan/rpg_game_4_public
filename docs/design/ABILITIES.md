@@ -170,6 +170,7 @@ Basic melee and ranged attacks are the same as an ability with `die: "weapon"` a
 
 All of a round's ordinary moves share `MovementRange` (3B.2). For ability movement:
 - `usesMovementBudget: true` (default): the cells come out of the shared budget. A Charge is "a move that ends in an attack", not free extra ground.
+- `maxCells` is movement points since 3M PR 5 (a step costs the terrain it enters); Charge's `bonusIfMoved.minCells` still counts cells walked.
 - `usesMovementBudget: false`: the ability's own `maxCells`, on top of the budget. Dash is `move maxCells 3, usesMovementBudget false`. Its AP cost and cooldown are what pay for it.
 - `PlanValidator` keeps walking the queue in order. A budget move counts toward the total. A `to: "target"` move is estimated from the target's current position (the real distance is known only at resolution, and the resolver caps it).
 - Teleport (no path, ignores blockers) is a future `move` option (`path: "teleport"`). It isn't in 3B.3, but the field is reserved.

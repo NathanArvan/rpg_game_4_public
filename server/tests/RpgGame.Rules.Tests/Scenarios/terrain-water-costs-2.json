@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M20 (3M PR 5): stepping into shallow water ('~') or rough ground (',') costs 2 movement points, the same for
+  // diagonal and cardinal steps. With 6 points, a walk along a row of water gets 3 cells; along rough ground also 3 (walls between the rows, so
+  // there's no dry way round).
+  "description": "Terrain: shallow water and rough ground cost 2 movement per cell",
+  "terrain": [
+    "~~~~~~~~",
+    "########",
+    ",,,,,,,,"
+  ],
+  "combatants": [
+    { "id": "Wader",   "side": "party", "at": [0, 0] },
+    { "id": "Hiker",   "side": "party", "at": [0, 2] }
+  ],
+  "plans": { "Wader": ["move 7,0"], "Hiker": ["move 7,2"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Wader": [3, 0], "Hiker": [3, 2] },
+    "paths": { "Wader": [[0, 0], [1, 0], [2, 0], [3, 0]], "Hiker": [[0, 2], [1, 2], [2, 2], [3, 2]] }
+  }
+}

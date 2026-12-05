@@ -1,0 +1,15 @@
+{
+  // SPRINT_3M B2 (3M PR 5): bodies are passable, but nobody ends a move on one. A move aimed at a body's cell walks to
+  // it and backs up onto the last cell it passed, reported as blocked by the body.
+  "description": "Movement: a move aimed at a body's cell ends next to it",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0] },
+    { "id": "Corpse", "side": "enemy", "hp": 0, "status": "dead", "at": [3, 0] }
+  ],
+  "plans": { "Hero": ["move 3,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [2, 0], "Corpse": [3, 0] },
+    "events": ["t1 Hero moves to 2,0 (blocked by Corpse)"]
+  }
+}

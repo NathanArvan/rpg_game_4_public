@@ -36,7 +36,7 @@ public class MovementAbilityTests
     public void Dash_IsMeasuredFromWhereTheMovesEnd()
     {
         var check = Check(Profile(), null, PlannedAction.Move(6, 0), PlannedAction.AbilityAt("dash", 10, 0));
-        Assert.Equal("Dash moves at most 3 squares.", check.Error);
+        Assert.StartsWith("Dash moves at most 3 movement;", check.Error);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class MovementAbilityTests
         Assert.Equal(4, check.MoveCellsUsed);
 
         var tooFar = Check(Profile(ap: 6), positions, PlannedAction.Ability("charge", "B"), PlannedAction.Move(4, 3));
-        Assert.Contains("exceed maximum range", tooFar.Error);
+        Assert.Equal("(4, 3) costs 3 movement; you have 2 left.", tooFar.Error);
     }
 
     [Fact]

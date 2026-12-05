@@ -14,7 +14,7 @@ At HP ≤ 0 a combatant is **defeated**, which means:
 
 - The defeat check runs once per tick, after **all** of that tick's attack damage is netted (`DESIGN_SPIKE.md` Decisions 2–3). Mutual kills are possible.
 - Their remaining queued actions are voided (`TICK_RESOLUTION.md` Decision 1).
-- Their token stays on its cell and still blocks movement (resolver quirk 9).
+- Their token stays on its cell. It blocked movement (resolver quirk 9) until 3M PR 5; since then a body can be crossed by anyone for +1 movement but never ended on (`SPRINT_3M.md` B1, B2, M20).
 - HP can go below 0 (e.g. "HP: 2 → −4").
 - A side with no undefeated combatants loses (`EncounterEndCheck`).
 
@@ -243,7 +243,7 @@ Conditions' periodic damage (Burning, Poisoned) resolves once at the start of th
 | 5 | Stabilize AP cost | **2** (competes with an attack) |
 | 6 | Does a side with only Downed/Stable members lose? | **Yes**, downed counts as out |
 | 7 | Overkill instant death (e.g. damage ≥ MaxHp past 0)? | **No**, keep it simple; revisit with abilities |
-| 8 | Do downed bodies keep blocking movement? | **Yes** for 3B.5 (consistent with quirk 9); revisit with 4.x terrain |
+| 8 | Do downed bodies keep blocking movement? | **Yes** for 3B.5 (consistent with quirk 9). **Changed in 3M PR 5:** passable at +1 movement (`RulesConfig.BodyMoveCost`), never the end of a move |
 
 ---
 

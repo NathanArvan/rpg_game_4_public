@@ -4,7 +4,8 @@ import { ApplyResolutionPositions, MapInitialized } from './map.actions';
 import { MapStateModel, Position } from './map.state.model';
 import { MonsterAdded } from '../encounter/encounter.actions';
 import { DEFAULT_ASPECTS, EMPTY_LEY_FIELD, LeyField, compileLeyField } from '../../rules/ley-field';
-import { blankGrid, gridFromTerrain } from '../../rules/pathfinder';
+import { BattleGrid, gridFor } from '../../rules/pathfinder';
+import { TerrainTypeDto } from '../../contracts/hub-contracts.generated';
 
 @State<MapStateModel>({
   name: 'map',
@@ -44,6 +45,21 @@ export class MapState {
     return state.terrain;
   }
 
+  /** The server's terrain table (3M PR 5): codes, names, movement costs and flags. */
+  @Selector()
+  static terrainTypes(state: MapStateModel): TerrainTypeDto[] {
+    return state.terrainTypes;
+  }
+
+  /**
+   * The map as the pathfinder and line of sight see it (terrain rows + the server's terrain table, 3M PR 5). Memoized
+   * on the map slice, so planning clicks don't rebuild it.
+   */
+  @Selector()
+  static grid(state: MapStateModel): BattleGrid {
+    return gridFor(state.terrain, state.gridWidth, state.gridHeight, state.terrainTypes);
+  }
+
   @Selector()
   static mapName(state: MapStateModel): string | null {
     return state.mapName;
@@ -62,7 +78,7 @@ export class MapState {
   @Selector()
   static leyField(state: MapStateModel): LeyField {
     if (state.leyPoints.length === 0) return EMPTY_LEY_FIELD;
-    const grid = state.terrain.length > 0 ? gridFromTerrain(state.terrain) : blankGrid(state.gridWidth, state.gridHeight);
+    const grid = gridFor(state.terrain, state.gridWidth, state.gridHeight, state.terrainTypes);
     return compileLeyField(state.leyPoints, grid, state.aspects ?? DEFAULT_ASPECTS);
   }
 

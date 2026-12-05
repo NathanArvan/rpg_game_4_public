@@ -1,0 +1,28 @@
+{
+  // SPRINT_3M M20 (3M PR 5): a move effect's maxCells is movement points. Charge (maxCells 4) across rough ground runs
+  // 2 cells for 4 points and stops short of the goblin, so its strike has no reach and is wasted. BonusIfMoved still
+  // counts cells (not points): 2 cells would have earned +3.
+  "description": "Terrain: Charge's reach is in movement points",
+  "terrain": [
+    ".,,,..."
+  ],
+  "abilities": [
+    { "id": "charge", "name": "Charge", "ap": 2, "cooldown": 0, "tags": ["melee", "movement"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 6 },
+      "effects": [
+        { "kind": "move", "to": "target", "maxCells": 4, "usesMovementBudget": true },
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonusIfMoved": { "minCells": 2, "bonus": 3 } } }
+      ] }
+  ],
+  "combatants": [
+    { "id": "Brute",  "side": "party", "at": [0, 0], "abilities": ["charge"] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 0] }
+  ],
+  "plans": { "Brute": ["ability charge Goblin"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Brute": [2, 0] },
+    "paths": { "Brute": [[0, 0], [1, 0], [2, 0]] },
+    "hp": { "Goblin": 20 }
+  }
+}

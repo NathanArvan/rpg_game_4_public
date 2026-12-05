@@ -21,7 +21,7 @@ import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
-import { isWall } from '../../../rules/pathfinder';
+import { blocksMovement, describeTerrain, isWall, terrainAt } from '../../../rules/pathfinder';
 import { MapViewportComponent } from '../map-viewport/map-viewport.component';
 import { CELL_PX } from '../map-viewport/camera';
 
@@ -104,8 +104,10 @@ export class GridComponent implements OnInit {
   readonly gridHeight = this.store.selectSignal(MapState.gridHeight);
   /** Terrain rows (3M.2); empty for a blank map. */
   readonly terrain = this.store.selectSignal(MapState.terrain);
+  /** The server's terrain table (3M PR 5). */
+  readonly terrainTypes = this.store.selectSignal(MapState.terrainTypes);
   /** The map as the pathfinder sees it. */
-  private readonly grid = computed(() => gridOf(this.gridWidth(), this.gridHeight(), this.terrain()));
+  private readonly grid = computed(() => gridOf(this.gridWidth(), this.gridHeight(), this.terrain(), this.terrainTypes()));
   /** The map's ley points compiled per cell (3M.5). */
   readonly leyField = this.store.selectSignal(MapState.leyField);
   readonly leyPoints = this.store.selectSignal(MapState.leyPoints);
@@ -167,6 +169,7 @@ export class GridComponent implements OnInit {
       width: this.gridWidth(),
       height: this.gridHeight(),
       terrain: this.terrain(),
+      terrainTypes: this.terrainTypes(),
       combatants: this.combatants,
       positions: this.positions,
       shownPositions: this.shownPositions,
@@ -298,14 +301,31 @@ export class GridComponent implements OnInit {
     return titles;
   });
 
-  /** Every cell's tooltip: the highlight's (move range, threats, …) and the ley cell's. */
+  /** What each non-floor terrain cell is and costs (3M PR 5): "Shallow water — costs 2". */
+  private readonly terrainTitles = computed<Record<string, string>>(() => {
+    const grid = this.grid();
+    const titles: Record<string, string> = {};
+    if (grid.terrain.length === 0) return titles;
+    for (let y = 0; y < grid.height; y++)
+      for (let x = 0; x < grid.width; x++) {
+        const text = describeTerrain(terrainAt(grid, { x, y }));
+        if (text && !isWall(grid, { x, y })) titles[cellKey(x, y)] = text;
+      }
+    return titles;
+  });
+
+  /** Every cell's tooltip: the highlight's (move range, threats, …), the terrain's and the ley cell's. */
   readonly cellTitles = computed<Partial<Record<string, string>>>(() => {
     const highlightTitles = this.highlights().titles;
     const ley = this.leyTitles();
-    if (Object.keys(ley).length === 0) return highlightTitles;
-    const merged: Partial<Record<string, string>> = { ...ley };
-    for (const [key, title] of Object.entries(highlightTitles))
-      if (title) merged[key] = ley[key] ? `${title}\n${ley[key]}` : title;
+    const terrain = this.terrainTitles();
+    if (Object.keys(ley).length === 0 && Object.keys(terrain).length === 0) return highlightTitles;
+    const merged: Partial<Record<string, string>> = {};
+    const keys = new Set([...Object.keys(highlightTitles), ...Object.keys(terrain), ...Object.keys(ley)]);
+    for (const key of keys) {
+      const parts = [highlightTitles[key], terrain[key], ley[key]].filter((t): t is string => !!t);
+      if (parts.length > 0) merged[key] = parts.join('\n');
+    }
     return merged;
   });
 
@@ -819,7 +839,7 @@ export class GridComponent implements OnInit {
       && canAfford(this.selectedPlan, 'defend', selected.maxAp, this.apCosts, selected.abilities);
   }
 
-  /** Cells the selected character can still move this round. */
+  /** Movement points the selected character has left this round (3M PR 5: a step costs the terrain it enters). */
   get moveCellsLeft(): number {
     const selected = this.selected;
     if (!selected) return 0;
@@ -849,8 +869,8 @@ export class GridComponent implements OnInit {
 
   onCellClick(cell: Cell): void {
     if (this.isPlayingBack) return;
-    // A wall takes no clicks (3M.2): nothing stands there and nothing can go there.
-    if (isWall(this.grid(), cell)) return;
+    // A wall, deep water or a chasm takes no clicks (3M.2, PR 5): nothing stands there and nothing can go there.
+    if (blocksMovement(this.grid(), cell)) return;
 
     // GM enemy planning mode: each click appends to the selected monster's queue.
     if (this.isGm && this.gmSelectedEnemyId) {

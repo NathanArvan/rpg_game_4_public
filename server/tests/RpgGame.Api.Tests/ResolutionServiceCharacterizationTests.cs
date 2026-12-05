@@ -562,20 +562,30 @@ public partial class ResolutionServiceTests
     }
 
     [Fact]
-    public async Task Char_Quirk9_DefeatedCombatantStillBlocksCell()
+    public async Task Char_Bodies_CanBeSteppedOverButNotEndedOn()
     {
-        // In a corridor (on an open map the path goes around the body, 3M PR 2).
+        // Quirk 9 is gone (3M PR 5, SPRINT_3M B1 / M20): a body can be crossed for +1 movement, but nobody ends a move
+        // on one. In a corridor (no way round): a move past the corpse gets there; a move onto it stops next to it,
+        // blocked by the corpse.
         await using var s = new Scene { Terrain = [new string('.', 20)] };
         var a = s.Monster("Goblin A", (0, 0));
         var corpse = s.Monster("Dead Goblin", (1, 0), hp: 0, defeated: true);
+        var b = s.Monster("Goblin B", (5, 0));
+        var corpse2 = s.Monster("Dead Goblin 2", (7, 0), hp: 0, defeated: true);
         s.Move(a, 2, 0);
+        s.Move(b, 7, 0);
 
         var r = await s.Run(new ScriptedDice());
 
-        var mv = Assert.Single(Assert.Single(r.Ticks).Movements);
-        Assert.True(mv.WasBlocked);
-        Assert.Equal(corpse, mv.BlockedByCombatantId);
-        Assert.Equal(new PositionDto(0, 0), mv.FinalPosition);
+        var mvs = Assert.Single(r.Ticks).Movements;
+        var past = mvs.Single(m => m.CombatantId == a);
+        Assert.False(past.WasBlocked);
+        Assert.Equal(new PositionDto(2, 0), past.FinalPosition);
+        var onto = mvs.Single(m => m.CombatantId == b);
+        Assert.True(onto.WasBlocked);
+        Assert.Equal(corpse2, onto.BlockedByCombatantId);
+        Assert.Equal(new PositionDto(6, 0), onto.FinalPosition);
+        _ = corpse;
     }
 
     [Fact]

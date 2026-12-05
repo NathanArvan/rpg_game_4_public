@@ -93,7 +93,7 @@ public class PlanningServiceTests
             () => service.PlanActionAsync(joinCode, userId, action));
 
         Assert.True(ex.IsActionRejected);
-        Assert.Contains("maximum range", ex.Message);
+        Assert.Contains("movement; you have", ex.Message);
     }
 
     /// <summary>One player combatant whose stored profile has the given movement range, standing at (0, 0).</summary>
@@ -188,7 +188,7 @@ public class PlanningServiceTests
         if (accepted)
             Assert.True((await service.PlanActionAsync(joinCode, "user-1", queue)).Success);
         else
-            Assert.Contains($"maximum range ({range} squares)",
+            Assert.Contains($"costs 3 movement; you have {range - 3} left",
                 (await Assert.ThrowsAsync<GameActionException>(() => service.PlanActionAsync(joinCode, "user-1", queue))).Message);
     }
 
@@ -234,7 +234,7 @@ public class PlanningServiceTests
         {
             var ex = await Assert.ThrowsAsync<GameActionException>(() => service.PlanActionAsync(joinCode, "user-1", MoveTo(distance, 0)));
             Assert.True(ex.IsActionRejected);
-            Assert.Contains($"maximum range ({range} squares)", ex.Message);
+            Assert.Contains($"costs {distance} movement; you have {range} left", ex.Message);
         }
     }
 
@@ -667,7 +667,7 @@ public class PlanningServiceTests
 
         var walk = await Assert.ThrowsAsync<GameActionException>(
             () => f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Move(12, 7), f.Scout));
-        Assert.Contains($"maximum range ({TestProfiles.Values().MovementRange - 2} squares)", walk.Message);
+        Assert.Contains($"you have {TestProfiles.Values().MovementRange - 2} left", walk.Message);
     }
 
     [Fact]
@@ -929,7 +929,7 @@ public class PlanningServiceTests
     }
 
     [Theory]
-    [InlineData(17, "Dash moves at most 3 squares.")]
+    [InlineData(17, "Dash moves at most 3 movement; (17, 5) costs 4.")]
     [InlineData(null, "Dash needs a target cell.")]
     public async Task PlanAction_RejectsABadDash(int? x, string expected)
     {

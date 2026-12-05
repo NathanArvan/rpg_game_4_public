@@ -208,7 +208,7 @@ public class QuickBattleServiceTests
         var map = r.Encounter.Payload.Map;
         Assert.Equal(("farmstead", "Farmstead"), (map.MapId, map.MapName));
         Assert.Equal(_map.Terrain, map.Terrain);
-        Assert.Equal(["Floor", "Wall"], map.TerrainTypes.Select(t => t.Name));
+        Assert.Equal(["Floor", "Wall", "Rough ground", "Shallow water", "Thicket", "Deep water", "Chasm"], map.TerrainTypes.Select(t => t.Name));
         Assert.Empty(map.LeyPoints);
         Assert.Null(map.Heights);
     }

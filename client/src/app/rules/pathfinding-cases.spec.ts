@@ -1,5 +1,7 @@
 import cases from '../../../../contracts/pathfinding-cases.json';
-import { blankGrid, Cell, findPath, gridFromTerrain, pathCost, pathToward, reachable } from './pathfinder';
+import terrainFile from '../../../../contracts/terrain-types.json';
+import { TERRAIN_TYPES } from '../testing/builders';
+import { BODY_MOVE_COST, blankGrid, describeTerrain, terrainAt, Cell, findPath, gridFromTerrain, pathCost, pathToward, reachable, TerrainInfo } from './pathfinder';
 
 /**
  * The pathfinding cases shared with the server (contracts/pathfinding-cases.json, SPRINT_3M M12): the server's
@@ -13,6 +15,7 @@ interface SharedCase {
   to: number[];
   blocked?: number[][];
   noEnd?: number[][];
+  bodies?: number[][];
   mode?: string;
   path: number[][] | null;
   cost: number | null;
@@ -21,14 +24,17 @@ interface SharedCase {
 const file = cases as unknown as { cases: SharedCase[] };
 const at = ([x, y]: number[]): Cell => ({ x, y });
 const keys = (cells: number[][] | undefined) => new Set((cells ?? []).map(([x, y]) => `${x},${y}`));
+/** The server's terrain table (3M PR 5, contracts/terrain-types.json): costs and flags come from it, never from here. */
+const terrain = terrainFile as unknown as { terrainTypes: TerrainInfo[]; bodyMoveCost: number };
 
 describe('pathfinder: shared pathfinding cases', () => {
   it('loads the table', () => expect(file.cases.length).toBeGreaterThan(0));
 
   for (const c of file.cases) {
     it(c.name, () => {
-      const grid = c.terrain ? gridFromTerrain(c.terrain) : blankGrid(c.grid![0], c.grid![1]);
-      const obstacles = { blocked: keys(c.blocked), noEnd: keys(c.noEnd) };
+      const grid = c.terrain ? gridFromTerrain(c.terrain, terrain.terrainTypes) : blankGrid(c.grid![0], c.grid![1]);
+      const bodies = keys(c.bodies);
+      const obstacles = { blocked: keys(c.blocked), noEnd: new Set([...keys(c.noEnd), ...bodies]), bodies };
       const from = at(c.from), to = at(c.to);
       const path = c.mode === 'toward' ? pathToward(grid, from, to, obstacles) : findPath(grid, from, to, obstacles);
       expect(path).toEqual(c.path ? c.path.map(at) : null);
@@ -38,6 +44,9 @@ describe('pathfinder: shared pathfinding cases', () => {
 });
 
 describe('pathfinder', () => {
+  it("mirrors the server's body cost", () => expect(BODY_MOVE_COST).toBe(terrain.bodyMoveCost));
+  it("builds test maps with the server's terrain table", () => expect(TERRAIN_TYPES as TerrainInfo[]).toEqual(terrain.terrainTypes));
+
   it('walks the old straight path on every pair of an open 7×7 map', () => {
     const grid = blankGrid(7, 7);
     for (let a = 0; a < 49; a++) for (let b = 0; b < 49; b++) {
@@ -58,5 +67,16 @@ describe('pathfinder', () => {
     expect(cells.has('1,1')).toBeFalse();
     expect(cells.has('2,0')).toBeFalse();
     expect(cells.has('1,2')).toBeFalse();
+  });
+
+  it('describes terrain for tooltips from the server table (3M PR 5)', () => {
+    const grid = gridFromTerrain(['.~T=x'], terrain.terrainTypes);
+    const text = [0, 1, 2, 3, 4].map(x => describeTerrain(terrainAt(grid, { x, y: 0 })));
+    expect(text).toEqual([
+      null, 'Shallow water — costs 2', 'Thicket — costs 2, blocks sight', "Deep water — can't be crossed, can be seen across",
+      "Chasm — can't be crossed, can be seen across",
+    ]);
+    // Without the server's table only floor and wall are known; anything else reads as floor.
+    expect(terrainAt(gridFromTerrain(['~']), { x: 0, y: 0 }).name).toBe('Floor');
   });
 });

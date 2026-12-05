@@ -145,10 +145,10 @@ public class EnemyAiTests
             C("far", 5, 0),
             C("g1", 5, 7),
             C("g2", 5, 8));
-        // g1 ignores the defeated hero next to it and the goblin behind it, and heads for "far",
-        // stepping around the body at (5,6) rather than walking straight through it. Since 3M PR 2 it can't cut the
-        // body's corner (M8), so the detour costs a cell more: it gets to (5,2), one short of reaching "far".
-        Assert.Equal(Q(PlannedAction.Move(5, 2)), plans["g1"]);
+        // g1 ignores the defeated hero next to it and the goblin behind it, and heads for "far". Since 3M PR 5 a body
+        // costs +1 to cross and no longer stops corner cutting (M20), so it steps diagonally round the body at (5,6)
+        // for nothing extra, reaches (5,1) next to "far" and attacks.
+        Assert.Equal(Q(PlannedAction.Move(5, 1), PlannedAction.Melee("far")), plans["g1"]);
     }
 
     [Fact]

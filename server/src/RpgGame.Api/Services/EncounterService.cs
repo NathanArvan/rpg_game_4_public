@@ -224,7 +224,7 @@ public class EncounterService(
         Position? spawnPos = null;
         for (int y = map.GridHeight - 1; y >= 0 && spawnPos is null; y--)
             for (int x = 0; x < map.GridWidth && spawnPos is null; x++)
-                if (!occupied.Contains((x, y)) && !battleMap.IsWall(new RpgGame.Rules.GridPosition(x, y)))
+                if (!occupied.Contains((x, y)) && battleMap.IsPassable(new RpgGame.Rules.GridPosition(x, y)))
                     spawnPos = new Position(x, y);
 
         spawnPos ??= new Position(0, 0); // fallback if grid is completely full

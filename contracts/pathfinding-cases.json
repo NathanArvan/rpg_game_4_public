@@ -3,8 +3,10 @@
       "Pathfinding cases shared by the server and the client (SPRINT_3M M12).",
       "The server's Pathfinder (server/tests/RpgGame.Rules.Tests/PathfinderTests.cs) and the client's pathfinder",
       "(client/src/app/rules/pathfinding-cases.spec.ts) both run every case, so a rule only one side has fails CI.",
-      "A case: the map as 'terrain' rows ('.' floor, '#' wall) or a blank 'grid' [w, h]; from, to; optional 'blocked' cells",
-      "(standing enemies and bodies) and 'noEnd' cells (allies: passable, never the end of a detour); 'mode' 'path' (default:",
+      "A case: the map as 'terrain' rows (codes from contracts/terrain-types.json: '.' floor 1, '#' wall, ',' rough 2,",
+      "'~' shallow water 2, 'T' thicket 2, '=' deep water, 'x' chasm; a step costs the cell stepped into) or a blank 'grid' [w, h];",
+      "from, to; optional 'blocked' cells (standing enemies), 'noEnd' cells (allies: passable, never the end of a detour) and",
+      "'bodies' (3M PR 5: passable at +bodyMoveCost on top of the terrain, never the end of a detour); 'mode' 'path' (default:",
       "Pathfinder.Path, null when there is none) or 'toward' (Pathfinder.PathToward: the closest reachable cell when combatants",
       "wall the target off); the expected path (cells from 'from' to the end, both included) and its cost.",
       "A new path rule: add rows here first."
@@ -45,6 +47,22 @@
     {"name": "toward: never end a detour on an ally", "terrain": ["........"], "from": [0, 0], "to": [6, 0], "blocked": [[3, 0]], "noEnd": [[2, 0]], "mode": "toward", "path": [[0, 0], [1, 0]], "cost": 1},
     {"name": "toward: nothing closer, stay put", "terrain": ["........"], "from": [2, 0], "to": [6, 0], "blocked": [[3, 0]], "mode": "toward", "path": [[2, 0]], "cost": 0},
     {"name": "toward: reachable target is walked to", "terrain": ["............", "..######....", "..#....#....", "..#.........", "..######....", "............"], "from": [0, 3], "to": [4, 2], "mode": "toward", "path": [[0, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5], [8, 4], [8, 3], [7, 3], [6, 3], [5, 2], [4, 2]], "cost": 15},
-    {"name": "toward: an enemy outside the doorway seals the house, stay put", "terrain": ["............", "..######....", "..#....#....", "..#.........", "..######....", "............"], "from": [4, 3], "to": [4, 5], "blocked": [[8, 3]], "mode": "toward", "path": [[4, 3]], "cost": 0}
+    {"name": "toward: an enemy outside the doorway seals the house, stay put", "terrain": ["............", "..######....", "..#....#....", "..#.........", "..######....", "............"], "from": [4, 3], "to": [4, 5], "blocked": [[8, 3]], "mode": "toward", "path": [[4, 3]], "cost": 0},
+    {"name": "terrain: shallow water costs 2 a step", "terrain": ["~~~~"], "from": [0, 0], "to": [3, 0], "path": [[0, 0], [1, 0], [2, 0], [3, 0]], "cost": 6},
+    {"name": "terrain: a diagonal step into rough ground costs 2 too", "terrain": ["..", ".,"], "from": [0, 0], "to": [1, 1], "path": [[0, 0], [1, 1]], "cost": 2},
+    {"name": "terrain: a cheaper long way round beats an expensive short way", "terrain": [".....", ".~~~.", ".~~~."], "from": [0, 1], "to": [4, 1], "path": [[0, 1], [1, 0], [2, 0], [3, 0], [4, 1]], "cost": 4},
+    {"name": "terrain: wading wins when the dry way round costs more", "terrain": ["#####", "..~..", "#.#.#", "#...#"], "from": [0, 1], "to": [4, 1], "path": [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1]], "cost": 5},
+    {"name": "terrain: deep water can't be entered", "terrain": ["..=.."], "from": [0, 0], "to": [4, 0], "path": null, "cost": null},
+    {"name": "terrain: deep water as the target: no path", "terrain": ["..=.."], "from": [0, 0], "to": [2, 0], "path": null, "cost": null},
+    {"name": "terrain: no corner cutting past deep water", "terrain": ["..", "=."], "from": [0, 0], "to": [1, 1], "path": [[0, 0], [1, 0], [1, 1]], "cost": 2},
+    {"name": "terrain: a chasm is walked around, without cutting its corners", "terrain": ["...", ".x.", "..."], "from": [0, 1], "to": [2, 1], "path": [[0, 1], [0, 0], [1, 0], [2, 0], [2, 1]], "cost": 4},
+    {"name": "terrain: a thicket can be walked through for 2", "terrain": [".T."], "from": [0, 0], "to": [2, 0], "path": [[0, 0], [1, 0], [2, 0]], "cost": 3},
+    {"name": "terrain: a step over the budget isn't in reach (cost pinned)", "terrain": [".~~."], "from": [0, 0], "to": [3, 0], "path": [[0, 0], [1, 0], [2, 0], [3, 0]], "cost": 5},
+    {"name": "bodies: crossing a body costs 1 more", "terrain": ["...."], "from": [0, 0], "to": [3, 0], "bodies": [[1, 0]], "path": [[0, 0], [1, 0], [2, 0], [3, 0]], "cost": 4},
+    {"name": "bodies: a body on rough ground adds to its cost", "terrain": [".,."], "from": [0, 0], "to": [2, 0], "bodies": [[1, 0]], "path": [[0, 0], [1, 0], [2, 0]], "cost": 4},
+    {"name": "bodies: the path steps round a body when that's cheaper", "grid": [5, 5], "from": [0, 0], "to": [2, 0], "bodies": [[1, 0]], "path": [[0, 0], [1, 1], [2, 0]], "cost": 2},
+    {"name": "bodies: a body doesn't stop corner cutting", "grid": [3, 3], "from": [0, 0], "to": [1, 1], "bodies": [[1, 0], [0, 1]], "path": [[0, 0], [1, 1]], "cost": 1},
+    {"name": "bodies: a body's cell can be walked to (the mover backs off it later)", "terrain": ["...."], "from": [0, 0], "to": [2, 0], "bodies": [[2, 0]], "path": [[0, 0], [1, 0], [2, 0]], "cost": 3},
+    {"name": "toward: a detour never ends on a body", "terrain": ["....."], "from": [0, 0], "to": [4, 0], "blocked": [[3, 0]], "bodies": [[2, 0]], "mode": "toward", "path": [[0, 0], [1, 0]], "cost": 1}
   ]
 }

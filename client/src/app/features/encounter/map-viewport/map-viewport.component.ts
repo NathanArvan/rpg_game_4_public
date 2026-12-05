@@ -12,7 +12,8 @@ import {
   Camera, DRAG_THRESHOLD_PX, Size, boardSize, cellCenter, centerOnPoint, clampPan, fitCamera, followTarget, isCellInView,
   lerpCamera, startCamera, zoomAround,
 } from './camera';
-import { DEFAULT_PALETTE, MapPalette, drawMap, readPalette } from './map-render';
+import { DEFAULT_PALETTE, MapPalette, drawMap, readPalette, terrainLegend } from './map-render';
+import { TerrainInfo } from '../../../rules/pathfinder';
 import { EMPTY_LEY_FIELD, LeyField, LeyPointSpec } from '../../../rules/ley-field';
 
 /** `localStorage` key for the 🎥 follow toggle (SPRINT_3M M4). */
@@ -57,6 +58,8 @@ export class MapViewportComponent implements AfterViewInit {
   readonly gridHeight = input.required<number>();
   /** The map's terrain rows (3M.2); empty for a blank map. The canvas draws its walls. */
   readonly terrain = input<readonly string[]>([]);
+  /** The server's terrain table (3M PR 5): names, costs and flags for the legend. */
+  readonly terrainTypes = input<readonly TerrainInfo[]>([]);
   /** The ley points compiled per cell, and as authored (3M.5): the canvas draws their glow. */
   readonly ley = input<LeyField>(EMPTY_LEY_FIELD);
   readonly leyPoints = input<readonly LeyPointSpec[]>([]);
@@ -87,6 +90,10 @@ export class MapViewportComponent implements AfterViewInit {
   readonly overflowsX = computed(() => this.board().width * this.camera().zoom > this.viewSize().width + 1);
   readonly overflowsY = computed(() => this.board().height * this.camera().zoom > this.viewSize().height + 1);
   readonly zoomPercent = computed(() => Math.round(this.camera().zoom * 100));
+  /** The terrain types this map uses (3M PR 5), for the legend: swatch, name and what it costs. */
+  readonly legend = computed(() => terrainLegend(this.terrain(), this.terrainTypes()));
+  /** The terrain legend is showing (view state). */
+  readonly legendOpen = signal(false);
 
   /** Keep re-applying the start framing (on resizes, map changes) until the camera is moved. */
   private readonly autoFrame = signal(true);

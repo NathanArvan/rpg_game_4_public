@@ -1,0 +1,17 @@
+{
+  // SPRINT_3M M20 (3M PR 5): a step that costs more than the points left isn't taken; the move stops short. With 3
+  // points: (1,0) floor 1, (2,0) water 2 → 3 spent, (3,0) can't be paid for. A second move this round has nothing left.
+  "description": "Terrain: a step that costs more than the points left stops the move",
+  "terrain": [
+    "..~~~."
+  ],
+  "combatants": [
+    { "id": "Hero", "side": "party", "move": 4, "at": [0, 0] }
+  ],
+  "plans": { "Hero": ["move 5,0", "move 5,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [2, 0] },
+    "paths": { "Hero": [[0, 0], [1, 0], [2, 0]] }
+  }
+}

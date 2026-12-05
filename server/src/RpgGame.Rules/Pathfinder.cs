@@ -2,31 +2,43 @@ namespace RpgGame.Rules;
 
 /// <summary>
 /// Combatants a path has to respect (SPRINT_3M M8), from the mover's point of view: <see cref="Blocked"/> cells (standing
-/// enemies and bodies) can't be entered or cut past diagonally, like walls; <see cref="NoEnd"/> cells (allies) can be
-/// passed through at no extra cost but aren't picked as the end of a detour (B1, B2).
+/// enemies) can't be entered or cut past diagonally, like walls; <see cref="NoEnd"/> cells (allies and bodies) can be
+/// passed through but aren't picked as the end of a detour (B1, B2); <see cref="Bodies"/> (Downed, Stable or Dead, any
+/// side; a subset of <see cref="NoEnd"/>) cost <see cref="RulesConfig.BodyMoveCost"/> extra to step into (M20).
 /// </summary>
-public sealed record PathObstacles(IReadOnlySet<GridPosition> Blocked, IReadOnlySet<GridPosition> NoEnd)
+public sealed record PathObstacles(
+    IReadOnlySet<GridPosition> Blocked, IReadOnlySet<GridPosition> NoEnd, IReadOnlySet<GridPosition>? Bodies = null)
 {
+    // Declared before None: static initializers run in order, and None's constructor reads it.
+    private static readonly IReadOnlySet<GridPosition> Empty = new HashSet<GridPosition>();
+
     public static readonly PathObstacles None = new(new HashSet<GridPosition>(), new HashSet<GridPosition>());
 
+    /// <summary>Cells holding a body: passable at <see cref="RulesConfig.BodyMoveCost"/> extra, never a move's end.</summary>
+    public IReadOnlySet<GridPosition> Bodies { get; init; } = Bodies ?? Empty;
+
     /// <summary>
-    /// The obstacles <paramref name="mover"/> sees: every other combatant on the map that is out of the fight (a body,
-    /// quirk 9: blocks until 3M PR 5) or a standing enemy is <see cref="Blocked"/>; a standing ally is
-    /// <see cref="NoEnd"/>. Who is an ally is decided by <see cref="Relations.Between"/>.
+    /// The obstacles <paramref name="mover"/> sees: a standing enemy on the map is <see cref="Blocked"/>; a standing ally
+    /// is <see cref="NoEnd"/>; a combatant out of the fight (a body, any side) is one of the <see cref="Bodies"/> and
+    /// <see cref="NoEnd"/> (3M PR 5: passable at a cost). Who is an ally is decided by <see cref="Relations.Between"/>.
     /// </summary>
     public static PathObstacles For(
         CombatantState mover, IEnumerable<(CombatantState Combatant, GridPosition Cell, bool IsOut)> others)
     {
         var blocked = new HashSet<GridPosition>();
         var noEnd = new HashSet<GridPosition>();
+        var bodies = new HashSet<GridPosition>();
         foreach (var (c, cell, isOut) in others)
         {
             if (c.Id == mover.Id) continue;
-            if (!isOut && Relations.Between(mover, c) == Relation.Ally) noEnd.Add(cell);
+            if (isOut) bodies.Add(cell);
+            else if (Relations.Between(mover, c) == Relation.Ally) noEnd.Add(cell);
             else blocked.Add(cell);
         }
+        noEnd.UnionWith(bodies);
         noEnd.ExceptWith(blocked);
-        return new PathObstacles(blocked, noEnd);
+        bodies.ExceptWith(blocked);
+        return new PathObstacles(blocked, noEnd, bodies);
     }
 }
 
@@ -39,7 +51,8 @@ public sealed record PathObstacles(IReadOnlySet<GridPosition> Blocked, IReadOnly
 /// <para><b>Steps</b> (<see cref="CanStep"/>): to any of the 8 neighbours that is on the map, not a wall and not a
 /// <see cref="PathObstacles.Blocked"/> cell. A diagonal step also needs both orthogonal cells it passes between to be
 /// enterable the same way (no corner cutting, M8).</para>
-/// <para><b>Cost</b> (<see cref="StepCost"/>): 1 per step in PR 2; terrain (PR 5) and slopes (PR 6) change it there only.</para>
+/// <para><b>Cost</b> (<see cref="StepCost"/>): the entered cell's terrain cost (M20: floor 1, rough ground / water /
+/// thicket 2), plus <see cref="RulesConfig.BodyMoveCost"/> on a cell with a body; slopes (PR 6) change it there only.</para>
 /// <para><b>Ties</b> (M9): Dijkstra runs from the target (a distance-to-target field); the walk from the start takes, among
 /// the neighbours still on a cheapest path, the straight-line step <c>(sign dx, sign dy)</c> first, then the two steps
 /// that keep one axis of it, then the rest, each group clockwise from north. On an open map with nobody in the way that
@@ -52,10 +65,20 @@ public static class Pathfinder
         [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)];
 
     /// <summary>
-    /// The cost of stepping from <paramref name="a"/> to its neighbour <paramref name="b"/>, ignoring who stands where.
-    /// 1 per step until terrain costs (PR 5).
+    /// The cost of stepping from <paramref name="a"/> to its neighbour <paramref name="b"/> (SPRINT_3M M20): the terrain
+    /// cost of the cell stepped into (the same for diagonal and cardinal steps), plus <see cref="RulesConfig.BodyMoveCost"/>
+    /// if a body lies there. Only meaningful for a step <see cref="CanStep"/> allows.
     /// </summary>
-    public static int StepCost(BattleMap map, GridPosition a, GridPosition b) => 1;
+    public static int StepCost(BattleMap map, GridPosition a, GridPosition b, PathObstacles? obstacles = null) =>
+        (map.MoveCost(b) ?? 0) + (obstacles is not null && obstacles.Bodies.Contains(b) ? RulesConfig.BodyMoveCost : 0);
+
+    /// <summary>The total step cost of walking <paramref name="path"/> (its first cell is where the walk starts).</summary>
+    public static int CostOf(BattleMap map, IReadOnlyList<GridPosition> path, PathObstacles? obstacles = null)
+    {
+        int cost = 0;
+        for (int i = 1; i < path.Count; i++) cost += StepCost(map, path[i - 1], path[i], obstacles);
+        return cost;
+    }
 
     /// <summary>Whether a single step from <paramref name="a"/> to the neighbouring <paramref name="b"/> is legal.</summary>
     public static bool CanStep(BattleMap map, GridPosition a, GridPosition b, PathObstacles? obstacles = null)
@@ -188,7 +211,7 @@ public static class Pathfinder
                 if (!map.InBounds(v)) continue;
                 if (v != stopAt && !Enterable(map, v, obstacles)) continue;
                 if (!CanStep(map, v, u, obstacles)) continue;
-                int nd = du + StepCost(map, v, u);
+                int nd = du + StepCost(map, v, u, obstacles);
                 int vi = Index(map, v);
                 if (dist[vi] >= 0 && dist[vi] <= nd) continue;
                 dist[vi] = nd;
@@ -215,7 +238,7 @@ public static class Pathfinder
             {
                 var v = new GridPosition(u.X + dx, u.Y + dy);
                 if (!CanStep(map, u, v, obstacles)) continue;
-                int nd = du + StepCost(map, u, v);
+                int nd = du + StepCost(map, u, v, obstacles);
                 if (nd > budget) continue;
                 int vi = Index(map, v);
                 if (dist[vi] >= 0 && dist[vi] <= nd) continue;
@@ -240,7 +263,7 @@ public static class Pathfinder
                 var n = new GridPosition(here.X + dx, here.Y + dy);
                 if (!CanStep(map, here, n, obstacles)) continue;
                 int dn = dist[Index(map, n)];
-                if (dn >= 0 && dn + StepCost(map, here, n) == dHere) { next = n; break; }
+                if (dn >= 0 && dn + StepCost(map, here, n, obstacles) == dHere) { next = n; break; }
             }
             // Can't happen with a consistent field; guard against looping forever.
             if (next is not { } step) throw new InvalidOperationException($"Pathfinder lost the way at {here} toward {to}.");

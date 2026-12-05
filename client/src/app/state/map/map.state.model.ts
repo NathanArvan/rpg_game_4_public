@@ -12,7 +12,7 @@ export interface MapStateModel {
   /** The map file it came from (3M.2), or null for a blank map. */
   mapId: string | null;
   mapName: string | null;
-  /** Terrain rows, top first ('.' floor, '#' wall); empty = every cell is floor. */
+  /** Terrain rows, top first (codes from terrainTypes: '.' floor, '#' wall, '~' water, …); empty = every cell is floor. */
   terrain: string[];
   /** The server's terrain table (codes, names, costs, flags). */
   terrainTypes: TerrainTypeDto[];
