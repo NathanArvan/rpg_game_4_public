@@ -68,7 +68,9 @@ public sealed class BattlePresetCatalog
         if (string.IsNullOrWhiteSpace(dto.Id)) Fail("'id' is required");
         if (string.IsNullOrWhiteSpace(dto.Name)) Fail("'name' is required");
         var grid = dto.Grid ?? [20, 20];
-        if (grid.Length != 2 || grid[0] < 1 || grid[1] < 1) Fail("'grid' must be [width, height]");
+        if (grid.Length != 2) Fail("'grid' must be [width, height]");
+        if (grid.Any(side => side < RulesConfig.MinGridSize || side > RulesConfig.MaxGridSize))
+            Fail($"'grid' must be between {RulesConfig.MinGridSize} and {RulesConfig.MaxGridSize} on each side");
         if (dto.Combatants is not { Count: > 0 }) Fail("'combatants' must list at least one combatant");
 
         var cells = new HashSet<(int, int)>();

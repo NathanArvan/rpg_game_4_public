@@ -13,6 +13,12 @@ public sealed record RulesConfig
 
     public static RulesConfig Default { get; } = new();
 
+    /// <summary>Largest map side, in cells (SPRINT_3M M1): maps are at most 60×60.</summary>
+    public const int MaxGridSize = 60;
+
+    /// <summary>Smallest map side, in cells (SPRINT_3M M1).</summary>
+    public const int MinGridSize = 5;
+
     /// <summary>Max Chebyshev distance for a melee attack, checked after movement.</summary>
     public int MeleeReach { get; init; } = 1;
 

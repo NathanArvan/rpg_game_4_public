@@ -10,15 +10,13 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  margin-top: 16px;
+  margin-top: 8px;
 }
 
+/* The map viewport takes the space the action bar leaves; the camera decides how much of the board shows. */
 .grid-container {
   flex: 1;
-  overflow-y: auto;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  min-height: 0;
 }
 
 .action-bar {
@@ -100,44 +98,41 @@
 }
 
 
+/* The cell layer: transparent over the map canvas (which draws the floor and grid lines), fixed 32px cells. */
 .grid {
   display: grid;
-  gap: 1px;
-  background: #999;
-  border: 2px solid #555;
   width: fit-content;
 }
 .cell {
-  width: 30px;
-  height: 30px;
-  background: #e8dfc8;
+  width: 32px;
+  height: 32px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
 }
-.cell:hover { background: #d4c9a8; }
-.cell.in-range { background: #c8e6c9; }
+.cell:hover { background: rgba(0, 0, 0, 0.08); }
+.cell.in-range { background: rgba(76, 175, 80, 0.32); }
 /* Reach of the armed ability (3B.3). */
-.cell.ability-range { background: #e1bee7; }
+.cell.ability-range { background: rgba(171, 71, 188, 0.28); }
 /* Cells an armed Dash can reach (3B.3): amber, since they come on top of the normal (green) move range. */
-.cell.ability-move-range { background: #ffe0b2; cursor: pointer; }
-.cell.ability-move-range:hover { background: #ffcc80; }
+.cell.ability-move-range { background: rgba(255, 152, 0, 0.32); cursor: pointer; }
+.cell.ability-move-range:hover { background: rgba(255, 152, 0, 0.5); }
 /* The expected run of an armed Charge to the hovered target. */
-.cell.charge-path { background: #ce93d8; box-shadow: inset 0 0 0 2px #8e24aa; }
+.cell.charge-path { background: rgba(171, 71, 188, 0.5); box-shadow: inset 0 0 0 2px #8e24aa; }
 /* Provokes an opportunity attack (3B.6) */
 .cell.in-range.threatened { background-image: repeating-linear-gradient(45deg, #d32f2f80 0 3px, #0000 3px 7px); }
-.cell.ghost { background: #bbdefb; }
+.cell.ghost { background: rgba(33, 150, 243, 0.32); }
 .ghost-step { position: absolute; top: 1px; left: 3px; font-size: 0.65em; font-weight: bold; color: #1565c0; pointer-events: none; }
 .ap-budget { font-weight: bold; color: #1565c0; padding: 4px 8px; border: 1px solid #90caf9; border-radius: 4px; background: #e3f2fd; }
 .ap-budget.ap-spent { color: #555; border-color: #ccc; background: #f5f5f5; }
-.cell.enemy-ghost { background: #ffcdd2; }
-/* Wraps the grid so the token layer can sit exactly over the cells (inside the 2px border). */
+.cell.enemy-ghost { background: rgba(244, 67, 54, 0.28); }
+/* The board: the cell layer with the token layer exactly over it, panned and zoomed by the viewport. */
 .board { position: relative; }
 .token-layer {
   position: absolute;
-  inset: 2px;
+  inset: 0;
   pointer-events: none;
 }
 
@@ -240,7 +235,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 30px;
+  width: 32px;
   display: flex;
   justify-content: center;
   transition: transform linear;

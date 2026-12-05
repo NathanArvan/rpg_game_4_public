@@ -1,0 +1,21 @@
+{
+  // 3M.1 (SPRINT_3M PR 1): a map bigger than the screen, to try the camera (pan, zoom, Fit, Center on selected) and
+  // playback follow. The party starts in the top-left corner. A goblin war band walks in from the far bottom-right
+  // corner, and two slow sentries (move 1, Brace) hold the middle of the field.
+  "id": "open-field",
+  "name": "Open Field",
+  "description": "A wide 48×32 field: pan and zoom around it while a goblin war band marches in from the far corner.",
+  "order": 9,
+  "grid": [48, 32],
+  "combatants": [
+    { "name": "Bruiser",    "side": "party", "profile": "bruiser",    "at": [3, 3] },
+    { "name": "Skirmisher", "side": "party", "profile": "skirmisher", "at": [5, 3] },
+    { "name": "Scout",      "side": "party", "profile": "scout",      "at": [4, 5] },
+    { "name": "Sentry 1",   "side": "enemy", "profile": "grunt",      "at": [23, 15], "move": 1, "abilities": ["brace"] },
+    { "name": "Sentry 2",   "side": "enemy", "profile": "grunt",      "at": [25, 17], "move": 1, "abilities": ["brace"] },
+    { "name": "Raider 1",   "side": "enemy", "profile": "grunt",      "at": [43, 27] },
+    { "name": "Raider 2",   "side": "enemy", "profile": "grunt",      "at": [45, 27] },
+    { "name": "Raider 3",   "side": "enemy", "profile": "grunt",      "at": [44, 29] },
+    { "name": "Warchief",   "side": "enemy", "profile": "brute",      "at": [46, 29] }
+  ]
+}

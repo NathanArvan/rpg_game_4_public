@@ -96,6 +96,25 @@ export interface PlaybackBeat {
    * badge on the token from now on), or null to take the badge off (it fired, or the round ended).
    */
   watching?: Record<string, string | null>;
+  /**
+   * The combatants this beat involves (movers, attackers and targets, reactors, anyone whose HP, status, conditions or
+   * watching changes), in a stable order: the camera brings their cells into view during playback (SPRINT_3M M4).
+   */
+  focus?: string[];
+}
+
+/** Everyone a beat involves, from the cues it already carries (SPRINT_3M M4): its `focus`. */
+export function beatFocus(beat: PlaybackBeat): string[] {
+  const ids = new Set<string>();
+  const add = (keys: Iterable<string>) => { for (const id of keys) ids.add(id); };
+  add(Object.keys(beat.positions ?? {}));
+  add((beat.auras ?? []).map(a => a.combatantId));
+  add((beat.floats ?? []).map(f => f.combatantId));
+  add(Object.keys(beat.hp ?? {}));
+  add(Object.keys(beat.statuses ?? {}));
+  add(Object.keys(beat.conditions ?? {}));
+  add(Object.keys(beat.watching ?? {}));
+  return [...ids];
 }
 
 export interface PlaybackTiming {
@@ -618,5 +637,11 @@ export function buildTimeline(
 
   if (pendingFeed.length > 0)
     beats.push({ tick: lastTick, phase: 'idle', durationMs: timing.idleMs, feed: takeFeed() });
+
+  // Who each beat involves, once every cue is on it, for the camera to follow (SPRINT_3M M4).
+  for (const beat of beats) {
+    const focus = beatFocus(beat);
+    if (focus.length > 0) beat.focus = focus;
+  }
   return beats;
 }

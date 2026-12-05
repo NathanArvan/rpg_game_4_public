@@ -1,18 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, Input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { GmEnemyPlannerComponent } from '../gm-enemy-planner/gm-enemy-planner.component';
 import { AbilityBarComponent } from '../ability-bar/ability-bar.component';
 import { Store } from '@ngxs/store';
-import { Observable, combineLatest, map } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { MapState } from '../../../state/map/map.state';
 import {
   ArmAbility, DisarmAbility, GmSelectEnemy, GmSetEnemyPlan, SelectMyCombatant, SetMyPlannedAction,
 } from '../../../state/encounter/encounter.actions';
 import {
-  DEFAULT_AP_COSTS, MELEE_REACH, abilityCellError, abilityTakesCell, abilityTakesTargets, apCost, apSpent, canAfford,
-  blockOf, canAffordEntry, canTargetWithAbility, chebyshev, chebyshevPath, describeQueue, entry, entryMoves, estimateMoveToTarget,
-  isMoveType, maxTargets, provokedBy, skipsRoundReason, Threat, walkQueue, queuedPrepared, isPrepared,
+  DEFAULT_AP_COSTS, MELEE_REACH, abilityTakesCell, abilityTakesTargets, apCost, apSpent, canAfford,
+  blockOf, canAffordEntry, canTargetWithAbility, chebyshev, describeQueue, entry, entryMoves,
+  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared,
 } from '../../../state/encounter/plan-queue';
 
 import { GameHubService } from '../../../core/services/game-hub.service';
@@ -20,10 +20,18 @@ import { Combatant, isControlledBy } from '../../../state/encounter/encounter.mo
 import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
+import { GridHighlights, cellKey, computeHighlights } from './grid-highlights';
+import { MapViewportComponent } from '../map-viewport/map-viewport.component';
+import { CELL_PX } from '../map-viewport/camera';
 
 interface Cell {
   x: number;
   y: number;
+}
+
+/** A cell of the board's (transparent) cell layer, with its lookup key into the precomputed highlights. */
+interface CellView extends Cell {
+  key: string;
 }
 
 /** A token on the board, at the position currently shown (animated during playback). */
@@ -45,10 +53,10 @@ interface FloatView {
   stack: number;
 }
 
-/** Cell size + the 1px grid gap (see .cell and .grid in the stylesheet). */
-const CELL_PITCH_PX = 31;
-/** Inset that centres a 24px token in a 30px cell. */
-const TOKEN_INSET_PX = 3;
+/** Board pixels per cell at zoom 1 (SPRINT_3M M2: a fixed size; the viewport's camera decides how much shows). */
+const CELL_PITCH_PX = CELL_PX;
+/** Inset that centres a 24px token in a 32px cell. */
+const TOKEN_INSET_PX = 4;
 /** How far a token that shares a cell is nudged (right and up, per token already there) so both stay visible. */
 const OVERLAP_OFFSET_PX = 8;
 /** Fade time for a token being defeated (matches the defeat beat). */
@@ -59,60 +67,118 @@ import { budgetNote, describeDuration } from '../condition-chips/condition-forma
 @Component({
   selector: 'app-grid',
   standalone: true,
-  imports: [CommonModule, GmEnemyPlannerComponent, AbilityBarComponent, ConditionChipsComponent],
+  imports: [CommonModule, GmEnemyPlannerComponent, AbilityBarComponent, ConditionChipsComponent, MapViewportComponent],
   templateUrl: './grid.component.html',
   styleUrl: './grid.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GridComponent implements OnInit {
   @Input() joinCode = '';
-  @Input() myUserId = '';
-  @Input() isGm = false;
+  // Signal-backed, so the computed highlights and camera framing follow them.
+  @Input() set myUserId(id: string) { this.myUserIdS.set(id); }
+  get myUserId(): string { return this.myUserIdS(); }
+  @Input() set isGm(value: boolean) { this.isGmS.set(value); }
+  get isGm(): boolean { return this.isGmS(); }
+  private readonly myUserIdS = signal('');
+  private readonly isGmS = signal(false);
 
-  cells$!: Observable<Cell[]>;
-  gridColumns$!: Observable<string>;
   isPlanning$!: Observable<boolean>;
   timerSeconds$!: Observable<number | null>;
 
-  private combatants: Combatant[] = [];
-  private positions: Record<string, Position> = {};
+  private readonly store = inject(Store);
+  private readonly hub = inject(GameHubService);
+  private readonly playback = inject(ResolutionPlaybackService);
 
+  // Everything the template and the highlights read is a signal, so the component can be OnPush and the cell
+  // highlights are worked out once per change of what they depend on (SPRINT_3M M2).
+  private readonly combatantsS = this.store.selectSignal(EncounterState.combatants);
+  private readonly positionsS = this.store.selectSignal(MapState.positions);
+  readonly gridWidth = this.store.selectSignal(MapState.gridWidth);
+  readonly gridHeight = this.store.selectSignal(MapState.gridHeight);
+  private readonly myPlansS = this.store.selectSignal(EncounterState.myPlannedActions);
+  private readonly selectedIdS = this.store.selectSignal(EncounterState.selectedCombatantId);
+  private readonly gmSelectedEnemyIdS = this.store.selectSignal(EncounterState.gmSelectedEnemyId);
+  private readonly enemyPlansS = this.store.selectSignal(EncounterState.enemyPlannedActions);
+  private readonly apCostsS = this.store.selectSignal(EncounterState.apCosts);
+  private readonly armedAbilityIdS = this.store.selectSignal(EncounterState.armedAbilityId);
+  private readonly lockedInS = signal(false);
+  private readonly pickedS = signal<string[]>([]);
+  private readonly hoveredS = signal<string | null>(null);
+  private readonly disengageS = signal(false);
+
+  private get combatants(): Combatant[] { return this.combatantsS(); }
+  private get positions(): Record<string, Position> { return this.positionsS(); }
 
   /** This user's plans this round, per character they control. */
-  myPlans: Record<string, PlannedActionEntry[]> = {};
-  private selectedCombatantId: string | null = null;
-  lockedIn = false;
-  gmSelectedEnemyId: string | null = null;
-  enemyPlannedActions: Record<string, PlannedActionEntry[]> = {};
-  apCosts: Record<string, number> = { ...DEFAULT_AP_COSTS };
+  get myPlans(): Record<string, PlannedActionEntry[]> { return this.myPlansS(); }
+  private get selectedCombatantId(): string | null { return this.selectedIdS(); }
+  get gmSelectedEnemyId(): string | null { return this.gmSelectedEnemyIdS(); }
+  get enemyPlannedActions(): Record<string, PlannedActionEntry[]> { return this.enemyPlansS(); }
+  get apCosts(): Record<string, number> { return this.apCostsS() ?? DEFAULT_AP_COSTS; }
   /** The ability the next click on a token uses (3B.3), or null. */
-  armedAbilityId: string | null = null;
-  /** Targets picked so far for an armed "combatants" ability, in pick order (their roll order). */
-  pickedTargetIds: string[] = [];
-  /** The token under the pointer, for the Charge path preview. */
-  hoveredCombatantId: string | null = null;
-  /** The next move click queues a Disengage (3B.6): no opportunity attacks, 2 AP. Turns off once used. */
-  disengageArmed = false;
-  private gridWidth = 20;
-  private gridHeight = 20;
+  get armedAbilityId(): string | null { return this.armedAbilityIdS(); }
 
-  constructor(private store: Store, private hub: GameHubService, private playback: ResolutionPlaybackService) {}
+  get lockedIn(): boolean { return this.lockedInS(); }
+  set lockedIn(value: boolean) { this.lockedInS.set(value); }
+  /** Targets picked so far for an armed "combatants" ability, in pick order (their roll order). */
+  get pickedTargetIds(): string[] { return this.pickedS(); }
+  set pickedTargetIds(ids: string[]) { this.pickedS.set(ids); }
+  /** The token under the pointer, for the Charge path preview. */
+  get hoveredCombatantId(): string | null { return this.hoveredS(); }
+  set hoveredCombatantId(id: string | null) { this.hoveredS.set(id); }
+  /** The next move click queues a Disengage (3B.6): no opportunity attacks, 2 AP. Turns off once used. */
+  get disengageArmed(): boolean { return this.disengageS(); }
+  set disengageArmed(value: boolean) { this.disengageS.set(value); }
+
+  /** The board's cells, row by row: a transparent layer over the map canvas that takes the clicks. */
+  readonly cells = computed<CellView[]>(() => {
+    const cells: CellView[] = [];
+    for (let y = 0; y < this.gridHeight(); y++)
+      for (let x = 0; x < this.gridWidth(); x++)
+        cells.push({ x, y, key: cellKey(x, y) });
+    return cells;
+  });
+
+  readonly boardWidthPx = computed(() => this.gridWidth() * CELL_PITCH_PX);
+  readonly boardHeightPx = computed(() => this.gridHeight() * CELL_PITCH_PX);
+  readonly gridColumns = computed(() => `repeat(${this.gridWidth()}, ${CELL_PITCH_PX}px)`);
+
+  /** Every cell highlight (move range, ability reach, Charge path, threats, ghosts), worked out in one go. */
+  readonly highlights = computed<GridHighlights>(() => {
+    const armed = this.armedAbility;
+    const user = this.abilityUser;
+    return computeHighlights({
+      width: this.gridWidth(),
+      height: this.gridHeight(),
+      combatants: this.combatants,
+      positions: this.positions,
+      shownPositions: this.shownPositions,
+      apCosts: this.apCosts,
+      mover: this.moveRangeOwner,
+      showThreats: !this.disengageArmed,
+      armed: armed && user ? { ability: armed, user, queue: this.queueOf(user) } : null,
+      hoveredId: this.hoveredCombatantId,
+      myPlans: this.myPlans,
+      enemyPlans: this.enemyPlannedActions,
+      selectedPlan: this.selectedPlan,
+    });
+  });
+
+  /** Where the user's combatants stand: the camera frames them when the whole map doesn't fit (SPRINT_3M M3). */
+  readonly partyCells = computed<Position[]>(() => {
+    const mine = this.isGm
+      ? this.combatants.filter(c => c.combatantType === 'monster')
+      : this.combatants.filter(c => isControlledBy(c, this.myUserId));
+    return mine.map(c => this.positions[c.id]).filter((p): p is Position => !!p);
+  });
+
+  /** Where the character being planned for (or the GM's monster) stands: Center on selected goes there. */
+  readonly selectedCell = computed<Position | null>(() => {
+    const who = this.isGm ? this.combatants.find(c => c.id === this.gmSelectedEnemyId) : this.selected;
+    return (who && this.positions[who.id]) ?? null;
+  });
 
   ngOnInit(): void {
-    const gridWidth$ = this.store.select(MapState.gridWidth);
-    const gridHeight$ = this.store.select(MapState.gridHeight);
-
-    this.gridColumns$ = gridWidth$.pipe(map(w => `repeat(${w}, 1fr)`));
-
-    this.cells$ = combineLatest([gridWidth$, gridHeight$]).pipe(
-      map(([w, h]) => {
-        const cells: Cell[] = [];
-        for (let y = 0; y < h; y++)
-          for (let x = 0; x < w; x++)
-            cells.push({ x, y });
-        return cells;
-      })
-    );
-
     this.isPlanning$ = this.store.select(EncounterState.isPlanning);
 
     this.timerSeconds$ = this.store.select(EncounterState.planningTimerExpiresAt).pipe(
@@ -123,24 +189,13 @@ export class GridComponent implements OnInit {
       })
     );
 
-    this.store.select(MapState.positions).subscribe(p => this.positions = p);
-    gridWidth$.subscribe(w => this.gridWidth = w);
-    gridHeight$.subscribe(h => this.gridHeight = h);
-    this.store.select(EncounterState.combatants).subscribe(c => this.combatants = c);
-    this.store.select(EncounterState.myPlannedActions).subscribe(plans => this.myPlans = plans);
-    this.store.select(EncounterState.selectedCombatantId).subscribe(id => this.selectedCombatantId = id);
     // A new round means nobody is locked in yet.
     this.store.select(EncounterState.roundNumber).subscribe(() => {
       this.lockedIn = false;
       this.disengageArmed = false;
     });
-    this.store.select(EncounterState.gmSelectedEnemyId).subscribe(id => this.gmSelectedEnemyId = id);
-    this.store.select(EncounterState.enemyPlannedActions).subscribe(plans => this.enemyPlannedActions = plans);
-    this.store.select(EncounterState.apCosts).subscribe(costs => this.apCosts = costs);
-    this.store.select(EncounterState.armedAbilityId).subscribe(id => {
-      this.armedAbilityId = id;
-      this.pickedTargetIds = []; // a new (or no) ability starts a fresh pick
-    });
+    // A new (or no) ability starts a fresh pick.
+    this.store.select(EncounterState.armedAbilityId).subscribe(() => this.pickedTargetIds = []);
   }
 
   // ----- Who am I planning for -----
@@ -359,34 +414,26 @@ export class GridComponent implements OnInit {
     return walkQueue(this.positions[combatant.id], queue, combatant.abilities, combatant.movementRange, this.positions);
   }
 
-  isInRange(cell: Cell): boolean {
-    if (this.armedAbility) return false; // the ability's reach is shown instead
-    // GM enemy planning mode — show range around selected enemy
+  /**
+   * Whose move range the grid shows: the monster the GM is planning, or the character being planned for while not
+   * locked in; with the kind of move the next click queues. Null for none.
+   */
+  private get moveRangeOwner(): { combatant: Combatant; queue: PlannedActionEntry[]; moveType: 'move' | 'disengage' } | null {
     if (this.isGm && this.gmSelectedEnemyId) {
       const enemy = this.combatants.find(c => c.id === this.gmSelectedEnemyId);
-      return enemy ? this.isMoveTarget(enemy, cell, this.enemyQueue(enemy.id)) : false;
+      return enemy ? { combatant: enemy, queue: this.enemyQueue(enemy.id), moveType: 'move' } : null;
     }
-    if (this.lockedIn) return false;
-    const myCombatant = this.selected;
-    return myCombatant ? this.isMoveTarget(myCombatant, cell, this.selectedPlan) : false;
+    if (this.lockedIn) return null;
+    const mine = this.selected;
+    return mine ? { combatant: mine, queue: this.selectedPlan, moveType: !this.isGm && this.disengageArmed ? 'disengage' : 'move' } : null;
   }
 
   /**
-   * A free cell the combatant can still walk to this round: measured from where its queued moves
-   * end, within the movement cells it has left, and only while it can afford another move (3B.2).
+   * A free cell the mover can still walk to this round: measured from where its queued moves end, within the
+   * movement cells it has left, and only while it can afford another move (3B.2). See `grid-highlights.ts`.
    */
-  private isMoveTarget(combatant: Combatant, cell: Cell, queue: PlannedActionEntry[]): boolean {
-    const start = this.positions[combatant.id];
-    if (skipsRoundReason(combatant) || blockOf(combatant.blocks, 'move')) return false; // Stunned / Rooted (3B.4)
-    if (queuedPrepared(queue, combatant.abilities)) return false; // nothing follows a prepared reaction (3B.6)
-    const moveType = !this.isGm && this.disengageArmed ? 'disengage' : 'move';
-    if (!start || !canAfford(queue, moveType, combatant.maxAp, this.apCosts, combatant.abilities)) return false;
-    const { position, cells } = this.walk(combatant, queue);
-    const from = position!;
-    const cellsLeft = combatant.movementRange - cells;
-    const distance = chebyshev(from, cell);
-    const occupant = this.tokenAt(cell);
-    return distance > 0 && distance <= cellsLeft && (!occupant || occupant.id === combatant.id);
+  isInRange(cell: Cell): boolean {
+    return this.highlights().inRange.has(cellKey(cell.x, cell.y));
   }
 
   private enemyQueue(combatantId: string): PlannedActionEntry[] {
@@ -396,33 +443,16 @@ export class GridComponent implements OnInit {
   // ----- Threat preview (3B.6) -----
 
   /**
-   * The enemies a plain move to this highlighted cell would step out of the reach of (SPRINT_3B6 X2): each would
-   * get an opportunity attack. From planning positions only; nothing while Disengage is armed (it provokes none).
+   * A highlighted move cell that a plain move to would step out of an enemy's reach (SPRINT_3B6 X2): that enemy gets
+   * an opportunity attack. From planning positions only; nothing while Disengage is armed (it provokes none).
    */
-  provokersAt(cell: Cell): Threat[] {
-    if (this.disengageArmed || !this.isInRange(cell)) return [];
-    const mover = this.isGm ? this.combatants.find(c => c.id === this.gmSelectedEnemyId) : this.selected;
-    if (!mover) return [];
-    const from = this.walk(mover, this.isGm ? this.enemyQueue(mover.id) : this.selectedPlan).position;
-    if (!from) return [];
-    const threats = this.combatants
-      .filter(c => c.combatantType !== mover.combatantType && c.status === 'standing' && c.opportunityAttacks
-        && !skipsRoundReason(c) && this.positions[c.id])
-      .map(c => ({ id: c.id, name: c.characterName, position: this.positions[c.id] }));
-    return provokedBy(chebyshevPath(from, cell), threats);
-  }
-
   isThreatened(cell: Cell): boolean {
-    return this.provokersAt(cell).length > 0;
+    return this.highlights().threatened.has(cellKey(cell.x, cell.y));
   }
 
   /** "Provokes an opportunity attack from Goblin", for the threatened cell's tooltip. */
   threatTitle(cell: Cell): string | null {
-    const names = this.provokersAt(cell).map(t => t.name);
-    if (names.length === 0) return null;
-    const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-    const attacks = names.length === 1 ? 'an opportunity attack' : 'opportunity attacks';
-    return `Provokes ${attacks} from ${who} (if they stay put). Disengage avoids it.`;
+    return this.highlights().threatened.get(cellKey(cell.x, cell.y)) ?? null;
   }
 
   /** Disengage is offered: the selected character can move and afford it (2 AP). */
@@ -448,25 +478,17 @@ export class GridComponent implements OnInit {
   }
 
   isEnemyGhostTarget(cell: Cell): boolean {
-    return Object.values(this.enemyPlannedActions).some(queue => queue.some(a =>
-      (isMoveType(a.type) || a.type === 'ability') && a.targetCell?.x === cell.x && a.targetCell?.y === cell.y));
+    return this.highlights().enemyGhost.has(cellKey(cell.x, cell.y));
   }
 
   /** A cell one of your characters plans to move to (a move, or an ability that moves to a cell). */
   isGhostTarget(cell: Cell): boolean {
-    return Object.values(this.myPlans).some(plan => plan.some(a =>
-      (isMoveType(a.type) || a.type === 'ability') && a.targetCell?.x === cell.x && a.targetCell?.y === cell.y));
+    return this.highlights().ghost.has(cellKey(cell.x, cell.y));
   }
 
-  /** Queue step (1-based) of the selected character's move to this cell, for the marker on the grid. */
+  /** Queue step (1-based) of the selected character's move to this (free) cell, for the marker on the grid. */
   ghostStep(cell: Cell): number | null {
-    const plan = this.selectedPlan;
-    if (plan.length < 2) return null;
-    for (let i = plan.length - 1; i >= 0; i--) {
-      const a = plan[i];
-      if ((isMoveType(a.type) || a.type === 'ability') && a.targetCell?.x === cell.x && a.targetCell?.y === cell.y) return i + 1;
-    }
-    return null;
+    return this.highlights().ghostSteps[cellKey(cell.x, cell.y)] ?? null;
   }
 
   /** The last queued action is a move to this cell (clicking it again undoes it). */
@@ -506,12 +528,7 @@ export class GridComponent implements OnInit {
 
   /** Cells within the armed ability's range of where the user's queued moves end (not for a move to a cell). */
   isInAbilityRange(cell: Cell): boolean {
-    const ability = this.armedAbility;
-    const user = this.abilityUser;
-    if (!ability || !user || abilityTakesCell(ability)) return false;
-    const from = this.walk(user, this.queueOf(user)).position;
-    const distance = from ? chebyshev(from, cell) : Infinity;
-    return distance > 0 && distance <= ability.targeting.range;
+    return this.highlights().abilityRange.has(cellKey(cell.x, cell.y));
   }
 
   /**
@@ -520,14 +537,7 @@ export class GridComponent implements OnInit {
    * Dash's cells come on top of the normal movement range.
    */
   isAbilityMoveTarget(cell: Cell): boolean {
-    const ability = this.armedAbility;
-    const user = this.abilityUser;
-    if (!ability || !user || !abilityTakesCell(ability)) return false;
-    const { position, cells } = this.walk(user, this.queueOf(user));
-    if (!position || chebyshev(position, cell) === 0) return false;
-    const occupant = this.tokenAt(cell);
-    if (occupant && occupant.id !== user.id) return false;
-    return abilityCellError(ability, position, cell, cells, user.movementRange, this.gridWidth, this.gridHeight) === null;
+    return this.highlights().abilityMove.has(cellKey(cell.x, cell.y));
   }
 
   /**
@@ -536,21 +546,7 @@ export class GridComponent implements OnInit {
    * picked when the round resolves (the target may move, someone may block the way).
    */
   isChargePath(cell: Cell): boolean {
-    return this.chargePreview.some(p => p.x === cell.x && p.y === cell.y);
-  }
-
-  private get chargePreview(): Position[] {
-    const ability = this.armedAbility;
-    const user = this.abilityUser;
-    const target = this.combatants.find(c => c.id === this.hoveredCombatantId);
-    const move = ability?.move;
-    if (!ability || !user || !target || move?.to !== 'target' || !canTargetWithAbility(user, target, ability)) return [];
-    const { position, cells } = this.walk(user, this.queueOf(user));
-    const targetPos = this.positions[target.id];
-    if (!position || !targetPos || chebyshev(position, targetPos) > ability.targeting.range) return [];
-    const cap = move.usesMovementBudget ? Math.min(move.maxCells, Math.max(0, user.movementRange - cells)) : move.maxCells;
-    const { cells: steps } = estimateMoveToTarget(position, targetPos, cap);
-    return chebyshevPath(position, targetPos).slice(1, steps + 1);
+    return this.highlights().chargePath.has(cellKey(cell.x, cell.y));
   }
 
   /** A token the armed ability may be planned on (side and status; range is checked at resolution). */

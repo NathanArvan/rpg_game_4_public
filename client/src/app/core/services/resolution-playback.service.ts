@@ -53,6 +53,11 @@ export class ResolutionPlaybackService {
   readonly moveMs = signal(0);
   readonly auras = signal<ActiveAura[]>([]);
   readonly floats = signal<ActiveFloat[]>([]);
+  /**
+   * The cells of the combatants the current beat involves (SPRINT_3M M4), where they stand as of that beat: the map
+   * camera brings them into view. Empty when the beat involves no one, and outside playback.
+   */
+  readonly focusCells = signal<Position[]>([]);
 
   private readonly hp = signal<Record<string, number>>({});
   private readonly statuses = signal<Record<string, StatusView>>({});
@@ -128,6 +133,7 @@ export class ResolutionPlaybackService {
     this.moveMs.set(0);
     this.auras.set([]);
     this.floats.set([]);
+    this.focusCells.set([]);
     this.hp.set({});
     this.statuses.set({});
     this.conditions.set({});
@@ -177,6 +183,8 @@ export class ResolutionPlaybackService {
       this.moveMs.set(beat.moveMs ?? 0);
       this.positions.update(p => ({ ...p, ...beat.positions }));
     }
+    const shown = this.positions();
+    this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
     for (const cue of beat.auras ?? []) {
       const key = this.nextKey++;
       this.auras.update(list => [...list, { ...cue, key }]);
@@ -210,6 +218,7 @@ export class ResolutionPlaybackService {
     this.tickCount.set(0);
     this.phase.set(null);
     this.moveMs.set(0);
+    this.focusCells.set([]);
     // Replay what waited, in order; stop if one of them starts another playback.
     while (this.deferred.length > 0 && !this.playing())
       this.deferred.shift()!();

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { cell, expectPlanningRound, feedEntries, newActor, startQuickBattle, tokenAt } from './support/actors';
+import {
+  cell, centerOnSelected, expectPlanningRound, feedEntries, fitMap, newActor, startQuickBattle, tokenAt,
+} from './support/actors';
 
 /**
  * Quick Battle: one person, no session setup, a party against AI enemies.
@@ -99,6 +101,36 @@ test('Skirmish: the Bruiser walks straight through the Skirmisher standing in th
   await expectPlanningRound(page, 2, 15_000);
   await expect(tokenAt(page, 11, 2)).toBeVisible();
   await expect(tokenAt(page, 10, 2)).toBeVisible(); // the Skirmisher didn't move
+});
+
+test('Open Field: a 48×32 map opens on the party; Fit reaches the far side, Center on selected comes back (3M.1)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Open Field');
+
+  // Too big to fit with readable cells: zoom 1, framed on the party in the top-left corner (Bruiser at (3,3)).
+  await expect(page.getByTestId('camera-zoom')).toHaveText('100%');
+  await expect(tokenAt(page, 3, 3)).toBeInViewport();
+  const warchief = tokenAt(page, 46, 29);
+  await expect(warchief).not.toBeInViewport();
+
+  // Fit: the whole map shows, and the Warchief in the far corner can be clicked (a ranged attack, 2 AP).
+  await fitMap(page);
+  await expect(warchief).toBeInViewport();
+  await warchief.click();
+  await expect(page.locator('.planned-action-display')).toContainText('Ranged Attack on Warchief');
+
+  // Back to the Bruiser at zoom 1... the camera keeps Fit's zoom, so zoom in first, then centre on him.
+  await page.getByTestId('camera-zoom-in').click();
+  await page.getByTestId('camera-zoom-in').click();
+  await centerOnSelected(page);
+  await expect(tokenAt(page, 3, 3)).toBeInViewport();
+  await cell(page, 3, 5).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Move to (3, 5)');
+
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser moves to (3, 5)' })).toHaveCount(1);
+  await expectPlanningRound(page, 2, 20_000);
+  await expect(tokenAt(page, 3, 5)).toBeAttached();
 });
 
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {

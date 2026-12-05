@@ -66,6 +66,18 @@ describe('ResolutionPlaybackService', () => {
     playback.reset();
   }));
 
+  it('exposes the cells each beat involves for the camera to follow, and none after playback (SPRINT_3M M4)', fakeAsync(() => {
+    playback.receiveResolution(resolution);
+    expect(playback.focusCells()).toEqual([{ x: 1, y: 0 }]);                    // the Hero's step, where it now stands
+
+    tick(T.maxStepMs);                                                           // tick 1 attacks: Goblin strikes the Hero
+    expect(playback.focusCells()).toEqual([{ x: 2, y: 0 }, { x: 1, y: 0 }]);
+
+    tick(60_000);
+    expect(playback.playing()).toBeFalse();
+    expect(playback.focusCells()).toEqual([]);
+  }));
+
   it('reveals HP, auras and defeats tick by tick, then hands back to the store', fakeAsync(() => {
     playback.receiveResolution(resolution);
     expect(playback.hpOf(heroOf())).toBe(10);                  // moving: the hit hasn't landed yet
