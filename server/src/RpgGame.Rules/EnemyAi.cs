@@ -269,10 +269,10 @@ public static class EnemyAi
         bool HurtAllyUnderAttack(int range) => state.Combatants.Any(ally =>
             !ally.IsDefeated && ally.Position is { } allyAt && ally.Team.Length > 0
             && Relations.Between(self, ally) == Relation.Ally
-            && at.ChebyshevDistanceTo(allyAt) <= range
+            && Elevation.InMeleeReach(state.Map, at, allyAt, range) // stepping in: not across a cliff (M21 #7)
             && Sees(state, at, allyAt)
             && ally.Hp * 2 < ally.MaxHp
-            && living.Any(c => c.Position!.Value.ChebyshevDistanceTo(allyAt) <= reach));
+            && living.Any(c => Elevation.InMeleeReach(state.Map, c.Position!.Value, allyAt, reach)));
         return self.Profile.Abilities.FirstOrDefault(a =>
             a is { IsPrepared: true, Trigger: { } trigger } && a.ApCost <= apLeft && self.CooldownLeft(a.Id) == 0
             && trigger.Kind switch
@@ -327,7 +327,7 @@ public static class EnemyAi
                 || ability.Targeting is not { Kind: TargetKind.Combatant, Filter: TargetFilter.Enemy }
                 || ability.Move is not { To: MoveTo.Target } move
                 || !ability.Effects.Any(e => e is AttackEffect { Roll: AttackKind.Melee })
-                || from.ChebyshevDistanceTo(targetPos) > ability.Targeting.Range)
+                || !Elevation.WithinRange(state.Map, from, targetPos, ability.Targeting.Range))
                 continue;
 
             var obstacles = ObstaclesFor(state, self);
@@ -370,7 +370,7 @@ public static class EnemyAi
                             && x.c.Status != CombatantStatus.Dead
                             && Relations.Between(self, x.c) != Relation.Enemy
                             && Relations.Matches(self, x.c, ability.Targeting)
-                            && x.c.Position is { } p && from.ChebyshevDistanceTo(p) <= ability.Targeting.Range
+                            && x.c.Position is { } p && Elevation.WithinRange(state.Map, from, p, ability.Targeting.Range)
                             && (x.c.Id == self.Id || Sees(state, from, p))
                             && NeedsHealing(x.c, ability.Targeting, heal))
                 .OrderBy(x => x.c.Status == CombatantStatus.Downed ? 0 : 1)
@@ -403,8 +403,18 @@ public static class EnemyAi
             && AllEffects(a).Count > 0
             && AllEffects(a).All(e => e is AttackEffect)
             && state.Combatants.Count(c => IsLivingEnemy(self, c)
-                                           && at.ChebyshevDistanceTo(c.Position!.Value) <= a.Targeting.Range
+                                           && Reaches(state.Map, a, at, c.Position!.Value)
                                            && Sees(state, at, c.Position!.Value)) >= 2);
+
+    /// <summary>
+    /// Whether an ability used from <paramref name="at"/> reaches <paramref name="target"/>, as the resolver checks it:
+    /// melee reach (heights count, SPRINT_3M M21 #7) for one that attacks in melee, else its range with the high-ground
+    /// bonus (#8).
+    /// </summary>
+    private static bool Reaches(BattleMap map, AbilityDefinition a, GridPosition at, GridPosition target) =>
+        AllEffects(a).Any(e => e is AttackEffect { Roll: AttackKind.Melee })
+            ? Elevation.InMeleeReach(map, at, target, a.Targeting.Range)
+            : Elevation.WithinRange(map, at, target, a.Targeting.Range);
 
     /// <summary>
     /// The first loadout ability that is a single-target melee attack on an enemy (possibly with
@@ -455,7 +465,7 @@ public static class EnemyAi
                 continue;
             var t = ability.Targeting;
             bool InRange(CombatantState c) =>
-                c.Id == self.Id || (c.Position is { } p && from.ChebyshevDistanceTo(p) <= t.Range && Sees(state, from, p));
+                c.Id == self.Id || (c.Position is { } p && Elevation.WithinRange(state.Map, from, p, t.Range) && Sees(state, from, p));
 
             if (ability.ConditionEffects.All(e => e.Condition.Harmful))
             {
@@ -500,7 +510,8 @@ public static class EnemyAi
             .ToList();
         for (int step = 1; step < path.Count; step++)
             foreach (var at in reactors)
-                if (at.ChebyshevDistanceTo(path[step - 1]) <= reach && at.ChebyshevDistanceTo(path[step]) > reach
+                if (Elevation.InMeleeReach(state.Map, at, path[step - 1], reach)
+                    && !Elevation.InMeleeReach(state.Map, at, path[step], reach)
                     && Sees(state, at, path[step - 1]))
                     return true;
         return false;
@@ -511,9 +522,12 @@ public static class EnemyAi
         state.Combatants.FirstOrDefault(c => !c.IsDefeated && c.Position is { } p && Relations.Between(self, c) == Relation.Enemy
                                              && InReach(state, at, p, config));
 
-    /// <summary>Within melee reach of <paramref name="at"/> and in its line of sight (a melee strike needs both, SPRINT_3M M14).</summary>
+    /// <summary>
+    /// Within melee reach of <paramref name="at"/> (not across a cliff, SPRINT_3M M21 #7) and in its line of sight (a melee
+    /// strike needs both, SPRINT_3M M14).
+    /// </summary>
     private static bool InReach(EncounterState state, GridPosition at, GridPosition target, RulesConfig config) =>
-        at.ChebyshevDistanceTo(target) <= config.MeleeReach && Sees(state, at, target);
+        Elevation.InMeleeReach(state.Map, at, target, config.MeleeReach) && Sees(state, at, target);
 
     /// <summary>Nothing on the map blocks the line of sight between the two cells (SPRINT_3M M13).</summary>
     private static bool Sees(EncounterState state, GridPosition a, GridPosition b) => LineOfSight.Clear(state.Map, a, b);
@@ -554,7 +568,7 @@ public static class EnemyAi
         var targetPos = target.Position!.Value;
         if (!Sees(state, at, targetPos)) return;
         if (self.Profile.Abilities.FirstOrDefault(a => IsRangedAttackAbility(a) && Ready(state, self, a, apLeft, at)
-                && at.ChebyshevDistanceTo(targetPos) <= a.Targeting.Range) is { } ability)
+                && Elevation.WithinRange(state.Map, at, targetPos, a.Targeting.Range)) is { } ability)
         {
             queue.Add(PlannedAction.Ability(ability.Id, target.Id));
             apLeft -= ability.ApCost;
@@ -585,11 +599,12 @@ public static class EnemyAi
         var reachable = Pathfinder.Reachable(state.Map, from, self.Profile.MovementRange, obstacles);
         var ordered = reachable
             .Where(kv => kv.Key != from && !occupied.Contains(kv.Key)
-                         && (abilityRange is not { } r || kv.Key.ChebyshevDistanceTo(targetPos) <= r)
+                         && (abilityRange is not { } r || Elevation.WithinRange(state.Map, kv.Key, targetPos, r))
                          && kv.Key.ChebyshevDistanceTo(targetPos) > config.MeleeReach
                          && Sees(state, kv.Key, targetPos))
             .OrderBy(kv => kv.Value)
             .ThenByDescending(kv => LeyPreference(state, self, kv.Key))
+            .ThenByDescending(kv => state.Map.HeightAt(kv.Key)) // high ground on ties (SPRINT_3M M23, PR 6)
             .ThenBy(kv => kv.Key.ChebyshevDistanceTo(targetPos))
             .ThenBy(kv => kv.Key.Y)
             .ThenBy(kv => kv.Key.X)
@@ -644,7 +659,7 @@ public static class EnemyAi
     /// Picks where to walk (SPRINT_3M M23): among the free cells the walker can reach within its movement range (by path,
     /// around walls and standing enemies, through allies), the one closest to the target by path cost around walls (an
     /// adjacent cell when one is reachable). Ties prefer, for a combatant with ley affinities, the strongest ley cell (SPRINT_3M
-    /// M23, PR 4), then cells straight in line with the target, then a shorter walk,
+    /// M23, PR 4), then the higher cell (PR 6), then cells straight in line with the target, then a shorter walk,
     /// then top-to-bottom, left-to-right. A cell is skipped if its path would end on a held cell or step onto the same
     /// cell at the same moment as another AI's walk (equal Speed would stop both). On an open map with nobody in the way
     /// this is the pre-3M choice.
@@ -673,6 +688,7 @@ public static class EnemyAi
             .Select(kv => kv.Key)
             .OrderBy(c => ToTarget(c))
             .ThenByDescending(c => LeyPreference(state, self, c))
+            .ThenByDescending(c => map.HeightAt(c)) // high ground on ties (SPRINT_3M M23, PR 6)
             .ThenBy(c => Math.Abs(c.X - target.X) + Math.Abs(c.Y - target.Y))
             .ThenBy(c => reachable[c])
             .ThenBy(c => c.Y)

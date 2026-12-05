@@ -287,6 +287,9 @@ public sealed record AttackRoll(int D20, int Accuracy, int TargetDodge)
 
     /// <summary>The part of <see cref="TargetDodge"/> from the target Channeling; not in <see cref="ConditionDodge"/>.</summary>
     public int ChannelingDodge { get; init; }
+
+    /// <summary>The part of <see cref="Accuracy"/> from attacking from higher ground (SPRINT_3M M22): +2 or 0.</summary>
+    public int HeightAccuracy { get; init; }
 }
 
 /// <param name="TargetHpBefore">Target HP at the start of this tick's attack phase.</param>

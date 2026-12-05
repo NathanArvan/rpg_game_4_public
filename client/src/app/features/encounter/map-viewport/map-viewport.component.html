@@ -8,6 +8,11 @@
   <button type="button" data-testid="camera-follow" [class.active]="follow()"
           [title]="follow() ? 'Following playback: click to stop' : 'Not following playback: click to follow'"
           (click)="toggleFollow()">🎥</button>
+  @if (hasHeights()) {
+    <button type="button" data-testid="height-overlay-toggle" [class.active]="showHeights()"
+            [title]="showHeights() ? 'Hide cell heights' : 'Show the height of each cell'"
+            (click)="showHeights.set(!showHeights())">Heights</button>
+  }
   @if (legend().length > 0) {
     <button type="button" data-testid="terrain-legend-toggle" [class.active]="legendOpen()"
             [title]="legendOpen() ? 'Hide the terrain legend' : 'Show the terrain legend'"

@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M23 (3M PR 6): among equally good cells, the AI ends its walk on the higher one. The goblin starts on a raised
+  // strip (row 0, one level up) and walks toward the hero; (6,0), (6,1) and (6,2) are all 4 from the hero, and it keeps to
+  // the strip (before PR 6 it took (6,1), straight in line).
+  "description": "AI: a goblin walking toward the hero keeps to the high ground on ties",
+  "grid": [12, 3],
+  "heights": [
+    "111111111111",
+    "000000000000",
+    "000000000000"
+  ],
+  "combatants": [
+    { "id": "Goblin", "side": "enemy", "at": [0, 0] },
+    { "id": "Hero",   "side": "party", "at": [10, 1] }
+  ],
+  "plans": { "Goblin": ["ai"] },
+  "expect": {
+    "plans": { "Goblin": "move 6,0" },
+    "positions": { "Goblin": [6, 0] }
+  }
+}

@@ -21,7 +21,8 @@ import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
-import { blocksMovement, describeTerrain, isWall, terrainAt } from '../../../rules/pathfinder';
+import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
+import { inMeleeReach } from '../../../rules/elevation';
 import { MapViewportComponent } from '../map-viewport/map-viewport.component';
 import { CELL_PX } from '../map-viewport/camera';
 
@@ -106,8 +107,11 @@ export class GridComponent implements OnInit {
   readonly terrain = this.store.selectSignal(MapState.terrain);
   /** The server's terrain table (3M PR 5). */
   readonly terrainTypes = this.store.selectSignal(MapState.terrainTypes);
+  /** Height of each cell by row (3M PR 6); null for a flat map. */
+  readonly heights = this.store.selectSignal(MapState.heights);
   /** The map as the pathfinder sees it. */
-  private readonly grid = computed(() => gridOf(this.gridWidth(), this.gridHeight(), this.terrain(), this.terrainTypes()));
+  private readonly grid = computed(() =>
+    gridOf(this.gridWidth(), this.gridHeight(), this.terrain(), this.terrainTypes(), this.heights()));
   /** The map's ley points compiled per cell (3M.5). */
   readonly leyField = this.store.selectSignal(MapState.leyField);
   readonly leyPoints = this.store.selectSignal(MapState.leyPoints);
@@ -170,6 +174,7 @@ export class GridComponent implements OnInit {
       height: this.gridHeight(),
       terrain: this.terrain(),
       terrainTypes: this.terrainTypes(),
+      heights: this.heights(),
       combatants: this.combatants,
       positions: this.positions,
       shownPositions: this.shownPositions,
@@ -301,15 +306,21 @@ export class GridComponent implements OnInit {
     return titles;
   });
 
-  /** What each non-floor terrain cell is and costs (3M PR 5): "Shallow water — costs 2". */
+  /**
+   * What each non-floor terrain cell is and costs (3M PR 5): "Shallow water — costs 2"; on a map with heights (3M PR 6),
+   * every cell's height too: "Height 2".
+   */
   private readonly terrainTitles = computed<Record<string, string>>(() => {
     const grid = this.grid();
     const titles: Record<string, string> = {};
-    if (grid.terrain.length === 0) return titles;
+    const heights = hasHeights(grid);
+    if (grid.terrain.length === 0 && !heights) return titles;
     for (let y = 0; y < grid.height; y++)
       for (let x = 0; x < grid.width; x++) {
-        const text = describeTerrain(terrainAt(grid, { x, y }));
-        if (text && !isWall(grid, { x, y })) titles[cellKey(x, y)] = text;
+        if (isWall(grid, { x, y })) continue;
+        const parts = [describeTerrain(terrainAt(grid, { x, y })), heights ? `Height ${heightAt(grid, { x, y })}` : null]
+          .filter((t): t is string => !!t);
+        if (parts.length > 0) titles[cellKey(x, y)] = parts.join(' · ');
       }
     return titles;
   });
@@ -495,9 +506,22 @@ export class GridComponent implements OnInit {
     const shown = conditions.length > 0
       ? ` — ${conditions.map(c => c.condition.id === CHANNELING_ID ? c.condition.name : `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
       : '';
-    const hidden = this.highlights().outOfSight.get(combatant.id);
+    const { outOfSight, highGround, acrossCliff } = this.highlights();
+    const notes = [outOfSight.get(combatant.id), acrossCliff.get(combatant.id), highGround.get(combatant.id)]
+      .filter((n): n is string => !!n);
     return `${combatant.characterName} (HP: ${this.playback.hpOf(combatant)}/${combatant.maxHp})${state}${shown}`
-      + (hidden ? ` — ${hidden}` : '');
+      + notes.map(n => ` — ${n}`).join('');
+  }
+
+  /** The planner would attack this target from higher ground (3M PR 6): its ▲ badge. */
+  hasHighGround(combatant: Combatant): boolean {
+    return this.highlights().highGround.has(combatant.id);
+  }
+
+  /** A melee target across a cliff while a melee ability is armed (3M PR 6), shown greyed: no melee reaches it. */
+  isAcrossCliff(combatant: Combatant): boolean {
+    const h = this.highlights();
+    return h.acrossCliffGreyed && h.acrossCliff.has(combatant.id);
   }
 
   /**
@@ -850,7 +874,7 @@ export class GridComponent implements OnInit {
   private endsNextTo(planner: Combatant, queue: PlannedActionEntry[], target: Combatant): boolean {
     const from = this.walk(planner, queue).position;
     const targetPos = this.positions[target.id];
-    return !!from && !!targetPos && chebyshev(from, targetPos) <= MELEE_REACH;
+    return !!from && !!targetPos && inMeleeReach(this.grid(), from, targetPos, MELEE_REACH); // not across a cliff (3M PR 6)
   }
 
   /** Downed allies of the party (3B.5), for the stabilize hint in the action bar. */
@@ -858,11 +882,14 @@ export class GridComponent implements OnInit {
     return this.combatants.filter(c => c.combatantType === 'player' && c.status === 'downed');
   }
 
-  /** Melee if the target is within reach of where the planner's queued moves end, otherwise ranged. */
+  /**
+   * Melee if the target is within melee reach of where the planner's queued moves end (heights count: not across a
+   * cliff, 3M PR 6), otherwise ranged.
+   */
   private attackTypeAgainst(planner: Combatant, queue: PlannedActionEntry[], target: Combatant): string {
     const from = this.walk(planner, queue).position;
     const targetPos = this.positions[target.id];
-    return from && targetPos && chebyshev(from, targetPos) <= MELEE_REACH ? 'melee_attack' : 'ranged_attack';
+    return from && targetPos && inMeleeReach(this.grid(), from, targetPos, MELEE_REACH) ? 'melee_attack' : 'ranged_attack';
   }
 
   // ----- Interaction -----

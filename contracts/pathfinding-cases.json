@@ -9,6 +9,8 @@
       "'bodies' (3M PR 5: passable at +bodyMoveCost on top of the terrain, never the end of a detour); 'mode' 'path' (default:",
       "Pathfinder.Path, null when there is none) or 'toward' (Pathfinder.PathToward: the closest reachable cell when combatants",
       "wall the target off); the expected path (cells from 'from' to the end, both included) and its cost.",
+      "3M PR 6: optional 'heights' rows (one digit 0-9 per cell, the map's size): stepping up one level costs +slopeUpCost",
+      "(contracts/terrain-types.json), down costs nothing extra, 2+ levels is a cliff (can't be crossed or cut past diagonally).",
       "A new path rule: add rows here first."
   ],
   "cases": [
@@ -63,6 +65,16 @@
     {"name": "bodies: the path steps round a body when that's cheaper", "grid": [5, 5], "from": [0, 0], "to": [2, 0], "bodies": [[1, 0]], "path": [[0, 0], [1, 1], [2, 0]], "cost": 2},
     {"name": "bodies: a body doesn't stop corner cutting", "grid": [3, 3], "from": [0, 0], "to": [1, 1], "bodies": [[1, 0], [0, 1]], "path": [[0, 0], [1, 1]], "cost": 1},
     {"name": "bodies: a body's cell can be walked to (the mover backs off it later)", "terrain": ["...."], "from": [0, 0], "to": [2, 0], "bodies": [[2, 0]], "path": [[0, 0], [1, 0], [2, 0]], "cost": 3},
-    {"name": "toward: a detour never ends on a body", "terrain": ["....."], "from": [0, 0], "to": [4, 0], "blocked": [[3, 0]], "bodies": [[2, 0]], "mode": "toward", "path": [[0, 0], [1, 0]], "cost": 1}
+    {"name": "toward: a detour never ends on a body", "terrain": ["....."], "from": [0, 0], "to": [4, 0], "blocked": [[3, 0]], "bodies": [[2, 0]], "mode": "toward", "path": [[0, 0], [1, 0]], "cost": 1},
+    {"name": "height: a slope up costs +1", "terrain": ["....."], "heights": ["00111"], "from": [0, 0], "to": [4, 0], "path": [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], "cost": 5},
+    {"name": "height: a slope down costs nothing extra", "terrain": ["....."], "heights": ["00111"], "from": [4, 0], "to": [0, 0], "path": [[4, 0], [3, 0], [2, 0], [1, 0], [0, 0]], "cost": 4},
+    {"name": "height: a staircase costs +1 a level going up", "terrain": ["...."], "heights": ["0123"], "from": [0, 0], "to": [3, 0], "path": [[0, 0], [1, 0], [2, 0], [3, 0]], "cost": 6},
+    {"name": "height: a cliff can't be crossed, the way round is by the slope", "grid": [5, 3], "heights": ["00200", "00200", "00100"], "from": [0, 0], "to": [4, 0], "path": [[0, 0], [1, 1], [1, 2], [2, 2], [3, 1], [4, 0]], "cost": 6},
+    {"name": "height: a cliff can't be climbed down either", "grid": [3, 1], "heights": ["020"], "from": [1, 0], "to": [0, 0], "path": null, "cost": null},
+    {"name": "height: no diagonal step past a cliff corner", "grid": [2, 2], "heights": ["00", "20"], "from": [0, 0], "to": [1, 1], "path": [[0, 0], [1, 0], [1, 1]], "cost": 2},
+    {"name": "height: a diagonal past a slope corner is fine", "grid": [2, 2], "heights": ["00", "10"], "from": [0, 0], "to": [1, 1], "path": [[0, 0], [1, 1]], "cost": 1},
+    {"name": "height: a plateau ringed by cliffs can't be reached", "grid": [4, 3], "heights": ["0000", "0050", "0000"], "from": [0, 1], "to": [2, 1], "path": null, "cost": null},
+    {"name": "height: the cheaper way round beats climbing over a hill", "grid": [5, 3], "heights": ["00100", "00100", "00000"], "from": [0, 0], "to": [4, 0], "path": [[0, 0], [1, 1], [2, 2], [3, 1], [4, 0]], "cost": 4},
+    {"name": "height: slope cost adds to terrain and bodies", "terrain": [".~."], "heights": ["011"], "from": [0, 0], "to": [2, 0], "bodies": [[1, 0]], "path": [[0, 0], [1, 0], [2, 0]], "cost": 5}
   ]
 }

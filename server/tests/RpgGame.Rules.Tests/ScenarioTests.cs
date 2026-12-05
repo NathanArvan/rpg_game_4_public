@@ -214,6 +214,11 @@ public partial class ScenarioTests
             catch (FormatException ex) { throw new InvalidDataException($"{file}: {ex.Message}"); }
         }
         else map = BattleMap.Open(grid[0], grid[1]);
+        if (s.Heights is { } heights)
+        {
+            try { map = map.WithHeights(heights); }
+            catch (FormatException ex) { throw new InvalidDataException($"{file}: {ex.Message}"); }
+        }
         if (s.LeyPoints is { Count: > 0 } ley)
             map = map.WithLeyPoints(ley.Select(l => ToLeyPoint(l, file)).ToList());
         foreach (var c in combatants)
@@ -673,6 +678,8 @@ public partial class ScenarioTests
             result += $" ({a.ConditionDamage:+#;-#} conditions)";
         if (a.Hit && a.ChannelingDamage != 0)
             result += $" ({a.ChannelingDamage:+#;-#} channeling)";
+        if (a.Roll is { HeightAccuracy: > 0 } roll)
+            result += $" (+{roll.HeightAccuracy} high ground)"; // on a hit or a miss: it's part of the roll (SPRINT_3M M22)
         return result;
     }
 
@@ -712,6 +719,8 @@ public partial class ScenarioTests
         public int[]? Grid { get; set; }
         /// <summary>The map's terrain rows (SPRINT_3M M24), as in a map file: '.' floor, '#' wall. Replaces 'grid'.</summary>
         public List<string>? Terrain { get; set; }
+        /// <summary>Height rows (SPRINT_3M M21), as in a map file: one digit 0–9 per cell, the map's size. Optional (flat).</summary>
+        public List<string>? Heights { get; set; }
         public List<CombatantDto>? Combatants { get; set; }
         public Dictionary<string, List<string>>? Plans { get; set; }
         public int[]? Dice { get; set; }

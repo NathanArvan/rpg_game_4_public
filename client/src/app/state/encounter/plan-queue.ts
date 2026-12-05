@@ -1,6 +1,7 @@
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
 import { BattleGrid, blankGrid, findPath, gridFor, inBounds, NO_OBSTACLES, PathObstacles, pathCost, stepCost, TerrainInfo } from '../../rules/pathfinder';
 import { LeyField, leyAt } from '../../rules/ley-field';
+import { inMeleeReach } from '../../rules/elevation';
 import { Position } from '../map/map.state.model';
 
 /**
@@ -252,7 +253,7 @@ export function estimateMoveToTarget(
   const map = grid ?? blankGrid(Math.max(from.x, target.x) + 1, Math.max(from.y, target.y) + 1);
   const routed: PathObstacles = { ...obstacles, blocked: withoutKey(obstacles.blocked, target) };
   const full = findPath(map, from, target, routed) ?? [from];
-  const toReach = full.findIndex(c => chebyshev(c, target) <= MELEE_REACH);
+  const toReach = full.findIndex(c => inMeleeReach(map, c, target, MELEE_REACH)); // heights count (3M PR 6)
   const last = toReach < 0 ? 0 : toReach;
   let at = 0, spent = 0;
   while (at < last) {
@@ -355,9 +356,10 @@ export interface Threat {
  * opportunity attacks a plain move along it would provoke if nobody else moved. A forecast from planning
  * positions only (enemies may move, and an enemy that moves in the same tick doesn't react).
  */
-export function provokedBy(path: readonly Position[], threats: readonly Threat[], reach = MELEE_REACH): Threat[] {
-  return threats.filter(t => path.some((cell, i) =>
-    i > 0 && chebyshev(t.position, path[i - 1]) <= reach && chebyshev(t.position, cell) > reach));
+export function provokedBy(path: readonly Position[], threats: readonly Threat[], grid?: BattleGrid, reach = MELEE_REACH): Threat[] {
+  // Melee reach counts heights (3M PR 6): not across a cliff.
+  const inReach = (a: Position, b: Position) => grid ? inMeleeReach(grid, a, b, reach) : chebyshev(a, b) <= reach;
+  return threats.filter(t => path.some((cell, i) => i > 0 && inReach(t.position, path[i - 1]) && !inReach(t.position, cell)));
 }
 
 /** What {@link validatePlan} needs to know about the planner and the board. */
@@ -377,6 +379,8 @@ export interface PlanFacts {
   terrain?: readonly string[];
   /** The server's terrain table (3M PR 5): what each code costs and blocks; absent: floor and wall only. */
   terrainTypes?: readonly TerrainInfo[];
+  /** Height of each cell by row (3M PR 6); absent or null: flat. */
+  heights?: readonly (readonly number[])[] | null;
   /** AP per basic action type; defaults to {@link DEFAULT_AP_COSTS}. */
   costs?: Readonly<Record<string, number>>;
   /** What the planner's conditions stop it doing this round (3B.4 PR 3). maxAp / movementRange are already the effective values. */
@@ -405,7 +409,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
   const costs = facts.costs ?? DEFAULT_AP_COSTS;
   const positions = facts.positions ?? {};
   const { movementRange } = facts;
-  const grid = gridFor(facts.terrain, facts.gridWidth, facts.gridHeight, facts.terrainTypes);
+  const grid = gridFor(facts.terrain, facts.gridWidth, facts.gridHeight, facts.terrainTypes, facts.heights);
   const stun = blockOf(facts.blocks, 'all');
   if (queue.length > 0 && stun) return { error: `This combatant is ${stun.conditionName} and can't act this round.`, ap: 0, cells: 0 };
   const root = blockOf(facts.blocks, 'move');

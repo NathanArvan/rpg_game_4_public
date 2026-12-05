@@ -1,6 +1,6 @@
 # Elevation — Design Proposal (Slice 3M.4)
 
-> **Status:** 📝 **Draft (Nov 2026)** — not locked. Each section gives options and a recommendation; §10 collects the decisions to lock before the 3M.4 sprint.
+> **Status:** ✅ **Locked (2026-11-26) and built (3M PR 6, 2026-12-05).** Every recommendation in §12 was locked as written (`SPRINT_3M.md` M21), with one change: the roll display (§5.5, #11) uses a named field, `AttackRoll.HeightAccuracy`, shown as "(+2 high ground)", like the condition / Channeling / Parry parts of a roll, instead of a generic modifier list (`SPRINT_3M.md` M22; the list waits for cover in 3D.2). The rules live in `RpgGame.Rules/Elevation.cs`, `Pathfinder.cs` and `LineOfSight.cs`; the client's twins in `client/src/app/rules/`. The Quick Battle preset is **Hill Fort**.
 >
 > **Already decided (roadmap, Nov 2026):** walls occupy whole cells; doorways are gaps in v1 (doors come later); **high ground affects combat**, not just movement.
 >

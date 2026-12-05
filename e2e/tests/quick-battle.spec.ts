@@ -244,6 +244,27 @@ test('Ley Points: the Bruiser Channels the heart and hits the Thrall for "+3 cha
     .toHaveCount(1, { timeout: 20_000 });
 });
 
+test('Hill Fort: the Bruiser attacks down the slope with "+2 high ground" (3M PR 6)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Hill Fort');
+  await fitMap(page);
+
+  // The Bruiser starts on the knoll (4,15), one level above the Sentry (5,15), whose Dodge 1 means the melee always hits.
+  await expect(page.locator('.action-bar')).toContainText('Planning for Bruiser');
+  await expect(cell(page, 4, 15)).toHaveAttribute('title', /Height 1/);
+  await expect(cell(page, 5, 15)).toHaveAttribute('title', /Height 0/);
+  const sentry = tokenAt(page, 5, 15);
+  await expect(sentry.getByTestId('high-ground-badge')).toBeVisible();
+  await expect(sentry).toHaveAttribute('title', /High ground from \(4, 15\): \+2 to hit/);
+  await expect(page.getByTestId('height-overlay-toggle')).toBeVisible();
+
+  await sentry.click();
+  await expect(page.locator('.planned-action-display')).toContainText('Melee Attack on Sentry');
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser strikes Sentry (+2 high ground) for' }))
+    .toHaveCount(1, { timeout: 20_000 });
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

@@ -105,6 +105,9 @@ public partial class ResolutionServiceTests
         /// <summary>Terrain rows for the map (3M.2); null = a blank 20×20 map.</summary>
         public List<string>? Terrain { get; set; }
 
+        /// <summary>Height rows for the map (3M.4), as the Redis map entry stores them; null = flat.</summary>
+        public List<string>? Heights { get; set; }
+
         /// <summary>Ley points on the map (3M.5), as the Redis map entry stores them; null = none.</summary>
         public List<LeyPointEntry>? LeyPoints { get; set; }
 
@@ -130,7 +133,7 @@ public partial class ResolutionServiceTests
             await Db.SaveChangesAsync();
 
             var map = new MapEntry(Terrain?[0].Length ?? 20, Terrain?.Count ?? 20, new Dictionary<string, Position>(_positions), ["fog-a"],
-                Terrain: Terrain, LeyPoints: LeyPoints);
+                Terrain: Terrain, LeyPoints: LeyPoints, Heights: Heights);
             Redis = BuildMockRedis(EncounterId.ToString(), SessionId.ToString(), _plans, map, _hpByKey, _preDefeated);
             foreach (var (id, status) in _statuses)
                 Redis.Setup(r => r.GetStatusAsync(EncounterId.ToString(), id)).ReturnsAsync(status);
@@ -352,6 +355,46 @@ public partial class ResolutionServiceTests
         Assert.True(atk.Wasted);
         Assert.Equal("no_line_of_sight", atk.WastedReason);
         Assert.Equal("Goblin A's attack on Fighter fails — no line of sight", atk.FeedText);
+    }
+
+    [Fact]
+    public async Task Char_HighGround_AddsTwoToHit_AndSaysSoAfterTheTarget()
+    {
+        // 3M PR 6 (SPRINT_3M M21 #6, M22): from a level up, +2 accuracy, on the roll (heightAccuracy) and in the feed after the
+        // target's name, hit or miss. Lines without high ground are unchanged.
+        await using var s = new Scene { Terrain = [".....", "....."], Heights = ["01000", "00000"] };
+        var a = s.Monster("Goblin A", (1, 0));
+        var b = s.Player("Fighter", (2, 0));
+        var c = s.Monster("Goblin C", (2, 1));
+        s.Melee(a, b);
+        s.Melee(c, a); // from below (up a slope): no bonus, no penalty
+
+        var r = await s.Run(new ScriptedDice(10, 4, 1));
+
+        var attacks = r.Ticks.SelectMany(t => t.Attacks).ToList();
+        var high = attacks.Single(x => x.AttackerId == a);
+        Assert.Equal(2, high.Roll!.HeightAccuracy);
+        Assert.StartsWith("Goblin A strikes Fighter (+2 high ground) for 4 damage", high.FeedText);
+        var low = attacks.Single(x => x.AttackerId == c);
+        Assert.Equal(0, low.Roll!.HeightAccuracy);
+        Assert.Equal("Goblin C swings at Goblin A and misses", low.FeedText);
+    }
+
+    [Fact]
+    public async Task Char_MeleeAcrossACliff_IsOutOfReach()
+    {
+        // 3M PR 6 (SPRINT_3M M21 #7): two levels apart is a cliff: no melee across it, nothing rolled.
+        await using var s = new Scene { Terrain = [".....", "....."], Heights = ["20000", "00000"] };
+        var a = s.Monster("Goblin A", (0, 0));
+        var b = s.Player("Fighter", (1, 0));
+        s.Melee(a, b);
+        s.Defend(b);
+
+        var r = await s.Run(new ScriptedDice());
+
+        var atk = SingleAttack(r);
+        Assert.Equal("out_of_melee_reach", atk.WastedReason);
+        Assert.Equal("Goblin A's attack on Fighter fails — target out of melee range", atk.FeedText);
     }
 
     [Fact]

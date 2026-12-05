@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M21 #2, #5 (3M PR 6): two or more levels between neighbours is a cliff, impassable both ways. The ridge at
+  // x = 2 is two levels up from the hero's side and from the goblin's: neither can cross, so both stay put.
+  "description": "Height: a cliff can't be climbed or climbed down",
+  "grid": [5, 3],
+  "heights": [
+    "00200",
+    "00200",
+    "00200"
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 1] },
+    { "id": "Goblin", "side": "enemy", "at": [2, 1] }
+  ],
+  "plans": { "Hero": ["move 4,1"], "Goblin": ["move 0,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [0, 1], "Goblin": [2, 1] },
+    "events": ["t1 Hero stays at 0,1", "t1 Goblin stays at 2,1"]
+  }
+}

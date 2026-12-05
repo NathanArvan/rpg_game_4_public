@@ -49,7 +49,8 @@ public partial class PlanValidatorTests
             x.Name.ToLowerInvariant(), x.Name, Harmful: true, Tags: [],
             new Modifiers(Movement: x.Movement, Ap: x.Ap, Blocks: (x.Blocks ?? []).Select(b => Enum.Parse<BlockKind>(b, ignoreCase: true)).ToList())), 0)).ToList();
 
-        var map = c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(file.Grid.Width, file.Grid.Height);
+        var map = (c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(file.Grid.Width, file.Grid.Height))
+            .WithHeights(c.Heights);
         if (c.LeyPoints is { Count: > 0 } ley)
             map = map.WithLeyPoints(ley.Select(LeyFieldTests.ToSpec).ToList());
         var check = PlanValidator.Validate(start, profile, queue, map,
@@ -153,6 +154,7 @@ public partial class PlanValidatorTests
         public Dictionary<string, int[]>? Positions { get; init; }
         public List<ConditionCase>? Conditions { get; init; }
         public List<string>? Terrain { get; init; }
+        public List<string>? Heights { get; init; }
         public List<LeyFieldTests.LeyPointCase>? LeyPoints { get; init; }
         public List<AffinityCase>? Affinities { get; init; }
         public List<string> Queue { get; init; } = [];

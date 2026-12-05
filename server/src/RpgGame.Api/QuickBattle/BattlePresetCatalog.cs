@@ -153,6 +153,7 @@ public sealed class BattlePresetCatalog
             MapId: mapFile?.Id, MapName: mapFile?.Name, Terrain: battleMap.Terrain)
         {
             LeyPoints = battleMap.LeySpecs,
+            Heights = battleMap.Heights,
         };
     }
 

@@ -271,7 +271,7 @@ export function makeAttack(overrides: Partial<AttackResult> = {}): AttackResult 
 export function makeRoll(overrides: Partial<AttackRollDto> = {}): AttackRollDto {
   return {
     d20: 10, accuracy: 0, targetDodge: 10, conditionAccuracy: 0, conditionDodge: 0, reactionDodge: 0,
-    channelingAccuracy: 0, channelingDodge: 0, ...overrides,
+    channelingAccuracy: 0, channelingDodge: 0, heightAccuracy: 0, ...overrides,
   };
 }
 

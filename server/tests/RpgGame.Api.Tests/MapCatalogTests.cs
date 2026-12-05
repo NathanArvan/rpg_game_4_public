@@ -142,6 +142,67 @@ public class MapCatalogTests : IDisposable
     }
 
     [Fact]
+    public void HillFort_HeightsForTheE2E_TheCliffAndTheWayUp()
+    {
+        // 3M PR 6 (SPRINT_3M M21): the Hill Fort E2E test has the Bruiser on the knoll (4,15) hit the Sentry (5,15) one level
+        // below: in melee reach, with the high-ground bonus.
+        var map = MapCatalog.FromAppDirectory().Find("hill-fort")!.Map;
+        Assert.Equal((28, 20), (map.Width, map.Height));
+        Assert.True(map.HasHeights);
+        GridPosition P(int x, int y) => new(x, y);
+        Assert.True(Elevation.InMeleeReach(map, P(4, 15), P(5, 15), 1));
+        Assert.Equal(2, Elevation.Accuracy(map, P(4, 15), P(5, 15)));
+        // The west face is a cliff: no melee across it, no climbing it.
+        Assert.Equal(EdgeKind.Cliff, Elevation.Edge(map, P(13, 8), P(14, 8)));
+        Assert.False(Elevation.InMeleeReach(map, P(13, 8), P(14, 8), 1));
+        Assert.False(Pathfinder.CanStep(map, P(13, 8), P(14, 8)));
+        // The lookout tower stands a level above the plateau; the way up is by the slope ring, a level at a time.
+        Assert.Equal(3, map.HeightAt(P(20, 6)));
+        var path = Pathfinder.Path(map, P(4, 15), P(18, 9))!;
+        Assert.Contains(path, c => map.HeightAt(c) == 1);
+        Assert.All(path.Zip(path.Skip(1)), s => Assert.NotEqual(EdgeKind.Cliff, Elevation.Edge(map, s.First, s.Second)));
+        // The ridge (x = 9) hides the field beyond it from anyone below it, not from the plateau.
+        Assert.False(LineOfSight.Clear(map, P(7, 14), P(11, 14)));
+        Assert.True(LineOfSight.Clear(map, P(15, 12), P(7, 14)));
+    }
+
+    [Fact]
+    public void HillFortPreset_SentryStaysToFightTheBruiser()
+    {
+        // 3M PR 6 E2E: the Sentry's nearest enemy must be the Bruiser on the knoll, so it stays put and swings at it (if it
+        // walked off toward someone else, the Bruiser's planned melee would be wasted).
+        var catalog = MapCatalog.FromAppDirectory();
+        var preset = RpgGame.Api.QuickBattle.BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog, catalog)
+            .All.Single(p => p.Id == "hill-fort");
+        var map = catalog.Find("hill-fort")!.Map;
+        var combatants = preset.Combatants.Select(c => new CombatantState(
+            c.Name, c.Name, c.Profile.MaxHp,
+            RpgGame.Api.CombatProfiles.CombatProfileMapping.ToRules(c.Profile, c.Side == "party" ? "player" : "monster"),
+            new GridPosition(c.X, c.Y)) { Team = c.Side }).ToList();
+        var plans = EnemyAi.PlanRound(new EncounterState(map, combatants), new Dictionary<string, string>(), ["Sentry"]);
+        Assert.Equal(PlannedAction.Melee("Bruiser"), plans["Sentry"][0]);
+        Assert.DoesNotContain(plans["Sentry"], a => a.Type is ActionType.Move or ActionType.Disengage);
+    }
+
+    [Fact]
+    public void Heights_Load_AndBrokenHeightsFailNamingTheCell()
+    {
+        // 3M PR 6 (SPRINT_3M M21): optional 'heights' rows, the terrain's size, one digit per cell.
+        Write("hill.json", $$"""{ "id": "hill", "name": "Hill", "terrain": {{Rows}}, "heights": ["000000", "000000", "001200", "000000", "000009"] }""");
+        var map = Assert.Single(new MapCatalog(_dir).All).Map;
+        Assert.Equal(2, map.HeightAt(new GridPosition(3, 2)));
+        Assert.Equal(9, map.HeightAt(new GridPosition(5, 4)));
+
+        Write("hill.json", $$"""{ "id": "hill", "name": "Hill", "terrain": {{Rows}}, "heights": ["000000", "000000", "00a000", "000000", "000000"] }""");
+        var ex = Assert.Throws<InvalidDataException>(() => new MapCatalog(_dir));
+        Assert.Contains("hill.json", ex.Message);
+        Assert.Contains("'heights' row 2, column 2", ex.Message);
+
+        Write("hill.json", $$"""{ "id": "hill", "name": "Hill", "terrain": {{Rows}}, "heights": ["000000"] }""");
+        Assert.Contains("'heights' has 1 rows", Assert.Throws<InvalidDataException>(() => new MapCatalog(_dir)).Message);
+    }
+
+    [Fact]
     public void TerrainCodes_Load()
     {
         // 3M PR 5 (SPRINT_3M M20): every code in the terrain table is accepted.

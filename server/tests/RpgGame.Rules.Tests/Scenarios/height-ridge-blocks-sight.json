@@ -1,0 +1,22 @@
+{
+  // SPRINT_3M M21 #10 (3M PR 6): a cell taller than both ends blocks line of sight. The archer below the ridge can't see
+  // the goblin behind it (wasted, no roll); the lookout standing on the ridge sees over it, and shoots with +2 high ground.
+  "description": "Height: a ridge hides whoever is behind it from below, not from on top",
+  "grid": [7, 3],
+  "heights": [
+    "0001000",
+    "0001000",
+    "0001000"
+  ],
+  "combatants": [
+    { "id": "Archer",  "side": "party", "at": [0, 1] },
+    { "id": "Lookout", "side": "party", "at": [3, 0] },
+    { "id": "Goblin",  "side": "enemy", "at": [6, 1] }
+  ],
+  "plans": { "Archer": ["ranged Goblin"], "Lookout": ["ranged Goblin"] },
+  "dice": [12, 3],
+  "expect": {
+    "hp": { "Goblin": 17 },
+    "events": ["t1 Archer ranged Goblin: wasted no_line_of_sight", "t1 Lookout ranged Goblin: hit 3 (+2 high ground)"]
+  }
+}

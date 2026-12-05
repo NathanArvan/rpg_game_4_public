@@ -1,0 +1,24 @@
+{
+  // 3M PR 6 (SPRINT_3M M21, M22): elevation on the Hill Fort map. Goblins hold the plateau (height 2) and the lookout tower
+  // (height 3): attacking from higher ground adds +2 to hit, anything with a range reaches 1 further per level above its
+  // target (at most 3), melee can't reach up or down the cliff on the west face, and the ridge hides whoever is behind it
+  // from below. The way up is the slope ring on the south side: +1 movement for each step up.
+  // E2E: the Bruiser starts on the knoll (4,15) next to the Sentry (5,15), one level below it, whose Dodge 1 means the
+  // Bruiser's melee always hits: the feed shows "(+2 high ground)". Keep those cells as they are.
+  "id": "hill-fort",
+  "name": "Hill Fort",
+  "description": "Elevation: take the high ground (+2 to hit, longer range), climb the slopes, and mind the cliff.",
+  "order": 14,
+  "map": "hill-fort",
+  "combatants": [
+    { "name": "Bruiser",        "side": "party", "profile": "bruiser",    "at": [4, 15] },
+    { "name": "Scout",          "side": "party", "profile": "scout",      "at": [1, 17], "abilities": ["twin_shot", "dash"] },
+    { "name": "Skirmisher",     "side": "party", "profile": "skirmisher", "at": [2, 19] },
+    { "name": "Sentry",         "side": "enemy", "profile": "grunt",      "at": [5, 15], "hp": 12, "dodge": 1 },
+    { "name": "Lookout",        "side": "enemy", "profile": "grunt",      "at": [20, 6], "rangedAccuracy": 2, "abilities": ["twin_shot"] },
+    { "name": "Goblin Archer",  "side": "enemy", "profile": "grunt",      "at": [14, 8], "rangedAccuracy": 1, "abilities": ["twin_shot"] },
+    { "name": "Goblin 1",       "side": "enemy", "profile": "grunt",      "at": [15, 12] },
+    { "name": "Goblin 2",       "side": "enemy", "profile": "grunt",      "at": [19, 12] },
+    { "name": "Brute",          "side": "enemy", "profile": "brute",      "at": [18, 9] }
+  ]
+}

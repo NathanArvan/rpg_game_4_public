@@ -322,6 +322,22 @@ must see the cell the mover leaves), Brace / Overwatch (the mover's new cell), I
 target, when the run starts). A target out of sight is wasted with `no_line_of_sight`; an ability's cooldown still
 starts. The shared fixtures in `contracts/line-of-sight-cases.json` pin the geometry.
 
+### `heights` (optional, 3M.4)
+
+Height levels, written like a map file's `heights`: one string per row, one digit 0–9 per cell, the same size as the map
+(`terrain`, or `grid` if there's none). Missing = every cell at 0. What the difference between two neighbours means
+(SPRINT_3M M21, `ELEVATION.md`): one level is a **slope** (+1 movement going up, nothing extra going down), two or more
+a **cliff** (can't be crossed either way, nor cut past diagonally). Melee needs the two cells at most one level apart
+as well as reach (attacks, melee abilities, Stabilize, opportunity attacks, Brace, Intercept, where Charge ends);
+anything with a range reaches 1 further per level above its target (at most 3); attacking from higher ground adds +2
+to hit; a cell taller than both ends blocks line of sight. The shared fixtures pin paths and sight
+(`contracts/pathfinding-cases.json`, `contracts/line-of-sight-cases.json`).
+
+```jsonc
+"grid": [4, 1],
+"heights": ["0120"]   // (0,0)→(1,0) is a slope, (2,0)→(3,0) a cliff
+```
+
 ### `leyPoints` (optional, 3M.5)
 
 Ley points, written as in a map file's `leyPoints` (`server/src/RpgGame.Api/Maps/*.json`): `id`, `shape` (`point` with
@@ -410,7 +426,7 @@ blocked actions, ability uses, prepared reactions starting to watch (3B.6), Defe
 | Reaction (3B.6) | `t1 s2 Goblin opportunity Hero: hit 4`, `t1 s1 Goblin opportunity Hero: miss`, `t1 s1 Goblin opportunity Hero: hit 5, Hero downed` (`s2` = movement step 2); a prepared one names its ability: `t1 s2 Bruiser brace Grunt: hit 6`; a mover it dropped: `t1 s1 Hero falls` |
 | Attack trigger (3B.6 PR 3) | Before the tick's attacks, no step: `t1 Kestrel parry Goblin: +4 dodge` (the first attacker), `t1 Brakka intercept Goblin: takes the attack on Mira`; the attack it took: `t1 Goblin melee Brakka (meant for Mira): hit 5` |
 | Prepared (3B.6 PR 2) | Watching starts (after the tick's ability uses): `t2 Bruiser prepares brace`; never fired (last line of the round): `end Scout: overwatch unused` |
-| Attack | `t1 Bruiser melee Goblin: hit 8 (+3 channeling)` (3M.5), `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Scout ranged Goblin: wasted no_line_of_sight`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
+| Attack | `t1 Hero melee Goblin: hit 4 (+2 high ground)`, `t1 Hero melee Goblin: miss (+2 high ground)` (3M.4: the bonus is part of the roll), `t1 Bruiser melee Goblin: hit 8 (+3 channeling)` (3M.5), `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Scout ranged Goblin: wasted no_line_of_sight`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
 | Heal | `t1 Mira ley_mend Hero: +7 (+2 channeling)` (3M.5), `t1 Mira mend Hero: +6`, `t1 Mira mend Hero: +6, revived`, `t1 Mira mend Hero: +4, too late`, `t1 Mira mend Hero: wasted out_of_range` |
 | Blocked (3B.4 PR 3) | `t2 Goblin stunned: melee Hero blocked`, `t1 Hero rooted: move 3,0 blocked` (first in the tick) |
 | Effect | `t1 Hero defends`, `t1 Knight stabilizes Archer`, `t1 Knight stabilizes Archer: wasted target_not_downed` |

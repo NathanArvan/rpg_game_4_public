@@ -62,6 +62,22 @@ public sealed record RulesConfig
     /// </summary>
     public const int BodyMoveCost = 1;
 
+    /// <summary>
+    /// Extra movement points to step up a slope, one level (SPRINT_3M M21 #3, ELEVATION.md §4). Going down costs nothing
+    /// extra; two or more levels is a cliff, impassable both ways. Mirrored by the client, pinned by
+    /// contracts/pathfinding-cases.json.
+    /// </summary>
+    public const int SlopeUpCost = 1;
+
+    /// <summary>Melee needs the two cells at most this many levels apart, as well as reach (M21 #7): not across a cliff.</summary>
+    public const int MaxMeleeHeightDifference = 1;
+
+    /// <summary>Accuracy for attacking from higher ground, melee or ranged; no penalty uphill (M21 #6).</summary>
+    public const int HighGroundAccuracy = 2;
+
+    /// <summary>The most range standing higher adds: +1 per level above the target (M21 #8).</summary>
+    public const int MaxHeightRangeBonus = 3;
+
     /// <summary>Max Chebyshev distance for a melee attack, checked after movement.</summary>
     public int MeleeReach { get; init; } = 1;
 

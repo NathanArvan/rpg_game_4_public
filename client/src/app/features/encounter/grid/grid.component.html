@@ -9,6 +9,7 @@
     [terrainTypes]="terrainTypes()"
     [ley]="leyField()"
     [leyPoints]="leyPoints()"
+    [heights]="heights()"
     [partyCells]="partyCells()"
     [selectedCell]="selectedCell()">
     <div class="board" [style.width.px]="boardWidthPx()" [style.height.px]="boardHeightPx()">
@@ -55,7 +56,7 @@
           [class.stable-token]="shownStatus(token.combatant).status === 'stable'"
           [class.targeted-token]="isTargeted(token.combatant)"
           [class.ability-target]="isAbilityTarget(token.combatant)"
-          [class.out-of-sight]="isOutOfSight(token.combatant)"
+          [class.out-of-sight]="isOutOfSight(token.combatant) || isAcrossCliff(token.combatant)"
           [class.picked-token]="pickNumber(token.combatant) !== null"
           [title]="tokenTitle(token.combatant)"
           (click)="onTokenClick(token)"
@@ -64,6 +65,7 @@
           {{ token.combatant.characterName[0] }}
           <span class="bleed-badge" *ngIf="shownStatus(token.combatant).status === 'downed'">{{ shownStatus(token.combatant).bleedoutRoundsLeft }}</span>
           <span class="pick-badge" *ngIf="pickNumber(token.combatant) as n">{{ n }}</span>
+          <span class="high-ground-badge" *ngIf="hasHighGround(token.combatant)" data-testid="high-ground-badge">▲</span>
           <span class="watch-badge" *ngIf="shownWatching(token.combatant) as watching" [title]="'Watching: ' + watching">👁</span>
           <app-condition-chips
             *ngIf="shownConditions(token.combatant).length > 0"

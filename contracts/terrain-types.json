@@ -2,7 +2,10 @@
   "about": [
     "The terrain table (SPRINT_3M M20): RulesConfig.Terrain / TerrainType.All on the server, sent to the client on",
     "MapDto.terrainTypes. Kept here so the client's shared-fixture specs path and see with the server's numbers;",
-    "PathfinderTests.TerrainTable_MatchesTheFixture fails if the two drift. moveCost null = can't be entered."
+    "PathfinderTests.TerrainTable_MatchesTheFixture fails if the two drift. moveCost null = can't be entered.",
+    "elevation (SPRINT_3M M21, 3M PR 6): +slopeUpCost to step up one level (2+ levels is a cliff), melee needs the two cells",
+    "at most maxMeleeHeightDifference apart, +highGroundAccuracy from higher ground, +1 range per level above the target up to",
+    "maxHeightRangeBonus."
   ],
   "terrainTypes": [
     { "code": ".", "name": "Floor",         "moveCost": 1,    "blocksMovement": false, "blocksSight": false },
@@ -13,5 +16,6 @@
     { "code": "=", "name": "Deep water",    "moveCost": null, "blocksMovement": true,  "blocksSight": false },
     { "code": "x", "name": "Chasm",         "moveCost": null, "blocksMovement": true,  "blocksSight": false }
   ],
-  "bodyMoveCost": 1
+  "bodyMoveCost": 1,
+  "elevation": { "slopeUpCost": 1, "maxMeleeHeightDifference": 1, "highGroundAccuracy": 2, "maxHeightRangeBonus": 3 }
 }

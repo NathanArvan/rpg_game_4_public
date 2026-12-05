@@ -1,7 +1,7 @@
 import cases from '../../../../contracts/pathfinding-cases.json';
 import terrainFile from '../../../../contracts/terrain-types.json';
 import { TERRAIN_TYPES } from '../testing/builders';
-import { BODY_MOVE_COST, blankGrid, describeTerrain, terrainAt, Cell, findPath, gridFromTerrain, pathCost, pathToward, reachable, TerrainInfo } from './pathfinder';
+import { BODY_MOVE_COST, blankGrid, describeTerrain, terrainAt, Cell, findPath, gridFromTerrain, parseHeights, pathCost, pathToward, reachable, SLOPE_UP_COST, TerrainInfo } from './pathfinder';
 
 /**
  * The pathfinding cases shared with the server (contracts/pathfinding-cases.json, SPRINT_3M M12): the server's
@@ -19,20 +19,22 @@ interface SharedCase {
   mode?: string;
   path: number[][] | null;
   cost: number | null;
+  heights?: string[];
 }
 
 const file = cases as unknown as { cases: SharedCase[] };
 const at = ([x, y]: number[]): Cell => ({ x, y });
 const keys = (cells: number[][] | undefined) => new Set((cells ?? []).map(([x, y]) => `${x},${y}`));
 /** The server's terrain table (3M PR 5, contracts/terrain-types.json): costs and flags come from it, never from here. */
-const terrain = terrainFile as unknown as { terrainTypes: TerrainInfo[]; bodyMoveCost: number };
+const terrain = terrainFile as unknown as { terrainTypes: TerrainInfo[]; bodyMoveCost: number; elevation: { slopeUpCost: number } };
 
 describe('pathfinder: shared pathfinding cases', () => {
   it('loads the table', () => expect(file.cases.length).toBeGreaterThan(0));
 
   for (const c of file.cases) {
     it(c.name, () => {
-      const grid = c.terrain ? gridFromTerrain(c.terrain, terrain.terrainTypes) : blankGrid(c.grid![0], c.grid![1]);
+      const heights = parseHeights(c.heights);
+      const grid = c.terrain ? gridFromTerrain(c.terrain, terrain.terrainTypes, heights) : blankGrid(c.grid![0], c.grid![1], null, heights);
       const bodies = keys(c.bodies);
       const obstacles = { blocked: keys(c.blocked), noEnd: new Set([...keys(c.noEnd), ...bodies]), bodies };
       const from = at(c.from), to = at(c.to);
@@ -45,6 +47,7 @@ describe('pathfinder: shared pathfinding cases', () => {
 
 describe('pathfinder', () => {
   it("mirrors the server's body cost", () => expect(BODY_MOVE_COST).toBe(terrain.bodyMoveCost));
+  it("mirrors the server's slope cost (3M PR 6)", () => expect(SLOPE_UP_COST).toBe(terrain.elevation.slopeUpCost));
   it("builds test maps with the server's terrain table", () => expect(TERRAIN_TYPES as TerrainInfo[]).toEqual(terrain.terrainTypes));
 
   it('walks the old straight path on every pair of an open 7×7 map', () => {

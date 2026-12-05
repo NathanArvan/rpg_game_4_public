@@ -220,6 +220,14 @@ describe('buildLanes: movement abilities (3B.3)', () => {
       .toBe('M → H: healed 7 (+2 Channeling) (H now 12 HP).');
   });
 
+  it('calls out the high-ground bonus on a roll, hit or miss (3M PR 6)', () => {
+    const roll = makeRoll({ d20: 8, accuracy: 3, targetDodge: 12, heightAccuracy: 2 });
+    expect(attackDetail('A', makeAttack({ targetName: 'G', hit: false, roll })))
+      .toBe('A → G: rolled 8 + 3 (+2 high ground) = 11 vs dodge 12, miss.');
+    expect(attackDetail('A', makeAttack({ targetName: 'G', hit: false, roll: makeRoll({ d20: 8, accuracy: 3, targetDodge: 12 }) })))
+      .toBe('A → G: rolled 8 + 3 = 11 vs dodge 12, miss.');
+  });
+
   describe('reactions (3B.6)', () => {
     const disengageQueue = (id: string) => makeQueue({ combatantId: id, maxAp: 4, actions: [
       makeQueuedAction({ type: 'disengage', apCost: 2, targetCell: { x: 2, y: 5 } })] });
