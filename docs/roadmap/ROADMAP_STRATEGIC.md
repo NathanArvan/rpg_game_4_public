@@ -7,7 +7,8 @@
 > **Locked decision documents:** This roadmap defines *what to build and when*. For *how it works*, defer to:
 > - `DESIGN_SPIKE.md` — conflict resolution model, mutual kills, HP netting, damage pipeline, placeholder stat values for 3A
 > - `TICK_RESOLUTION.md` — tick-based resolution loop, path-based movement, reactive action framework, action queue schema, opportunity attacks & disengage
-> - `MAGIC_SYSTEM.md` — ley points, resonance, environmental magic pipeline, implementation sequencing across slices
+> - `LEY_LINES.md` — ley points (3M.5, locked): one concept replacing ley points + resonance; ley affinities on profiles; Channeling as a derived condition
+> - `MAGIC_SYSTEM.md` — the original environmental magic design (its ley point and resonance sections are superseded by `LEY_LINES.md`); deferred internal magic sources
 > - `DEFEAT_AND_INCAPACITATION.md` — bleedout model (3B.5)
 > - `ELEVATION.md` — height levels, slopes, cliffs, high ground (3M.4; draft, not yet locked)
 > - `ABILITIES.md` — ability model, targeting, effects by phase, healing, cooldowns, how future ability families fit (3B.3; locked)
@@ -98,7 +99,7 @@ Delivers: Characters have abilities (discrete mechanical packages) instead of cl
 
 *Status: done (`SPRINT_3B4.md`, three PRs). PR 1: conditions are data in `Conditions/conditions.json` (no table), applied by an `apply_condition` ability effect (Effects phase, on a hit if the ability attacks) and copied into each ability snapshot; they change hit chance (accuracy / dodge, optionally melee or ranged only) and damage (dealt, and taken as a percent and/or flat amount, optionally only from tagged sources); durations count full rounds after the current one and are shown in words; the same condition refreshes rather than stacks; falling clears them; Defend grants Guarded (+3 Dodge) from the start of its tick. Active conditions live in a per-encounter Redis hash. Battle Cry, Stoneskin and Mark in a new **Conditions** Quick Battle; the AI buffs and debuffs. PR 2: conditions can deal or heal damage once at the start of the end of round (Burning, Poisoned, Regenerating), netted per combatant and run through the bearer's damage taken with the condition's tags; anyone it drops falls then (no bleedout tick that round) and an end-of-round death can end the encounter. `ConditionResist` (profile / preset value, 0–100, Brute 25%) lets a combatant shrug off a harmful condition from an enemy on a d100, rolled only when above 0. Firebolt now sets its target Burning; new Envenom (Goblin 2 in the Conditions preset). PR 3: conditions change the round's movement and AP budgets from the next planning phase (Slowed, Hasted, Weakened; the client shows the server's effective numbers), and block actions from the next tick: Stunned voids the rest of a round (a stunned combatant is locked in with an empty plan at planning, and a round where nobody can act resolves on its own), Rooted stops plain moves and abilities' moves. A blocked action is reported and starts no cooldown. Hamstring, Haste, Entangle, Sap, Shield Bash (stun for the rest of the round) and Hex (stun into the next round) in a new **Crowd Control** Quick Battle; the AI plans within its budgets and doesn't walk while Rooted. Shove (forced movement, a stretch goal) is not built.*
 
-Delivers: Abilities and environmental effects can apply conditions (stunned, burning, slowed, etc.) that modify combatant behavior for a duration. Conditions are the game's own vocabulary. Resistance comes from a `ConditionResist` value on the combat profile (0% by default). Resonance-triggered secondary effects (e.g., "applies Burning at resonance 3") use this system.
+Delivers: Abilities and environmental effects can apply conditions (stunned, burning, slowed, etc.) that modify combatant behavior for a duration. Conditions are the game's own vocabulary. Resistance comes from a `ConditionResist` value on the combat profile (0% by default). Ley-energy effects (e.g. Firebolt's `channeled` Burning on a strong flame ley point, 3M.5) use this system.
 
 ### ✅ Slice 3B.6 — Prepared Reactions & Opportunity Attacks
 
@@ -123,7 +124,7 @@ Delivers: What happens at 0 HP. Replaces D&D death saves. Design decision needed
 
 *Why before 3C (decided November 2026):* per-player vision (3C.1) needs line of sight, and line of sight needs walls and elevation. Building vision on an empty grid first would mean building it twice. Hidden enemies (3C.3) also need something to hide behind. Later slices build on this phase too: 3D.2 (cover, high ground), 3D.4 (breakable walls, doors), 4.1 (AoE blocked by walls).
 
-*Execution order:* 3M.1 → 3M.2 → 3M.5 → 3M.3 → 3M.4 (3M.5, ley points & resonance, was moved here from 3B.3 in November 2026). 3M.1 is client-heavy and doesn't depend on the others; 3M.2 is the core (pathfinding); 3M.3 and 3M.4 extend the pathfinder and line of sight from 3M.2.
+*Execution order:* 3M.1 → 3M.2 → 3M.5 → 3M.3 → 3M.4 (3M.5, ley points, was moved here from 3B.3 in November 2026). 3M.1 is client-heavy and doesn't depend on the others; 3M.2 is the core (pathfinding); 3M.3 and 3M.4 extend the pathfinder and line of sight from 3M.2.
 
 *Biggest structural change:* movement today is a straight Chebyshev line everywhere (`RoundResolver.ComputeChebyshevPath`, `PlanValidator`'s distance sum, `EnemyAi.ChooseMove`, and the client's `plan-queue.ts` and move highlight). 3M.2 replaces all four with real pathfinding over a cost map. `MovementRange` stops meaning "cells per round" and becomes "movement points per round" (one point per step on open ground, so nothing changes on a flat, empty map).
 
@@ -150,15 +151,17 @@ Not in scope: walls between cells (edges), doors, destructible walls (3D.4), a v
 
 Delivers: Each floor cell has a terrain type with a **movement cost** (e.g. open 1, difficult 2, shallow water 2) and flags (blocks movement / blocks sight). Some terrain blocks movement but not sight (chasm, deep water). The pathfinder and movement budget use costs; the client shows them (fill or pattern, plus a legend). Terrain types are a small fixed list in `RulesConfig` or a catalog file, not a database table.
 
-Not in scope: damaging hazard cells and terrain that changes during the fight (3D.4), terrain-based resonance (stays with `MAGIC_SYSTEM.md`'s zone overrides, 3D.4).
+Not in scope: damaging hazard cells and terrain that changes during the fight (3D.4), ley energy from terrain (3D.4, as a change to ley points).
 
-### ⬜ Slice 3M.5 — Ley Points & Resonance
+### ⬜ Slice 3M.5 — Ley Points
 
 *Moved out of 3B.3 in November 2026 (`ABILITIES.md` A12). Runs right after 3M.2, before 3M.3; numbered 3M.5 to keep slice numbers stable.*
 
-Delivers: the map side of environmental magic (`MAGIC_SYSTEM.md`). Map files gain a resonance profile and static ley points. The resolver recomputes who is Channeling after each Movement phase and fills the `resonanceBonus` / `leyBonus` slots for abilities with matching tags (applying the `resonanceScaling` that 3B.3 already parses). Client renders ley points and shows the bonus on the ability tooltip during planning. `EnemyAi` gets a minimal use. Settle `MAGIC_SYSTEM.md` open questions 1 (do ley points boost untagged attacks?) and 2 (several matching resonances: highest or sum?) in its sprint doc.
+*Design locked 2026-12-05 in `LEY_LINES.md`: ley points and resonance merged into one concept; sprint plan in `SPRINT_3M.md` (M15–M19, PR 4).*
 
-Not in scope: resonance zones, volatile ley points, dynamic resonance (3D.4).
+Delivers: the map side of environmental magic. Map files gain **ley points**: sets of cells (a point, an area, a line or the whole map) with a power 1–3 and an optional **aspect** (flame, life, holy, …; twelve, in six opposed pairs). Overlapping ley points: the stronger wins for the same or opposed aspects; different aspects both stay. Each combat profile has **ley affinities** (several allowed: Ravager, Marksman, Adept, Mender, Warden, Strider) that decide what standing on one does: damage, hit chance, cooldowns, healing, Dodge, movement, scaled by power. **Channeling** is a condition derived from position (never stored), applied through the condition modifiers; an ability sharing the aspect counts the power one higher. Abilities can gain a `channeled` block (extra effects on strong matching energy) or require Channeling. Client renders ley points and previews each character's bonus (enemies' too) while planning. `EnemyAi` prefers ley cells on ties.
+
+Not in scope: ley points that move or change, ley lines (linked ley points), character aspects and ley points that harm (3D.4).
 
 ### ⬜ Slice 3M.4 — Elevation
 
@@ -210,7 +213,7 @@ Delivers: Coordinated enemy groups that adapt to player patterns over multiple r
 
 ### ⬜ Slice 3D.4 — Dynamic Environments
 
-Delivers: Environmental effects that change the battlefield during combat — fire spread, destructible terrain, interactive objects. Volatile ley point behaviors (drift, surge, depletion, eruption) also land here. Dynamic resonance changes (fire spread → flame resonance, mass death → death resonance).
+Delivers: Environmental effects that change the battlefield during combat — fire spread, destructible terrain, interactive objects. Ley points change here (`LEY_LINES.md` §10): drift, surge, depletion and eruption, new ley points left behind (fire spread → flame, mass death → death), all as changes to the map's ley point list. **Ley lines** arrive here too: ley points are linked, and a change at one spreads to others. Combatants gain **aspects**, and a ley point of an opposed aspect harms them, mostly with debuffs, rarely damage (reverses "no penalties").
 
 *After 3M:* this slice makes the 3M map change mid-fight: walls that break, terrain that changes type, damaging hazard cells. **Doors** (open / closed / locked; an Open/Close action costing AP; locked doors need a key or force) are the first interactive object. They can be split into their own slice and pulled forward if buildings feel incomplete with doorway gaps.
 
@@ -271,7 +274,7 @@ Done        3B.2 Action Points
 Done        3B.5 Defeat & Incapacitation
 Done        3B.4 Conditions & Status Effects (3B.3 Abilities & Cooldowns done)
 Done        3B.6 Prepared Reactions & Opportunity Attacks
-Next        3M.1 Large Maps & Camera → 3M.2 Map Format, Walls & Buildings → 3M.5 Ley Points & Resonance → 3M.3 Terrain Types → 3M.4 Elevation
+Next        3M.1 Large Maps & Camera → 3M.2 Map Format, Walls & Buildings → 3M.5 Ley Points → 3M.3 Terrain Types → 3M.4 Elevation
 Then        3C.1 Vision & Fog → 3C.2 Info Sharing → 3C.3 Hidden Enemies
 Decision    [optional: 4.2 Items as fixed loadouts] → Character Stats & Progression decision
 Later       3D.1–3D.4 Adaptive Encounters (incl. doors), remaining Phase 4, Phase 5 hardening
@@ -359,7 +362,7 @@ Phase 3A was the critical path and is done. The goal of 3B + 3M + 3C is one comp
 
 **3B.3** — New hash `encounter:{encounterId}:cooldowns`: combatantId → JSON `{ abilityId: roundsRemaining }` (per encounter rather than in `character:live`, which outlives the encounter).
 
-**3M.5** — Add ley point and resonance data to `encounter:map:{encounterId}` (copied from the map file): `leyPoints[]` (position, power, resonance, volatility, radius) and `resonanceProfile` (map-level resonance levels by type). Optional `resonanceZones[]` for cell-level overrides (deferred to 3D.4).
+**3M.5** — Add `leyPoints[]` to `encounter:map:{encounterId}` (copied from the map file): `id`, `shape` (`point` / `area` / `line` / `all`), `at` / `radius` / `path`, `power`, `aspect?`. Channeling is derived from positions, never stored. 3D.4 changes this list mid-fight.
 
 **3B.4** — New hash `encounter:{encounterId}:conditions`: combatantId → JSON list of `{ condition: <definition>, roundsLeft, sourceId }` (per encounter rather than in `character:live`, which outlives the encounter, as with cooldowns). `roundsLeft` = full rounds after the current one.
 
@@ -448,18 +451,12 @@ End of round: periodic condition effects and falls (3B.4 PR 2) → bleedout → 
 
 ### Ability Effect Schema (3B.3)
 
-The 3B.3 format (targeting + an ordered list of effects, each resolved in its own phase) is in `ABILITIES.md` and `SPRINT_3B3.md`. The resonance fields below come from `MAGIC_SYSTEM.md`; 3B.3 parses `resonanceScaling` and 3M.5 applies it:
+The 3B.3 format (targeting + an ordered list of effects, each resolved in its own phase) is in `ABILITIES.md` and `SPRINT_3B3.md`. 3M.5 replaces the old `resonanceScaling` field with a `channeled` block (`LEY_LINES.md` §7.2):
 
-```json
-{
-  "baseDamage": 6,
-  "targetType": "single",
-  "range": 8,
-  "tags": ["flame", "ranged"],
-  "resonanceScaling": {
-    "flame": { "damagePerLevel": 2, "thresholdEffects": { "2": "ember", "3": "burning" } }
-  }
-}
+```jsonc
+"tags": ["flame", "ranged", "spell"],
+"channeled": { "minPower": 3, "aspect": "flame",
+               "effects": [ { "kind": "apply_condition", "condition": "burning", "duration": 2 } ] }
 ```
 
 ### Damage Pipeline
@@ -467,7 +464,8 @@ The 3B.3 format (targeting + an ordered list of effects, each resolved in its ow
 See `DESIGN_SPIKE.md` Decision 4 and `MAGIC_SYSTEM.md`. Slots are built from 3A, filled progressively:
 
 ```
-(baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier + resonanceBonus + leyBonus) × multiplier
+(baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier) × multiplier
+   (from 3M.5, Channeling's bonus arrives through conditionModifier; the resonanceBonus / leyBonus slots are removed)
 → target's damage taken (3B.4): + flat, then × (100 + percent) / 100, rounded down, min 0
 ```
 
@@ -515,6 +513,8 @@ What the rules engine consumes per combatant from 3B.1 on. Values are hand-autho
 | `BaseDamage` (a die, e.g. `d8`) | Damage pipeline | 3B.1 |
 | `MaxAp` | AP budget (queue cost per round) | 3B.2 |
 | `ConditionResist` | Condition application: a harmful condition from an enemy is resisted on a d100 ≤ it (percent, default 0; Brute 25) | 3B.4 (done, PR 2) |
+| `LeyAffinities` | Channeling: what standing on a ley point does for the combatant (a list of affinity ids; none = nothing) | 3M.5 |
+| `Aspects` | Ley points of an opposed aspect harm the combatant | 3D.4 |
 | `VisionRange` | Fog of war | 3C.1 |
 | `ShareRange` (if the chosen model needs it) | Info sharing | 3C.2 |
 | `Perception` | Spotting hidden enemies | 3C.3 |
@@ -553,7 +553,7 @@ Values that are not blocking decisions — build with these, adjust through play
 | High-ground bonuses | See `ELEVATION.md` | 3M.4 |
 | Movement range | Per combatant (`MovementRange` on the combat profile, 4–8 in the shipped presets) | Was 6 cells Chebyshev for everyone in 3A |
 
-Ley point and resonance tuning defaults are in `MAGIC_SYSTEM.md`.
+Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped at 2) is in `LEY_LINES.md`.
 
 ---
 
@@ -573,8 +573,11 @@ Ley point and resonance tuning defaults are in `MAGIC_SYSTEM.md`.
 | Movement resolution | Path-based, cell-by-cell (not teleport) | `TICK_RESOLUTION.md` D6 | Required for reactive trigger checks at cell transitions; Speed tiebreaker for contested cells |
 | Reactive actions | Passive (free, always available) + Prepared (costs AP, queued) | `TICK_RESOLUTION.md` D4 | Two categories, three timings (interrupt/simultaneous/response); not implemented until 3B+ but hooks built in 3A |
 | Opportunity attacks | Provoked by entering or leaving adjacency; Disengage avoids passives only | `TICK_RESOLUTION.md` D5 | Sticky melee creates positional tension; Disengage is a meaningful AP trade |
-| Environmental magic | Ley points (positional power) + Resonance (elemental/metaphysical affinity) | `MAGIC_SYSTEM.md` | Magic is external; environment shapes abilities; ley points are tactical objectives |
-| Resonance penalties | No penalties, only bonuses (v1) | `MAGIC_SYSTEM.md` | Simplest; add opposing-resonance penalties if testing shows diversity is too safe |
+| Environmental magic | Ley points only: cells with a power and an optional aspect (resonance merged in) | `LEY_LINES.md` L1–L4 (Dec 2026; was ley points + resonance, `MAGIC_SYSTEM.md`) | One concept to author, draw and explain; ley points are tactical objectives |
+| Who benefits from ley energy | Each combat profile's ley affinities (several allowed), modifiers per power, applied as a derived Channeling condition | `LEY_LINES.md` L5–L9 (Dec 2026) | Brawlers, marksmen, casters and healers all want ley points, for different reasons; reuses conditions |
+| Ley aspects | Raw for everyone, +1 power for abilities sharing the aspect; opposed aspects decide overlaps | `LEY_LINES.md` L3, L10–L11 (Dec 2026) | Aspect never makes a ley point useless to half the party |
+| Ley point penalties | Bonuses only in 3M.5; from 3D.4 a ley point of an opposed aspect harms a combatant with that aspect (mostly debuffs) | `LEY_LINES.md` L16 (Dec 2026; reverses "no penalties, only bonuses") | Gives aspected maps a downside for the wrong side |
+| Ley lines | Linked ley points whose changes spread, in 3D.4; in 3M.5 a line is only a shape | `LEY_LINES.md` L2 (Dec 2026) | The connected-magic idea needs ley points that change first |
 | Enemy AI | 3-tier system (Instinctive / Tactical / Strategic) | `GAME_DESIGN.md` | Complexity matches narrative fiction; GM can override any tier |
 | Per-player vision | Computed server-side, filtered per-client | `GAME_DESIGN.md` | Server is authority; prevents cheating; Focus stat makes vision meaningful |
 | Defeat model | Bleedout (Downed → Stabilize or die after 2 rounds; monsters die at 0 HP) | `DEFEAT_AND_INCAPACITATION.md` | Creates a rescue decision; fits the tick model |
@@ -590,7 +593,7 @@ Ley point and resonance tuning defaults are in `MAGIC_SYSTEM.md`.
 | Planning a prepared reaction | An ability (`activation: "prepared"`) that must be the last action in the queue; watches from the start of its tick to the end of the round, fires once | `SPRINT_3B6.md` X6–X9 (Nov 2026) | Reuses abilities (cost, cooldown, effects); committing the rest of the round is the price |
 | Unused prepared reactions | No AP refund; the cooldown starts anyway; reported at the end of the round | `SPRINT_3B6.md` X10 (Nov 2026) | Preparation is a gamble |
 | Several prepared reactions on one trigger | All fire | `SPRINT_3B6.md` X10 (Nov 2026) | Two Overwatchers both shoot the same runner; the cost of imperfect coordination |
-| Environmental magic timing | Ability-side hooks in 3B.3; map side (ley points, resonance) in 3M.5 after 3M.2 | `ABILITIES.md` A12 (Nov 2026) | Ley points and resonance are map content and should land once, in the map file format |
+| Environmental magic timing | Ability-side hooks in 3B.3; map side (ley points) in 3M.5 after 3M.2 | `ABILITIES.md` A12 (Nov 2026) | Ley points are map content and should land once, in the map file format |
 | High ground | Affects combat, not just movement | This roadmap (Nov 2026); details in `ELEVATION.md` | Makes elevation a tactical objective, like ley points |
 | Condition storage | JSON catalog, definition copied into each ability snapshot; active conditions in a per-encounter Redis hash | `SPRINT_3B4.md` C1, C13 (Nov 2026) | Same pattern as abilities; retuning never changes a running fight |
 | Condition durations | N = the rest of the round it lands in plus N more rounds; always shown in words; one condition per effect whatever its length | `SPRINT_3B4.md` C5 (Nov 2026) | Round-level modifiers (AP, movement) need duration 1 to matter, which reads right; no "0-round" wording on screen |

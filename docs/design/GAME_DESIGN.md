@@ -3,7 +3,8 @@
 > **Status:** Living document. This captures the design vision, player experience goals, and core pillars of the game. It is *not* the mechanical reference — for locked implementation decisions, see:
 > - `DESIGN_SPIKE.md` — conflict resolution model, damage pipeline, placeholder stats
 > - `TICK_RESOLUTION.md` — tick-based resolution loop, action queues, path-based movement, reactive actions
-> - `MAGIC_SYSTEM.md` — ley points, resonance, environmental magic pipeline
+> - `LEY_LINES.md` — ley points, aspects, ley affinities and Channeling (supersedes the ley point / resonance parts of `MAGIC_SYSTEM.md`)
+> - `MAGIC_SYSTEM.md` — the original environmental magic design; deferred internal magic sources
 
 ---
 
@@ -113,11 +114,11 @@ Magic in this game is an external force. It exists in the world, not inside the 
 
 Two systems express this idea mechanically:
 
-**Ley Points** are discrete cells on the encounter grid charged with raw magical energy. Standing on or near a ley point amplifies magical abilities — bonus damage, reduced cooldowns, access to powerful effects that can only be cast while channeling. Ley points are visible to all players (the magical landscape is public information, unlike enemy positions). They're a tactical objective: a resource to fight over, like high ground or cover. The GM places them during encounter design, and they can be stable, drifting, surging, or volatile.
+**Ley points** are places on the map where ley energy surfaces: a single cell, an area, a line of cells along a river or a wall, each with a power and, optionally, an **aspect** (flame, stone, water, metal, wood, wind, holy, unholy, death, life, order, chaos). A volcanic forge has flame ley points; a consecrated shrine, holy ones; a graveyard, death. Ley points are visible to all players (the magical landscape is public information, unlike enemy positions). They're a tactical objective: a resource to fight over, like high ground or cover.
 
-**Resonance** describes the elemental and metaphysical energies present in the environment. A volcanic cavern has high flame resonance. A consecrated temple thrums with holy energy. A desecrated graveyard radiates death. Abilities tagged with matching resonance types perform better in environments that feed them — a fire ability hits harder in a flame-rich environment, a holy healing spell is significantly more powerful in a shrine. Resonance profiles can vary within a map (the river running through the stone dungeon creates a band of water resonance) and change dynamically as the environment changes (fire spreading raises flame resonance; mass death raises death resonance in the affected area).
+Standing on one is **Channeling** it, and what that does depends on the character: each has **ley affinities** that turn ley energy into harder melee strikes, surer shots, faster ability cooldowns, stronger healing, better defence or more movement. So a brawler, a marksman and a healer all want ley points, for different reasons. Abilities that share a ley point's aspect draw more from it, and some gain extra effects on strong matching energy or only work while Channeling.
 
-Ley points govern *how much* magical energy is available. Resonance governs *what kind*. Their intersection — a flame-attuned ley point in a volcanic forge, an unholy ley point in a graveyard — is what makes each encounter's magical landscape unique.
+Later, ley points change during a fight (surging, drifting, depleting; fire leaving flame energy behind, mass death leaving death energy), they connect into **ley lines** so a change at one spreads to others, and a ley point of the opposite aspect can weaken a character tied to an aspect (holy ground against the undead). Full design: `LEY_LINES.md`.
 
 The question of how individual characters *connect* to environmental magic (pacts, physical channeling, cognitive pattern-reading) is intentionally deferred until the environmental system is playable and tested. The full mechanical design is in `MAGIC_SYSTEM.md`.
 
@@ -141,7 +142,7 @@ Not every enemy needs to be smart. Complexity matches the narrative fiction of t
 
 The encounter map is not a static backdrop. Environmental elements change during combat, and the server tracks all of it without any mental overhead for the GM or players.
 
-Walls can be broken, bridges can collapse, cover can be destroyed. Fire can spread to adjacent cells each round. Flooding can raise water levels. Levers, doors, and pressure plates can be activated by either side to reshape the battlefield. These physical changes also shift the magical landscape: destroyed stone lowers stone resonance, spreading fire raises flame resonance, mass death raises death resonance in the area.
+Walls can be broken, bridges can collapse, cover can be destroyed. Fire can spread to adjacent cells each round. Flooding can raise water levels. Levers, doors, and pressure plates can be activated by either side to reshape the battlefield. These physical changes also shift the magical landscape: spreading fire leaves flame ley energy, mass death leaves death energy, destroyed stone drains a stone ley point.
 
 Reinforcement waves can be triggered by encounter state (round count, boss HP thresholds, player positioning). Random environmental events — volcanic eruptions, shifting tides, collapsing terrain — can be seeded deterministically for replayability. Health potions, ammunition, and other resources can spawn at designated points during combat, creating incentives for map control.
 
@@ -174,7 +175,7 @@ The test for adopting it: a stat should feed several values and force trade-offs
 
 Rather than choosing a class that grants a fixed progression, characters acquire abilities — discrete mechanical packages that define what they can do. Abilities might be organized into trees, purchased with advancement points, or unlocked through narrative milestones. The progression system is a later design decision. The key principle is that a character's mechanical identity is the sum of their chosen abilities, not a label.
 
-Ability choice directly affects the tick resolution system: which phase your actions fall into, how much AP they cost, and how they interact with ley points and resonance.
+Ability choice directly affects the tick resolution system: which phase your actions fall into, how much AP they cost, and how they interact with ley points.
 
 ### Resource Management
 

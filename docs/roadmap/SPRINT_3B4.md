@@ -21,7 +21,7 @@ What this slice has to support. The first six were asked for explicitly on top o
 | R5 | More or fewer AP | `ap` (± to the round's AP budget) | Weakened (−1 AP), Hasted (+1 AP) | 3 |
 | R6 | Unable to take actions | `blocks: ["all"]` (and `["move"]` for the lighter version) | Stunned (no actions), Rooted (no movement) | 3 |
 | R7 | Roadmap: game's own vocabulary, durations, `ConditionResist` (0% default) | Condition catalog (C1), durations (C5), resist roll (C9) | — | 1, 2 |
-| R8 | Roadmap: resonance-triggered secondary effects use this system | Condition ids are what `resonanceScaling.thresholdEffects` names; **applying them is 3M.5** | Firebolt → Burning at flame resonance 3 | — |
+| R8 | Roadmap: resonance-triggered secondary effects use this system | Condition ids are what `resonanceScaling.thresholdEffects` names; **applying them is 3M.5**. *Changed by `LEY_LINES.md` (2026-12-05): `resonanceScaling` is replaced by an ability's `channeled` block, whose effects are ordinary `apply_condition` effects* | Firebolt → Burning (2 rounds) on a flame ley point of power 3 | — |
 | Extra | Defend finally does something (`ABILITIES.md` quirk 4) | Defend grants Guarded (C7) | Guarded | 1 |
 | Extra | Damage buffs (`ABILITIES.md`: "Battle Cry: allies +2 damage") | `damageDealt` (flat) | Emboldened (+2 damage) | 1 |
 | Stretch | Shove (forced movement, carried over from 3B.3) | `push` ability effect (not a condition) | — | 3 |
