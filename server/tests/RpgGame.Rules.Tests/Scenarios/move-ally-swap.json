@@ -1,0 +1,14 @@
+{
+  // SPRINT_3M B1: allies may swap cells head-on.
+  "description": "Movement: two allies swap places",
+  "combatants": [
+    { "id": "A", "side": "party", "at": [4, 4] },
+    { "id": "B", "side": "party", "at": [5, 4] }
+  ],
+  "plans": { "A": ["move 5,4"], "B": ["move 4,4"] },
+  "dice": [],
+  "expect": {
+    "positions": { "A": [5, 4], "B": [4, 4] },
+    "events": ["t1 A moves to 5,4", "t1 B moves to 4,4"]
+  }
+}

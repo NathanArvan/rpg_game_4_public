@@ -2,7 +2,7 @@
 
 > **Purpose:** Implementation guide for Phase 3M (slices 3M.1, 3M.2, 3M.5, 3M.3, 3M.4). Hand this to Claude Code alongside `CLAUDE.md`. Unlike the 3B sprint docs, this one covers a whole **phase**: the five slices share one map model, one pathfinder and one line-of-sight function, and each slice extends what the one before it built. It also opens with a small movement fix that doesn't need any map work (PR 0: allies pass through each other, and nobody ever ends up sharing a cell). The decisions are below (B1–B5 for that fix, M1–M24 for the maps). Settle the ones marked **to confirm** before the PR that needs them, then treat them as locked and note any change made during implementation here, as `SPRINT_3B3.md`, `SPRINT_3B4.md` and `SPRINT_3B6.md` did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3M). Elevation details come from `ELEVATION.md` (locked by M21), ley points from the design spike `LEY_LINES.md` (locked 2026-12-05).
 >
-> **Status:** ⬜ Not started. All decisions except M15–M19 were locked on 2026-11-26 (✅ marks the ones chosen explicitly; everything else was accepted as written). M15–M19 were rewritten from the ley points design spike and locked on 2026-12-05, including the six implementation details (a)–(f) (all as recommended). Every decision in this doc is now locked.
+> **Status:** 🟡 In progress. PR 0 (allies pass, no stacking) done 2026-12-05; PRs 1–6 not started. All decisions except M15–M19 were locked on 2026-11-26 (✅ marks the ones chosen explicitly; everything else was accepted as written). M15–M19 were rewritten from the ley points design spike and locked on 2026-12-05, including the six implementation details (a)–(f) (all as recommended). Every decision in this doc is now locked.
 >
 > **Goal:** The battlefield becomes part of the tactics. Maps can be bigger than the screen, with pan, zoom and a camera that follows playback. Maps are hand-written text grids with **walls** that block movement and sight, so movement becomes real **pathfinding** and ranged attacks need **line of sight**. Maps carry **ley points**: cells where ley energy surfaces, which strengthen whoever stands on them in the way their **ley affinities** say. Floor cells have **terrain types** that cost more to cross or block sight. Cells have a **height**: slopes cost more to climb, cliffs can't be crossed, and high ground gives an edge in a fight. The enemy AI copes with all of it at a basic level. Each piece can be tried in a new Quick Battle on its own map.
 
@@ -422,6 +422,14 @@ A `fix/` PR (e.g. `fix/ally-pass-through`), independent of the map work. Rules-h
 - **E2E:** `quick-battle.spec.ts`: Skirmish, move the Bruiser through the Skirmisher's cell to the cell beyond; playback ends with the Bruiser there.
 
 **Done when:** a hero walks straight through a friend standing in the way, two enemies can no longer walk through each other, no plan order can put two combatants on one cell, and the property test holds.
+
+### What changed in PR 0 ✅
+
+- **Rules:** `CanEnter` (B1) and a fixed-point settlement per step (B3) replace the mover-vs-occupant loop; `BackUpOffSharedCells` (B2) runs after the lockstep loop; `AssertOccupancy` (B4) is `[Conditional("DEBUG")]`, so it throws in tests and is compiled out of Release. A state saved before the fix with two combatants already on one cell is left as it is rather than failing the round. `EnemyAi`'s `blockers` now carry the holder's team so `PathIsClear` passes through allies (ally cells still aren't destinations).
+- **Fall step:** a mover dropped on an ally's cell backs up, so its path no longer says which step it fell on. The client timeline (`playback-timeline.ts`) and the scenario event log take that step from the reaction that dropped it; the step beat still plays when the trimmed path is shorter.
+- **Client:** a token sharing a cell during playback is nudged 8 px right and up (`GridComponent.tokens` → `overlap`).
+- **Tests that moved, with why:** `RoundResolverTests.Quirk2_MoversSwapCells` → `EnemiesCannotSwapHeadOn` + `AlliesSwapCells`. `Char_BlockedByStationaryOccupant_StopsShort` used two monsters (allies in the Api), so the occupant is now a player. `seeded-dice.spec.ts` (Abilities): the Shaman's AI walk now passes through Goblin 1 to (8,9), inside Cleave's area, adding a roll that shifts Mend's (5 → 4) and changes the round's HP.
+- **Property test:** 5,000 seeded random rounds on 8×8 with 2–6 combatants on two teams (some bodies), 1–2 moves each.
 
 ---
 

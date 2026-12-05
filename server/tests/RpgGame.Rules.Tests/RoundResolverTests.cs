@@ -184,15 +184,150 @@ public class RoundResolverTests
     }
 
     [Fact]
-    public void Quirk2_MoversSwapCells()
+    public void EnemiesCannotSwapHeadOn()
     {
+        // Was quirk 2 (movers swap freely); SPRINT_3M B1: unsided combatants are everyone's enemy, so both stay.
         var o = Resolve(State(C("A", 0, 0), C("B", 1, 0)),
+            new Plans().Add("A", PlannedAction.Move(1, 0)).Add("B", PlannedAction.Move(0, 0)),
+            new ScriptedDice());
+
+        Assert.Equal(P(0, 0), Final(o, "A").Position);
+        Assert.Equal(P(1, 0), Final(o, "B").Position);
+        Assert.All(o.Ticks[0].Movements, m => Assert.True(m.WasBlocked));
+    }
+
+    [Fact]
+    public void AlliesSwapCells()
+    {
+        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("B", 1, 0), "party")),
             new Plans().Add("A", PlannedAction.Move(1, 0)).Add("B", PlannedAction.Move(0, 0)),
             new ScriptedDice());
 
         Assert.Equal(P(1, 0), Final(o, "A").Position);
         Assert.Equal(P(0, 0), Final(o, "B").Position);
     }
+
+    // ----- CanEnter (SPRINT_3M B1) -----
+
+    [Fact]
+    public void CanEnter_StandingAlly_PassesThrough()
+    {
+        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("B", 1, 0), "party")),
+            new Plans().Add("A", PlannedAction.Move(3, 0)),
+            new ScriptedDice());
+
+        var mv = Assert.Single(o.Ticks[0].Movements);
+        Assert.False(mv.WasBlocked);
+        Assert.Equal([P(0, 0), P(1, 0), P(2, 0), P(3, 0)], mv.Path);
+    }
+
+    [Fact]
+    public void CanEnter_StandingEnemy_Blocks()
+    {
+        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("G", 1, 0), "enemy")),
+            new Plans().Add("A", PlannedAction.Move(3, 0)),
+            new ScriptedDice());
+
+        var mv = Assert.Single(o.Ticks[0].Movements);
+        Assert.Equal("G", mv.BlockedById);
+        Assert.Equal(P(0, 0), Final(o, "A").Position);
+    }
+
+    [Fact]
+    public void CanEnter_EnemyLeavingTheCell_CanBeFollowed()
+    {
+        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("G", 1, 0), "enemy")),
+            new Plans().Add("A", PlannedAction.Move(2, 0)).Add("G", PlannedAction.Move(3, 0)),
+            new ScriptedDice());
+
+        Assert.Equal(P(2, 0), Final(o, "A").Position);
+        Assert.Equal(P(3, 0), Final(o, "G").Position);
+    }
+
+    [Fact]
+    public void CanEnter_AllyBody_StillBlocks()
+    {
+        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("B", 1, 0, hp: 0, defeated: true), "party")),
+            new Plans().Add("A", PlannedAction.Move(3, 0)),
+            new ScriptedDice());
+
+        Assert.Equal("B", Assert.Single(o.Ticks[0].Movements).BlockedById);
+        Assert.Equal(P(0, 0), Final(o, "A").Position);
+    }
+
+    // ----- Stacking (SPRINT_3M B3) -----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnemyChain_FollowingABlockedMover_IsBlockedInEitherPlanOrder(bool reverse)
+    {
+        // A wants B's cell, B wants C's cell, C stands still: before B3, plan order A-first stacked A onto B.
+        var plans = new Plans();
+        if (reverse) plans.Add("B", PlannedAction.Move(2, 0)).Add("A", PlannedAction.Move(1, 0));
+        else plans.Add("A", PlannedAction.Move(1, 0)).Add("B", PlannedAction.Move(2, 0));
+        var o = Resolve(State(C("A", 0, 0), C("B", 1, 0), C("C", 2, 0)), plans, new ScriptedDice());
+
+        Assert.Equal(P(0, 0), Final(o, "A").Position);
+        Assert.Equal(P(1, 0), Final(o, "B").Position);
+        Assert.Equal("B", o.Ticks[0].Movements.Single(m => m.CombatantId == "A").BlockedById);
+        Assert.Equal("C", o.Ticks[0].Movements.Single(m => m.CombatantId == "B").BlockedById);
+    }
+
+    [Fact]
+    public void BackUp_StopOnAlly_EndsOnLastFreeCell_AndRefundsTheBudget()
+    {
+        // A's move ends on B's cell: it backs up one cell, and that cell doesn't count toward its budget.
+        var o = Resolve(State(Team(C("A", 0, 0, move: 3), "party"), Team(C("B", 2, 0), "party")),
+            new Plans().Add("A", PlannedAction.Move(2, 0), PlannedAction.Move(4, 0)),
+            new ScriptedDice());
+
+        var first = Assert.Single(o.Ticks[0].Movements);
+        Assert.Equal([P(0, 0), P(1, 0)], first.Path);
+        Assert.Equal(StopReason.Blocked, first.StopReason);
+        Assert.Equal("B", first.BlockedById);
+        // One cell used, two left: through B to (3, 0).
+        Assert.Equal(P(3, 0), Final(o, "A").Position);
+    }
+
+    // ----- Occupancy invariant (SPRINT_3M B4) -----
+
+    [Fact]
+    public void Property_NobodySharesACell_AfterAnyMovementPhase()
+    {
+        // The resolver also asserts the per-step rule itself in debug builds (it throws), so any breach fails here.
+        var rng = new Random(3_141);
+        for (int n = 0; n < 5_000; n++)
+        {
+            int count = rng.Next(2, 7);
+            var cells = Enumerable.Range(0, 64).OrderBy(_ => rng.Next()).Take(count).ToList();
+            // Two teams, a few bodies (which block), random speeds and budgets.
+            var combatants = cells.Select((cell, i) => Team(
+                    C($"c{i}", cell % 8, cell / 8, speed: rng.Next(8, 12), move: rng.Next(1, 5), defeated: rng.Next(5) == 0),
+                    rng.Next(2) == 0 ? "party" : "enemy"))
+                .ToList();
+            var plans = new Plans();
+            foreach (var c in combatants.Where(c => c.Status == CombatantStatus.Standing))
+            {
+                var queue = Enumerable.Range(0, rng.Next(1, 3))
+                    .Select(_ => PlannedAction.Move(rng.Next(-1, 9), rng.Next(-1, 9)))
+                    .ToArray();
+                plans.Add(c.Id, queue);
+            }
+
+            var o = RoundRes(new EncounterState(8, 8, combatants), plans);
+            var finals = o.Next.Combatants.Where(c => c.Position.HasValue).Select(c => c.Position!.Value).ToList();
+            Assert.True(finals.Distinct().Count() == finals.Count, $"case {n}: two combatants share a cell");
+            foreach (var tick in o.Ticks)
+                foreach (var m in tick.Movements)
+                    Assert.Equal(m.FinalPosition, m.Path[^1]);
+        }
+    }
+
+    private static RoundOutcome RoundRes(EncounterState state, Plans plans) =>
+        RoundResolver.Resolve(state, plans, new SeededDice(7));
+
+    private static CombatantState Team(CombatantState c, string team) => c with { Team = team };
 
     [Fact]
     public void Move_BeyondMovementRange_StopsAfterRangeSteps()

@@ -32,20 +32,24 @@ test('Seeded dice: Cleave and Mend land exactly the same every run (Abilities pr
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expectPlanningRound(page, 2, 30_000);
 
+  // Since 3M PR 0 the AI walks through allies: the Shaman passes over Goblin 1 to (8,9), inside Cleave's area, and that
+  // extra roll moves Mend's.
   for (const line of [
     "Bruiser's Cleave misses Goblin 1",
     "Bruiser's Cleave hits Goblin 2 for 5 damage (HP: 10 → 5)",
     "Bruiser's Cleave misses Goblin 3",
+    "Bruiser's Cleave hits Shaman for 7 damage (HP: 10 → 3)",
     "Bruiser's Cleave hits Ogre for 7 damage (HP: 28 → 21)",
-    "Skirmisher's Mend heals Scout for 5 (HP: 5 → 10)",
+    "Skirmisher's Mend heals Scout for 4 (HP: 5 → 9)",
   ])
     await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1);
 
   const hp = (name: string) => page.locator('app-encounter-tracker tr', { hasText: name }).locator('td').nth(1);
   await expect(hp('Goblin 2')).toHaveText('5/10');
   await expect(hp('Ogre')).toHaveText('21/28');
-  await expect(hp('Scout')).toHaveText('10/12');
-  await expect(hp('Bruiser')).toHaveText('13/24');
+  await expect(hp('Shaman')).toHaveText('3/10');
+  await expect(hp('Scout')).toHaveText('9/12');
+  await expect(hp('Bruiser')).toHaveText('0/24');
 });
 
 test('Seeded dice: Firebolt sets the Ogre Burning, and it burns at the end of the round (Conditions preset, 3B.4)', async ({ browser }) => {

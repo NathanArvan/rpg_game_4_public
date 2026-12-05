@@ -1,0 +1,16 @@
+{
+  // SPRINT_3M B3 (the stacking bug): A wants B's cell, B wants C's cell, C stands still. B is blocked by C, so A is
+  // blocked by B: occupancy is settled for the whole step, not mover by mover. (No sides: everyone's an enemy.)
+  "description": "Movement: an enemy chain behind a stationary combatant is blocked all the way back",
+  "combatants": [
+    { "id": "A", "at": [0, 0] },
+    { "id": "B", "at": [1, 0] },
+    { "id": "C", "at": [2, 0] }
+  ],
+  "plans": { "A": ["move 1,0"], "B": ["move 2,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "A": [0, 0], "B": [1, 0], "C": [2, 0] },
+    "events": ["t1 A moves to 0,0 (blocked by B)", "t1 B moves to 1,0 (blocked by C)"]
+  }
+}

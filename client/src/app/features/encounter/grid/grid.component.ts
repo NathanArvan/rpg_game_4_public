@@ -31,6 +31,8 @@ interface TokenView {
   combatant: Combatant;
   x: number;
   y: number;
+  /** How many tokens before this one share its cell (an ally passing through mid-playback, SPRINT_3M B5). */
+  overlap?: number;
 }
 
 /** Floating damage / MISS text above a combatant; `stack` lifts it above earlier texts on the same token. */
@@ -47,6 +49,8 @@ interface FloatView {
 const CELL_PITCH_PX = 31;
 /** Inset that centres a 24px token in a 30px cell. */
 const TOKEN_INSET_PX = 3;
+/** How far a token that shares a cell is nudged (right and up, per token already there) so both stay visible. */
+const OVERLAP_OFFSET_PX = 8;
 /** Fade time for a token being defeated (matches the defeat beat). */
 const FADE_MS = 500;
 
@@ -241,9 +245,15 @@ export class GridComponent implements OnInit {
   get tokens(): TokenView[] {
     const pos = this.shownPositions;
     const views: TokenView[] = [];
+    const perCell = new Map<string, number>();
     for (const combatant of this.combatants) {
       const p = pos[combatant.id];
-      if (p) views.push({ combatant, x: p.x, y: p.y });
+      if (!p) continue;
+      // During playback a mover can pass through an ally's cell for a beat; offset it so both tokens show.
+      const key = `${p.x},${p.y}`;
+      const overlap = perCell.get(key) ?? 0;
+      perCell.set(key, overlap + 1);
+      views.push(overlap > 0 ? { combatant, x: p.x, y: p.y, overlap } : { combatant, x: p.x, y: p.y });
     }
     return views;
   }
@@ -256,8 +266,9 @@ export class GridComponent implements OnInit {
     return item.key;
   }
 
-  tokenTransform(token: { x: number; y: number }): string {
-    return `translate(${token.x * CELL_PITCH_PX + TOKEN_INSET_PX}px, ${token.y * CELL_PITCH_PX + TOKEN_INSET_PX}px)`;
+  tokenTransform(token: { x: number; y: number; overlap?: number }): string {
+    const nudge = (token.overlap ?? 0) * OVERLAP_OFFSET_PX;
+    return `translate(${token.x * CELL_PITCH_PX + TOKEN_INSET_PX + nudge}px, ${token.y * CELL_PITCH_PX + TOKEN_INSET_PX - nudge}px)`;
   }
 
   /** Durations for the token transitions: transform (movement), opacity and background (defeat fade). */

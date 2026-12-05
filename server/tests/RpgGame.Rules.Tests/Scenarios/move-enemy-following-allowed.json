@@ -1,0 +1,15 @@
+{
+  // SPRINT_3M B1: a mover may step into an enemy's cell that the enemy leaves in the same step, to a cell other than
+  // the mover's (following it down a line). Both are moving, so neither makes an opportunity attack.
+  "description": "Movement: a hero follows a retreating goblin step for step",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0] },
+    { "id": "Goblin", "side": "enemy", "at": [1, 0] }
+  ],
+  "plans": { "Hero": ["move 3,0"], "Goblin": ["move 4,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [3, 0], "Goblin": [4, 0] },
+    "events": ["t1 Hero moves to 3,0", "t1 Goblin moves to 4,0"]
+  }
+}

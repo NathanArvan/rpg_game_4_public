@@ -1,0 +1,18 @@
+{
+  // SPRINT_3M B2: the goblin's opportunity attack drops the hero as it steps onto its friend's cell. The body can't
+  // stay there: it goes on the last free cell it passed (its start).
+  "description": "Movement: a hero downed while passing over an ally lands on the last free cell",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "hp": 3, "maxHp": 20, "downs": true, "at": [5, 5] },
+    { "id": "Friend", "side": "party", "at": [4, 5] },
+    { "id": "Goblin", "side": "enemy", "at": [6, 5] }
+  ],
+  "plans": { "Hero": ["move 2,5"] },
+  "dice": [12, 5],
+  "expect": {
+    "positions": { "Hero": [5, 5], "Friend": [4, 5] },
+    "hp": { "Hero": 0 },
+    "status": { "Hero": "downed" },
+    "events": ["t1 Hero stays at 5,5", "t1 s1 Goblin opportunity Hero: hit 5, Hero downed", "t1 s1 Hero falls"]
+  }
+}

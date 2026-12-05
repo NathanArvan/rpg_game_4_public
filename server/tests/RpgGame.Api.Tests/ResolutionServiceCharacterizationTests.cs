@@ -516,8 +516,9 @@ public partial class ResolutionServiceTests
     public async Task Char_BlockedByStationaryOccupant_StopsShort()
     {
         await using var s = new Scene();
+        // The occupant is an enemy (a player): two monsters are allies, and an ally is passed through (SPRINT_3M B1).
         var a = s.Monster("Goblin A", (0, 0));
-        var b = s.Monster("Goblin B", (2, 0));
+        var b = s.Player("Fighter", (2, 0));
         s.Move(a, 4, 0);
         s.Defend(b);
 
