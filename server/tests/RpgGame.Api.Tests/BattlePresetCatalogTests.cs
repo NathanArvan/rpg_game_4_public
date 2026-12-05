@@ -25,6 +25,7 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "training-dummy");
         Assert.Contains(catalog.All, p => p.Id == "rescue");
         Assert.Contains(catalog.All, p => p.Id == "reactions");
+        Assert.Contains(catalog.All, p => p.Id == "open-field");
         Assert.Equal("skirmish", catalog.All[0].Id); // default in the menu
     }
 
@@ -140,6 +141,38 @@ public class BattlePresetCatalogTests : IDisposable
         var ex = Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog));
         Assert.Contains("broken.json", ex.Message);
         Assert.Contains(expected, ex.Message);
+    }
+
+    [Theory]
+    [InlineData(4, 20)]
+    [InlineData(20, 4)]
+    [InlineData(61, 20)]
+    [InlineData(20, 61)]
+    public void GridOutsideTheSizeLimits_IsRejected(int width, int height)
+    {
+        // SPRINT_3M M1: maps are 5×5 to 60×60.
+        Write("big.json", $$"""
+            { "id": "x", "name": "X", "grid": [{{width}}, {{height}}], "combatants": [
+                { "name": "A", "side": "party", "profile": "scout", "at": [0, 0] },
+                { "name": "B", "side": "enemy", "profile": "grunt", "at": [1, 0] } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog));
+        Assert.Contains("'grid' must be between 5 and 60 on each side", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(60, 60)]
+    [InlineData(40, 24)]
+    public void GridWithinTheSizeLimits_Loads(int width, int height)
+    {
+        Write("ok.json", $$"""
+            { "id": "x", "name": "X", "grid": [{{width}}, {{height}}], "combatants": [
+                { "name": "A", "side": "party", "profile": "scout", "at": [0, 0] },
+                { "name": "B", "side": "enemy", "profile": "grunt", "at": [{{width - 1}}, {{height - 1}}] } ] }
+            """);
+        var preset = Assert.Single(new BattlePresetCatalog(_dir, TestProfiles.Catalog).All);
+        Assert.Equal((width, height), (preset.GridWidth, preset.GridHeight));
     }
 
     [Fact]

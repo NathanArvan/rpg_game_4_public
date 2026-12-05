@@ -1,27 +1,28 @@
 <div class="grid-wrapper">
 
-    <!-- Grid -->
-  <div class="grid-container">
-    <div class="board">
-      <div
-        class="grid"
-        [style.grid-template-columns]="gridColumns$ | async">
-        <div
-          *ngFor="let cell of cells$ | async"
-          class="cell"
-          [attr.data-x]="cell.x"
-          [attr.data-y]="cell.y"
-          [class.in-range]="isInRange(cell)"
-          [class.ability-range]="isInAbilityRange(cell)"
-          [class.ability-move-range]="isAbilityMoveTarget(cell)"
-          [class.charge-path]="isChargePath(cell)"
-          [class.threatened]="isThreatened(cell)"
-          [attr.title]="threatTitle(cell)"
-          [class.ghost]="isGhostTarget(cell)"
-          [class.enemy-ghost]="isEnemyGhostTarget(cell)"
-          (click)="onCellClick(cell)">
-          <span class="ghost-step" *ngIf="!tokenAt(cell) && ghostStep(cell) as step">{{ step }}</span>
-        </div>
+  <!-- The map: pan / zoom viewport (SPRINT_3M M2–M4) over a canvas background, with the cells and tokens on top. -->
+  <app-map-viewport
+    class="grid-container"
+    [gridWidth]="gridWidth()"
+    [gridHeight]="gridHeight()"
+    [partyCells]="partyCells()"
+    [selectedCell]="selectedCell()">
+    <div class="board" [style.width.px]="boardWidthPx()" [style.height.px]="boardHeightPx()">
+      @let hl = highlights();
+      <div class="grid" [style.grid-template-columns]="gridColumns()">
+        @for (cell of cells(); track cell.key) {
+          <div
+            class="cell"
+            [class]="hl.classes[cell.key] ?? ''"
+            [attr.data-x]="cell.x"
+            [attr.data-y]="cell.y"
+            [attr.title]="hl.titles[cell.key] ?? null"
+            (click)="onCellClick(cell)">
+            @if (hl.ghostSteps[cell.key]; as step) {
+              <span class="ghost-step">{{ step }}</span>
+            }
+          </div>
+        }
       </div>
 
       <!-- Tokens sit in their own layer so they glide between cells during playback. -->
@@ -72,7 +73,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </app-map-viewport>
 
   <!-- Planning phase action bar (players only) -->
   <div class="action-bar" *ngIf="(isPlanning$ | async) && !isGm">

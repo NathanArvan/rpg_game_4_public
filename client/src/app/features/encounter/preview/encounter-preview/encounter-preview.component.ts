@@ -87,11 +87,14 @@ const PLANNING_COMBATANTS: PlanningCombatantDto[] = COMBATANTS_DTO.map(({ charac
 
 const NAMES: Record<string, string> = Object.fromEntries(COMBATANTS_DTO.map(c => [c.id, c.characterName]));
 
+const MOCK_MAP_WIDTH = 40;
+const MOCK_MAP_HEIGHT = 30;
+
 const MOCK_POSITIONS: Record<string, { x: number; y: number }> = {
   c1: { x: 8, y: 10 },
   c2: { x: 1, y: 8 },
   c3: { x: 5, y: 13 },
-  c4: { x: 6, y: 16 },
+  c4: { x: 33, y: 24 },
 };
 
 /** Earlier rounds' log, oldest line first. */
@@ -220,7 +223,8 @@ export class EncounterPreviewComponent implements OnInit {
 
   private seedState(): void {
     this.store.dispatch(new EncounterStarted(ENCOUNTER_ID, COMBATANTS_DTO));
-    this.store.dispatch(new MapInitialized(ENCOUNTER_ID, 20, 20, MOCK_POSITIONS));
+    // A map bigger than the screen, to try the camera (SPRINT_3M PR 1).
+    this.store.dispatch(new MapInitialized(ENCOUNTER_ID, MOCK_MAP_WIDTH, MOCK_MAP_HEIGHT, MOCK_POSITIONS));
     this.store.dispatch(new PlanningPhaseStarted(4, 300, PLANNING_COMBATANTS));
     this.store.dispatch(new AddFeedBatch(MOCK_FEED));
     this.store.dispatch(new PlayerLockedIn('Isolde Blade'));

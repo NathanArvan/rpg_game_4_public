@@ -105,3 +105,18 @@ export async function startQuickBattle(page: Page, presetName: string): Promise<
   await expect(page.locator('app-combat-layout')).toBeVisible();
   await expectPlanningRound(page, 1);
 }
+
+// ---- Map camera (3M.1) ----
+
+/**
+ * The map is a pan / zoom viewport: Playwright scrolls elements into view, but not through the camera's CSS
+ * transform. On a map bigger than the screen, bring a cell into view first: Fit shows the whole map.
+ */
+export async function fitMap(page: Page): Promise<void> {
+  await page.getByTestId('camera-fit').click();
+}
+
+/** Centres the camera on the character being planned for (◎, or the C key). */
+export async function centerOnSelected(page: Page): Promise<void> {
+  await page.getByTestId('camera-center').click();
+}

@@ -184,6 +184,17 @@ public class QuickBattleServiceTests
     }
 
     [Fact]
+    public async Task Start_OpenFieldPreset_SeedsA48By32Map()
+    {
+        // 3M.1: the map size comes from the preset's "grid" and reaches the client on EncounterStarted.
+        var r = await Service().StartAsync("user-1", "open-field");
+
+        Assert.Equal((48, 32), (_map!.GridWidth, _map.GridHeight));
+        Assert.Equal((48, 32), (r.Encounter.Payload.Map.GridWidth, r.Encounter.Payload.Map.GridHeight));
+        Assert.All(_map.Positions.Values, p => Assert.True(p.X is >= 0 and < 48 && p.Y is >= 0 and < 32));
+    }
+
+    [Fact]
     public async Task Start_UnknownPreset_IsRejected()
     {
         var ex = await Assert.ThrowsAsync<GameActionException>(() => Service().StartAsync("user-1", "nope"));

@@ -5,6 +5,8 @@ import { Observable } from 'rxjs';
 import { EncounterState } from '../../state/encounter/encounter.state';
 import { Combatant, isControlledBy } from '../../state/encounter/encounter.model';
 import { SelectMyCombatant } from '../../state/encounter/encounter.actions';
+import { MapState } from '../../state/map/map.state';
+import { MapCameraService } from '../../core/services/map-camera.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ResolutionPlaybackService } from '../../core/services/resolution-playback.service';
 import { ActiveConditionDto } from '../../contracts/hub-contracts.generated';
@@ -34,7 +36,9 @@ export class EncounterTrackerComponent {
   private _lockedInNames: string[] = [];
   private _selectedId: string | null = null;
 
-  constructor(private store: Store, private auth: AuthService, private playback: ResolutionPlaybackService) {
+  constructor(
+    private store: Store, private auth: AuthService, private playback: ResolutionPlaybackService, private camera: MapCameraService,
+  ) {
     this.combatants$ = store.select(EncounterState.combatants);
     this.isPlanning$ = store.select(EncounterState.isPlanning);
     this.isResolving$ = store.select(EncounterState.isResolving);
@@ -71,10 +75,15 @@ export class EncounterTrackerComponent {
     return this._selectedId === combatant.id;
   }
 
-  /** In a Quick Battle, clicking one of your characters' rows picks who you're planning for. */
+  /**
+   * In a Quick Battle, clicking one of your characters' rows picks who you're planning for. Any row also centres the
+   * map on that combatant if its token is off screen (SPRINT_3M M3).
+   */
   select(combatant: Combatant): void {
     if (this.isMine(combatant) && !combatant.isDefeated)
       this.store.dispatch(new SelectMyCombatant(combatant.id));
+    const cell = this.store.selectSnapshot(MapState.positions)?.[combatant.id];
+    if (cell) this.camera.centerOn(cell, true);
   }
 
   isLockedIn(combatant: Combatant): boolean {

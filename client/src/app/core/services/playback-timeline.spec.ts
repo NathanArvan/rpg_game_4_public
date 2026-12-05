@@ -539,3 +539,30 @@ describe('playback timeline: conditions (3B.4)', () => {
     });
   });
 });
+
+describe('playback timeline: camera focus (SPRINT_3M M4)', () => {
+  it('focuses each movement step on its movers, and an attacks beat on attackers and targets', () => {
+    const beats = buildTimeline(payload(
+      tick(0, { movements: [move('a', [[0, 0], [1, 0], [2, 0]]), move('b', [[5, 5], [5, 4]])] }),
+      tick(1, { attacks: [attack('a', 'c', true, 3, 7)] }),
+    ));
+
+    expect(beats.map(b => b.focus)).toEqual([['a', 'b'], ['a'], ['a', 'c']]);
+  });
+
+  it('focuses a reaction on the reactor as well as the mover', () => {
+    const beats = buildTimeline(payload(tick(0, {
+      movements: [move('hero', [[3, 3], [4, 3]])],
+      reactions: [makeReaction({ reactorId: 'goblin', triggerId: 'hero', step: 1,
+        attack: makeAttack({ attackerId: 'goblin', targetId: 'hero', hit: true, damage: 2, targetNewHp: 8 }) })],
+    })));
+
+    expect(beats[0].focus).toEqual(['hero', 'goblin']);
+  });
+
+  it('leaves out focus on a beat that involves no one (a quiet tick)', () => {
+    const beats = buildTimeline(payload(tick(0)));
+    expect(beats.map(b => b.phase)).toEqual(['idle']);
+    expect(beats[0].focus).toBeUndefined();
+  });
+});

@@ -1,0 +1,100 @@
+import { PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
+import { DEFAULT_AP_COSTS, entry } from '../../../state/encounter/plan-queue';
+import { Combatant } from '../../../state/encounter/encounter.model';
+import { Position } from '../../../state/map/map.state.model';
+import { makeAbility, makeCombatant } from '../../../testing/builders';
+import { HighlightInput, cellKey, computeHighlights, occupantsByCell, threatText } from './grid-highlights';
+
+describe('grid highlights (SPRINT_3M M2)', () => {
+  const hero = makeCombatant({ id: 'hero', characterName: 'Hero', movementRange: 2, maxAp: 4 });
+  const goblin = makeCombatant({ id: 'goblin', characterName: 'Goblin', combatantType: 'monster' });
+
+  const input = (overrides: Partial<HighlightInput> & { positions: Record<string, Position> }): HighlightInput => ({
+    width: 10, height: 10, combatants: [hero, goblin], shownPositions: overrides.positions, apCosts: DEFAULT_AP_COSTS,
+    mover: { combatant: hero, queue: [], moveType: 'move' }, showThreats: true, armed: null, hoveredId: null,
+    myPlans: {}, enemyPlans: {}, selectedPlan: [], ...overrides,
+  });
+  const keys = (set: Iterable<string>) => [...set].sort();
+
+  it("highlights the free cells within the mover's movement range, not its own cell or an occupied one", () => {
+    const hl = computeHighlights(input({ positions: { hero: { x: 0, y: 0 }, goblin: { x: 2, y: 2 } } }));
+    expect(keys(hl.inRange)).toEqual(keys(['1,0', '2,0', '0,1', '1,1', '2,1', '0,2', '1,2']));
+    expect(hl.classes['1,1']).toBe('in-range');
+    expect(hl.classes['2,2']).toBeUndefined();
+  });
+
+  it('measures from where the queued moves end, with the cells they used taken off', () => {
+    const queue: PlannedActionEntry[] = [entry('move', { targetCell: { x: 1, y: 0 } })];
+    const hl = computeHighlights(input({
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 9, y: 9 } },
+      mover: { combatant: hero, queue, moveType: 'move' },
+    }));
+    expect(keys(hl.inRange)).toEqual(keys(['0,0', '2,0', '0,1', '1,1', '2,1'])); // 1 cell left, from (1, 0)
+  });
+
+  it('shows no move range while an ability is armed, nor for a mover that is Rooted or out of AP', () => {
+    const positions = { hero: { x: 0, y: 0 }, goblin: { x: 9, y: 9 } };
+    const armed = { ability: makeAbility(), user: hero, queue: [] };
+    expect(computeHighlights(input({ positions, armed })).inRange.size).toBe(0);
+    const rooted: Combatant = { ...hero, blocks: [{ kind: 'move', conditionId: 'rooted', conditionName: 'Rooted' }] };
+    expect(computeHighlights(input({ positions, mover: { combatant: rooted, queue: [], moveType: 'move' } })).inRange.size).toBe(0);
+    const broke: Combatant = { ...hero, maxAp: 0 };
+    expect(computeHighlights(input({ positions, mover: { combatant: broke, queue: [], moveType: 'move' } })).inRange.size).toBe(0);
+  });
+
+  it('hatches move cells that step out of an enemy\'s reach, with who would strike in the tooltip', () => {
+    const hl = computeHighlights(input({ positions: { hero: { x: 1, y: 1 }, goblin: { x: 2, y: 1 } } }));
+    expect(hl.threatened.has('0,1')).toBeTrue();                     // leaves the goblin's reach
+    expect(hl.threatened.has('1,2')).toBeFalse();                    // still next to it
+    expect(hl.classes['0,1']).toBe('in-range threatened');
+    expect(hl.titles['0,1']).toBe(threatText(['Goblin']));
+    expect(computeHighlights(input({ positions: { hero: { x: 1, y: 1 }, goblin: { x: 2, y: 1 } }, showThreats: false })).threatened.size)
+      .toBe(0);                                                      // Disengage armed
+  });
+
+  it("highlights an armed ability's reach from where the user's moves end", () => {
+    const ability = makeAbility({ id: 'firebolt', targeting: { range: 2 } });
+    const hl = computeHighlights(input({
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 9, y: 9 } }, armed: { ability, user: hero, queue: [] },
+    }));
+    expect(hl.abilityRange.size).toBe(8);                            // the 3×3 corner minus the hero's cell
+    expect(hl.classes['2,2']).toBe('ability-range');
+  });
+
+  it("highlights where Dash can go, and Charge's expected run to the hovered target", () => {
+    const dash = makeAbility({ id: 'dash', move: { to: 'cell', maxCells: 2, usesMovementBudget: false }, targeting: { kind: 'self' } });
+    const dashHl = computeHighlights(input({
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 1, y: 1 } }, armed: { ability: dash, user: hero, queue: [] },
+    }));
+    expect(dashHl.abilityMove.has('2,2')).toBeTrue();
+    expect(dashHl.abilityMove.has('1,1')).toBeFalse();               // the goblin is there
+    expect(dashHl.abilityMove.has('3,0')).toBeFalse();               // too far
+
+    const charge = makeAbility({ id: 'charge', move: { to: 'target', maxCells: 4, usesMovementBudget: false }, targeting: { range: 5 } });
+    const chargeHl = computeHighlights(input({
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 4, y: 0 } }, armed: { ability: charge, user: hero, queue: [] }, hoveredId: 'goblin',
+    }));
+    expect(keys(chargeHl.chargePath)).toEqual(['1,0', '2,0', '3,0']);
+  });
+
+  it('marks ghost cells for queued moves, and numbers the selected queue\'s moves to free cells', () => {
+    const plan = [entry('move', { targetCell: { x: 3, y: 3 } }), entry('defend'), entry('move', { targetCell: { x: 4, y: 4 } })];
+    const hl = computeHighlights(input({
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 4, y: 4 } }, mover: null,
+      myPlans: { hero: plan }, enemyPlans: { goblin: [entry('move', { targetCell: { x: 5, y: 5 } })] }, selectedPlan: plan,
+    }));
+    expect(keys(hl.ghost)).toEqual(['3,3', '4,4']);
+    expect(keys(hl.enemyGhost)).toEqual(['5,5']);
+    expect(hl.ghostSteps).toEqual({ '3,3': 1 });                     // (4, 4) has a token on it
+    expect(hl.classes['5,5']).toBe('enemy-ghost');
+  });
+
+  it('finds the first combatant in order on each cell', () => {
+    const byCell = occupantsByCell([hero, goblin], { hero: { x: 2, y: 2 }, goblin: { x: 2, y: 2 } });
+    expect(byCell.get(cellKey(2, 2))?.id).toBe('hero');
+  });
+
+  it('names several provokers in one sentence', () => {
+    expect(threatText(['A', 'B', 'C'])).toBe('Provokes opportunity attacks from A, B and C (if they stay put). Disengage avoids it.');
+  });
+});

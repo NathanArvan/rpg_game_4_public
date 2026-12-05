@@ -290,8 +290,8 @@ describe('GridComponent', () => {
       const [first, second] = grid.tokens;
       expect(first.overlap).toBeUndefined();
       expect(second.overlap).toBe(1);
-      expect(grid.tokenTransform(first)).toBe('translate(65px, 65px)');
-      expect(grid.tokenTransform(second)).toBe('translate(73px, 57px)');
+      expect(grid.tokenTransform(first)).toBe('translate(68px, 68px)');
+      expect(grid.tokenTransform(second)).toBe('translate(76px, 60px)');
     });
   });
 

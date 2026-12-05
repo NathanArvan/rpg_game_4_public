@@ -1,0 +1,35 @@
+<div class="camera-ui camera-controls">
+  <button type="button" data-testid="camera-zoom-in" title="Zoom in (+)" (click)="zoomBy(1.25)">+</button>
+  <span class="zoom-level" data-testid="camera-zoom">{{ zoomPercent() }}%</span>
+  <button type="button" data-testid="camera-zoom-out" title="Zoom out (−)" (click)="zoomBy(0.8)">−</button>
+  <button type="button" data-testid="camera-fit" title="Fit the whole map" (click)="fit()">Fit</button>
+  <button type="button" data-testid="camera-center" title="Center on selected (C)" [disabled]="!selectedCell()"
+          (click)="centerOnSelected()">◎</button>
+  <button type="button" data-testid="camera-follow" [class.active]="follow()"
+          [title]="follow() ? 'Following playback: click to stop' : 'Not following playback: click to follow'"
+          (click)="toggleFollow()">🎥</button>
+</div>
+
+<div
+  #viewport
+  class="viewport"
+  data-testid="map-viewport"
+  [class.dragging]="dragging()"
+  (pointerdown)="onPointerDown($event)"
+  (wheel)="onWheel($event)">
+  <canvas #canvas class="map-canvas" aria-hidden="true"></canvas>
+
+  <div class="board-transform" [style.transform]="transform()">
+    <ng-content></ng-content>
+  </div>
+
+  @if (overflowsX()) {
+    <button type="button" class="camera-ui edge edge-left" title="Pan left (← / A)" (click)="panBy(1, 0)">‹</button>
+    <button type="button" class="camera-ui edge edge-right" title="Pan right (→ / D)" (click)="panBy(-1, 0)">›</button>
+  }
+  @if (overflowsY()) {
+    <button type="button" class="camera-ui edge edge-top" title="Pan up (↑ / W)" (click)="panBy(0, 1)">▲</button>
+    <button type="button" class="camera-ui edge edge-bottom" title="Pan down (↓ / S)" (click)="panBy(0, -1)">▼</button>
+  }
+
+</div>
