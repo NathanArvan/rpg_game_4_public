@@ -59,8 +59,8 @@ public sealed record PeriodicEffect(PeriodicKind Kind, DamageDie? Die, int Bonus
 /// </summary>
 /// <param name="Accuracy">Added to the d20 of the bearer's attacks (of <paramref name="AttackKind"/>).</param>
 /// <param name="Dodge">Added to the bearer's Dodge (against attacks of <paramref name="AttackKind"/>).</param>
-/// <param name="AttackKind">Which attacks <paramref name="Accuracy"/> and <paramref name="Dodge"/> apply to.</param>
-/// <param name="DamageDealt">Flat damage added to each of the bearer's hits.</param>
+/// <param name="AttackKind">Which attacks <paramref name="Accuracy"/>, <paramref name="Dodge"/> and <paramref name="DamageDealt"/> apply to.</param>
+/// <param name="DamageDealt">Flat damage added to each of the bearer's hits (of <paramref name="AttackKind"/>).</param>
 /// <param name="DamageTaken">Changes each hit the bearer takes.</param>
 /// <param name="Movement">± cells to the bearer's movement budget, from the next planning phase (3B.4 PR 3).</param>
 /// <param name="Ap">± AP to the bearer's AP budget, from the next planning phase (3B.4 PR 3).</param>
@@ -138,9 +138,13 @@ public static class ConditionMath
     public static int DodgeBonus(IReadOnlyList<ActiveCondition> conditions, AttackKind kind) =>
         kind == AttackKind.None ? 0 : conditions.Where(c => Matches(c.Definition.Modifiers.AttackKind, kind)).Sum(c => c.Definition.Modifiers.Dodge);
 
-    /// <summary>Flat damage added to each of the bearer's hits.</summary>
-    public static int DamageDealtBonus(IReadOnlyList<ActiveCondition> conditions) =>
-        conditions.Sum(c => c.Definition.Modifiers.DamageDealt);
+    /// <summary>
+    /// Flat damage added to each of the bearer's hits of <paramref name="kind"/>: a modifier's <see cref="Modifiers.AttackKind"/>
+    /// filters its damage too (Ravager's melee damage, SPRINT_3M M17). Attacks that can't miss count as any kind.
+    /// </summary>
+    public static int DamageDealtBonus(IReadOnlyList<ActiveCondition> conditions, AttackKind kind = AttackKind.None) =>
+        conditions.Where(c => kind == AttackKind.None || Matches(c.Definition.Modifiers.AttackKind, kind))
+            .Sum(c => c.Definition.Modifiers.DamageDealt);
 
     /// <summary>
     /// The damage of one hit after the target's damage-taken modifiers (C4): flat amounts are added, then the

@@ -1,0 +1,13 @@
+{
+  // Shared ley affinities for scenarios (3M.5), same shape as server/src/RpgGame.Api/Ley/affinities.json. Owned by these
+  // tests: retuning the shipped file doesn't change them. A scenario's own "affinities" block overrides an entry.
+  // perPower: the condition modifier vocabulary × the ley power, plus cooldownReduction and healingDone.
+  "affinities": [
+    { "id": "ravager",  "name": "Ravager",  "description": "+1 melee damage per power.", "perPower": { "damageDealt": 1, "attackKind": "melee" } },
+    { "id": "marksman", "name": "Marksman", "description": "+1 ranged accuracy per power.", "perPower": { "accuracy": 1, "attackKind": "ranged" } },
+    { "id": "adept",    "name": "Adept",    "description": "-1 cooldown per power (max -2, min 1).", "perPower": { "cooldownReduction": 1 } },
+    { "id": "mender",   "name": "Mender",   "description": "+1 healing per power.", "perPower": { "healingDone": 1 } },
+    { "id": "warden",   "name": "Warden",   "description": "+1 Dodge per power.", "perPower": { "dodge": 1 } },
+    { "id": "strider",  "name": "Strider",  "description": "+1 movement per power.", "perPower": { "movement": 1 } }
+  ]
+}

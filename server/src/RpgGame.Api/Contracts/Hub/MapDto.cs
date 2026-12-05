@@ -7,14 +7,14 @@ public record PositionDto(int X, int Y);
 /// <param name="MoveCost">Movement points to step in; null when it blocks movement.</param>
 public record TerrainTypeDto(string Code, string Name, int? MoveCost, bool BlocksMovement, bool BlocksSight);
 
-/// <summary>A ley point as authored in the map file (SPRINT_3M M15; filled from 3M PR 4).</summary>
+/// <summary>A ley point as authored in the map file (SPRINT_3M M15, 3M PR 4).</summary>
 /// <param name="Shape">"point", "area", "line" or "all".</param>
 /// <param name="At">Centre of a point or area.</param>
 /// <param name="Radius">Chebyshev radius of an area.</param>
 /// <param name="Path">Waypoints of a line.</param>
 public record LeyPointDto(string Id, string Shape, int Power, string? Aspect, PositionDto? At, int? Radius, List<PositionDto>? Path);
 
-/// <summary>The aspects and which pairs oppose each other (SPRINT_3M M15 (a); filled from 3M PR 4).</summary>
+/// <summary>The aspects and which pairs oppose each other (SPRINT_3M M15 (a), 3M PR 4).</summary>
 public record AspectsDto(List<string> Names, List<List<string>> Opposed);
 
 /// <summary>
@@ -26,8 +26,8 @@ public record AspectsDto(List<string> Names, List<List<string>> Opposed);
 /// <param name="Terrain">One row string per y, top first; one character per cell, a code from <see cref="TerrainTypes"/>.</param>
 /// <param name="TerrainTypes">The terrain table (codes, names, costs, flags).</param>
 /// <param name="Heights">Height of each cell, by row (3M PR 6); null for a flat map.</param>
-/// <param name="LeyPoints">The map's ley points (3M PR 4); empty until then.</param>
-/// <param name="Aspects">The aspect table (3M PR 4); null until then.</param>
+/// <param name="LeyPoints">The map's ley points as authored (3M PR 4); empty for none.</param>
+/// <param name="Aspects">The aspect table (3M PR 4): sent on every map.</param>
 public record MapDto(
     int GridWidth,
     int GridHeight,

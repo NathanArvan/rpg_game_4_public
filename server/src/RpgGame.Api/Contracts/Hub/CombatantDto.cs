@@ -18,4 +18,5 @@ public record CombatantDto(
     int MaxAp = 4,
     IReadOnlyList<AbilityDto>? Abilities = null,
     IReadOnlyList<ActiveConditionDto>? Conditions = null,
-    bool OpportunityAttacks = true);
+    bool OpportunityAttacks = true,
+    IReadOnlyList<LeyAffinityDto>? LeyAffinities = null);

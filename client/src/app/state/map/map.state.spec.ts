@@ -13,6 +13,27 @@ describe('MapState', () => {
     store = TestBed.inject(Store);
   });
 
+  describe('ley points (3M.5)', () => {
+    it('compiles the ley points with the server\'s aspect table', () => {
+      store.dispatch(new MapInitialized('enc-1', 5, 5, {}, {
+        leyPoints: [
+          { id: 'grove', shape: 'area', power: 2, aspect: 'life', at: { x: 2, y: 2 }, radius: 1, path: null },
+          { id: 'barrow', shape: 'point', power: 3, aspect: 'death', at: { x: 2, y: 2 }, radius: null, path: null },
+        ],
+        aspects: { names: ['life', 'death'], opposed: [['life', 'death']] },
+      }));
+      const field = store.selectSnapshot(MapState.leyField);
+      expect(field.size).toBe(9);
+      expect(field.get('2,2')).toEqual(jasmine.objectContaining({ power: 3, aspects: [{ name: 'death', power: 3 }] }));
+      expect(field.get('1,1')!.aspects).toEqual([{ name: 'life', power: 2 }]);
+    });
+
+    it('has an empty field without ley points', () => {
+      store.dispatch(new MapInitialized('enc-1', 5, 5, {}));
+      expect(store.selectSnapshot(MapState.leyField).size).toBe(0);
+    });
+  });
+
   describe('MapInitialized', () => {
     it('sets gridWidth, gridHeight, and positions', () => {
       const positions = { c1: { x: 3, y: 5 }, c2: { x: 10, y: 10 } };

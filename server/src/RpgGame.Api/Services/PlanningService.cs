@@ -186,13 +186,12 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         foreach (var entry in action.Actions)
             await ValidateActionEntry(entry, combatantId, activeEncounter);
 
-        // The map only matters for moves (bounds and the starting cell), including abilities that
-        // move (Dash, Charge; checked against the profile below).
+        // The map matters for moves (bounds and the starting cell), including abilities that move (Dash, Charge; checked
+        // against the profile below), and for Channeling where the queue starts (budgets, abilities that need it, 3M.5).
         var hasMove = action.Actions.Any(e => e.Type is "move" or "disengage" or "ability");
-        var map = hasMove
-            ? await redisState.GetMapAsync(encounterId)
-                ?? throw new GameActionException("Map data not found.", isActionRejected: true)
-            : null;
+        var map = await redisState.GetMapAsync(encounterId);
+        if (map is null && hasMove)
+            throw new GameActionException("Map data not found.", isActionRejected: true);
 
         var queue = action.Actions.Select(e => RulesWireMapping.ToPlannedAction(e)!).ToList();
         GridPosition? start = map is not null && map.Positions.TryGetValue(combatantId, out var current)

@@ -1,6 +1,8 @@
 import cases from '../../../../../contracts/plan-validation-cases.json';
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
-import { makeAbility } from '../../testing/builders';
+import { leyPointFromFile, makeAbility } from '../../testing/builders';
+import { compileLeyField, leyAt } from '../../rules/ley-field';
+import { blankGrid, gridFromTerrain } from '../../rules/pathfinder';
 import { Position } from '../map/map.state.model';
 import { entry, validatePlan } from './plan-queue';
 
@@ -20,6 +22,9 @@ interface SharedCase {
   conditions?: { name: string; movement?: number; ap?: number; blocks?: string[] }[];
   /** The map's terrain rows (3M.2); absent: the blank grid. */
   terrain?: string[];
+  /** Ley points (3M.5), as in a map file, and the planner's affinities (per power). */
+  leyPoints?: Parameters<typeof leyPointFromFile>[0][];
+  affinities?: { name: string; movement: number; ap: number }[];
   queue: string[];
   expect: { error?: string; ap?: number; cells?: number };
 }
@@ -30,6 +35,8 @@ interface LibraryAbility {
   move: AbilityDto['move'];
   /** 'prepared' for a prepared reaction (3B.6 PR 2); active otherwise. */
   activation?: string;
+  /** Only does anything while Channeling (3M.5). */
+  requiresChanneling?: boolean;
 }
 
 const file = cases as unknown as {
@@ -46,7 +53,7 @@ function toAbility(id: string): AbilityDto {
   if (!a) throw new Error(`ability '${id}' isn't in the library`);
   return makeAbility({
     id, name: a.name, apCost: a.apCost, cooldown: a.cooldown, targeting: { ...a.targeting }, move: a.move,
-    activation: a.activation ?? 'active',
+    activation: a.activation ?? 'active', requiresChanneling: a.requiresChanneling ?? false,
   });
 }
 
@@ -92,9 +99,15 @@ describe('validatePlan: shared plan-validation cases', () => {
         const by = firstBlocking(kind);
         return by ? [{ kind, conditionName: by.name }] : [];
       });
+      // So does Channeling where the queue starts (3M.5): affinities × the cell's power.
+      const grid = c.terrain ? gridFromTerrain(c.terrain) : blankGrid(file.grid.width, file.grid.height);
+      const ley = compileLeyField((c.leyPoints ?? []).map(leyPointFromFile), grid);
+      const power = (start && leyAt(ley, at(start))?.power) || 0;
+      const channel = (f: 'movement' | 'ap') => (c.affinities ?? []).reduce((n, a) => n + a[f], 0) * power;
       const result = validatePlan(c.queue.map(parse), {
-        maxAp: Math.max(0, (c.maxAp ?? file.defaults.maxAp) + sum(x => x.ap)),
-        movementRange: Math.max(0, (c.movementRange ?? file.defaults.movementRange) + sum(x => x.movement)),
+        maxAp: Math.max(0, (c.maxAp ?? file.defaults.maxAp) + sum(x => x.ap) + channel('ap')),
+        movementRange: Math.max(0, (c.movementRange ?? file.defaults.movementRange) + sum(x => x.movement) + channel('movement')),
+        ley,
         blocks,
         abilities: (c.abilities ?? []).map(toAbility),
         cooldowns: c.cooldowns ?? {},

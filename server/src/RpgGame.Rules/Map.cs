@@ -26,14 +26,42 @@ public sealed class BattleMap : IEquatable<BattleMap>
     public const char Wall = '#';
 
     private readonly bool[] _walls;
+    private readonly Dictionary<GridPosition, LeyCell> _ley;
 
-    private BattleMap(int width, int height, IReadOnlyList<string> terrain, bool[] walls)
+    private BattleMap(int width, int height, IReadOnlyList<string> terrain, bool[] walls,
+        IReadOnlyList<LeyPoint>? leyPoints = null, IReadOnlyList<LeyPointSpec>? leySpecs = null)
     {
         Width = width;
         Height = height;
         Terrain = terrain;
         _walls = walls;
+        LeyPoints = leyPoints ?? [];
+        LeySpecs = leySpecs ?? [];
+        _ley = LeyField.Compile(LeyPoints);
     }
+
+    /// <summary>The map's ley points (SPRINT_3M M15), cells expanded, in the order the map lists them.</summary>
+    public IReadOnlyList<LeyPoint> LeyPoints { get; }
+
+    /// <summary>The ley points as authored (shapes), the source of truth the Api stores and sends.</summary>
+    public IReadOnlyList<LeyPointSpec> LeySpecs { get; }
+
+    /// <summary>
+    /// The same map with these ley points (SPRINT_3M M15), expanded on its floor cells and compiled per cell with the
+    /// overlap rules (<see cref="LeyField.Compile"/>). Replaces any ley points it had.
+    /// </summary>
+    public BattleMap WithLeyPoints(IReadOnlyList<LeyPointSpec> specs)
+    {
+        ArgumentNullException.ThrowIfNull(specs);
+        var points = specs.Select(s => LeyPoint.FromSpec(s, this)).ToList();
+        return new BattleMap(Width, Height, Terrain, _walls, points, specs.ToList());
+    }
+
+    /// <summary>What ley energy surfaces at <paramref name="p"/> (power and aspects after overlaps), or null for none.</summary>
+    public LeyCell? LeyAt(GridPosition p) => _ley.GetValueOrDefault(p);
+
+    /// <summary>Whether any cell carries ley energy.</summary>
+    public bool HasLey => _ley.Count > 0;
 
     public int Width { get; }
     public int Height { get; }
@@ -97,7 +125,8 @@ public sealed class BattleMap : IEquatable<BattleMap>
     public bool HasWalls => _walls.Any(w => w);
 
     public bool Equals(BattleMap? other) =>
-        other is not null && Width == other.Width && Height == other.Height && Terrain.SequenceEqual(other.Terrain);
+        other is not null && Width == other.Width && Height == other.Height && Terrain.SequenceEqual(other.Terrain)
+        && LeySpecs.SequenceEqual(other.LeySpecs);
 
     public override bool Equals(object? obj) => Equals(obj as BattleMap);
 

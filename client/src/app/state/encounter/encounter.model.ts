@@ -1,4 +1,4 @@
-import { AbilityDto, ActiveConditionDto, ConditionBlockDto, PlannedActionEntry, TickResult } from '../../contracts/hub-contracts.generated';
+import { AbilityDto, ActiveConditionDto, ConditionBlockDto, LeyAffinityDto, PlannedActionEntry, TickResult } from '../../contracts/hub-contracts.generated';
 
 /** Where a combatant stands in the fight (3B.5). Anyone not standing is out of the fight. */
 export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead';
@@ -44,6 +44,8 @@ export interface Combatant {
   conditions: ActiveConditionDto[];
   /** Strikes enemies that step out of its reach (3B.6): the move preview's threats. */
   opportunityAttacks: boolean;
+  /** Ley affinities (3M.5): what Channeling a ley cell does for it (public for everyone until 3C). */
+  leyAffinities: LeyAffinityDto[];
 }
 
 /** Movement range for a combatant whose server DTO doesn't carry one (the 3A default). */

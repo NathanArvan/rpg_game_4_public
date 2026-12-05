@@ -134,7 +134,8 @@ public class ConditionCatalogTests : IDisposable
     [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": {} }""", "must change something")]
     [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "accuracy": 99 } }""", "'accuracy'")]
     [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "dodge": -1, "attackKind": "thrown" } }""", "'attackKind'")]
-    [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "damageDealt": 1, "attackKind": "melee" } }""", "only applies with 'accuracy' or 'dodge'")]
+    [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "movement": 1, "attackKind": "melee" } }""", "only applies with 'accuracy', 'dodge' or 'damageDealt'")]
+    [InlineData("""{ "id": "x", "name": "X", "harmful": false, "modifiers": { "dodge": 1, "cooldownReduction": 1 } }""", "only for ley affinities")]
     [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "damageTaken": { "percent": 150 } } }""", "'percent'")]
     [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "damageTaken": {} } }""", "needs a 'percent' or a 'flat'")]
     [InlineData("""{ "id": "x", "name": "X", "harmful": true, "modifiers": { "periodic": { "kind": "burn", "bonus": 1 } } }""", "periodic 'kind'")]
@@ -204,14 +205,18 @@ public class ConditionCatalogTests : IDisposable
     }
 
     [Fact]
-    public void ResonanceThresholdEffects_MustNameAConditionOrAReservedEffect()
+    public void ChanneledConditions_MustBeKnown_AndAreEmbedded()
     {
-        const string Bolt = """{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "resonanceScaling": { "flame": { "thresholdEffects": { "2": "ember", "3": "%EFFECT%" } } } }""";
-        Assert.Single(AbilityCatalog.Load(Write("abilities.json", $$"""{ "abilities": [ {{Bolt.Replace("%EFFECT%", "marked")}} ] }"""), Conditions()));
+        // 3M.5 (SPRINT_3M M18): a channeled block's apply_condition names a condition like any other, and gets a copy.
+        const string Bolt = """{ "id": "x", "name": "X", "ap": 1, "tags": ["flame"], "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 3, "aspect": "flame", "effects": [ { "kind": "apply_condition", "condition": "%EFFECT%", "duration": 1 } ] } }""";
+        var loaded = Assert.Single(AbilityCatalog.Load(Write("abilities.json", $$"""{ "abilities": [ {{Bolt.Replace("%EFFECT%", "marked")}} ] }"""), Conditions()));
+        var effect = Assert.Single(loaded.Channeled!.Effects);
+        Assert.Equal(("marked", true), (effect.Condition!.Id, effect.RequiresHit)); // needs a hit: the ability attacks
+        Assert.Equal((3, "flame"), (loaded.Channeled.MinPower, loaded.Channeled.Aspect));
 
         var path = Write("abilities.json", $$"""{ "abilities": [ {{Bolt.Replace("%EFFECT%", "burnin")}} ] }""");
         var ex = Assert.Throws<InvalidDataException>(() => AbilityCatalog.Load(path, Conditions()));
         Assert.Contains("abilities.json: x", ex.Message);
-        Assert.Contains("'burnin' isn't a condition", ex.Message);
+        Assert.Contains("unknown condition 'burnin'", ex.Message);
     }
 }

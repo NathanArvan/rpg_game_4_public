@@ -9,7 +9,7 @@ import { ResolutionPlaybackService } from '../../../../core/services/resolution-
 import { AbilityDto, ActiveConditionDto, AttackResult, CombatantDto, PlanningCombatantDto, QueuedActionDto, ResolutionPayload } from '../../../../contracts/hub-contracts.generated';
 import {
   makeAbility, makeActiveCondition, makeAttack, makeCombatantDto, makePayload, makePlanningCombatant, makeEffect, makeMove, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick,
-  makePreparedAbility, makeUnusedReaction, makeWatching,
+  makePreparedAbility, makeUnusedReaction, makeWatching, makeLeyAffinity, makeLeyPoint,
 } from '../../../../testing/builders';
 
 const ENCOUNTER_ID = 'preview-encounter-1';
@@ -76,7 +76,8 @@ const BUDGETS: Record<string, Partial<PlanningCombatantDto>> = {
 };
 
 const COMBATANTS_DTO: CombatantDto[] = [
-  makeCombatantDto({ id: 'c1', userId: USER_PLAYER, characterId: 'ch1', characterName: 'Zara Forge', currentHp: 8, maxHp: 10, profileId: 'bruiser', profileName: 'Bruiser', movementRange: 4, maxAp: 4 }),
+  makeCombatantDto({ id: 'c1', userId: USER_PLAYER, characterId: 'ch1', characterName: 'Zara Forge', currentHp: 8, maxHp: 10, profileId: 'bruiser', profileName: 'Bruiser', movementRange: 4, maxAp: 4,
+    leyAffinities: [makeLeyAffinity({ id: 'ravager', name: 'Ravager', description: '+1 melee damage per power.' })] }),
   makeCombatantDto({ id: 'c2', userId: 'user-player-2', characterId: 'ch2', characterName: 'Isolde Blade', currentHp: 4, maxHp: 6, profileId: 'scout', profileName: 'Scout', movementRange: 8, maxAp: 5 }),
   makeCombatantDto({ id: 'c3', userId: USER_MONSTER, characterName: 'Goblin 1', currentHp: 17, maxHp: 20, combatantType: 'monster', isAiControlled: true, profileId: 'grunt', profileName: 'Grunt', movementRange: 5, maxAp: 4 }),
   makeCombatantDto({ id: 'c4', userId: USER_MONSTER, characterName: 'Goblin 2', currentHp: 17, maxHp: 20, combatantType: 'monster', isAiControlled: false, profileId: 'brute', profileName: 'Brute', movementRange: 4, maxAp: 4 }),
@@ -108,6 +109,17 @@ const MOCK_TERRAIN: string[] = Array.from({ length: MOCK_MAP_HEIGHT }, (_, y) =>
     const fieldWall = y === 18 && x >= 20 && x <= 34 && x !== 27;
     return (hutWall && !hutDoor) || fieldWall ? '#' : '.';
   }).join(''));
+
+/**
+ * Mock ley points (3M.5): Zara Forge (a Ravager) stands on the raw heart, a flame forge by the far wall, and a life grove
+ * with a water stream running through it.
+ */
+const MOCK_LEY_POINTS = [
+  makeLeyPoint({ id: 'heart', at: { x: 8, y: 10 }, power: 3 }),
+  makeLeyPoint({ id: 'forge', shape: 'area', at: { x: 30, y: 21 }, radius: 1, power: 2, aspect: 'flame' }),
+  makeLeyPoint({ id: 'grove', shape: 'area', at: { x: 4, y: 20 }, radius: 2, power: 2, aspect: 'life' }),
+  makeLeyPoint({ id: 'stream', shape: 'line', at: null, path: [{ x: 0, y: 20 }, { x: 9, y: 20 }, { x: 14, y: 25 }], power: 1, aspect: 'water' }),
+];
 
 /** Earlier rounds' log, oldest line first. */
 const MOCK_FEED = [
@@ -237,7 +249,7 @@ export class EncounterPreviewComponent implements OnInit {
     this.store.dispatch(new EncounterStarted(ENCOUNTER_ID, COMBATANTS_DTO));
     // A map bigger than the screen, to try the camera (SPRINT_3M PR 1).
     this.store.dispatch(new MapInitialized(ENCOUNTER_ID, MOCK_MAP_WIDTH, MOCK_MAP_HEIGHT, MOCK_POSITIONS,
-      { mapId: 'preview', mapName: 'Preview Field', terrain: MOCK_TERRAIN }));
+      { mapId: 'preview', mapName: 'Preview Field', terrain: MOCK_TERRAIN, leyPoints: MOCK_LEY_POINTS }));
     this.store.dispatch(new PlanningPhaseStarted(4, 300, PLANNING_COMBATANTS));
     this.store.dispatch(new AddFeedBatch(MOCK_FEED));
     this.store.dispatch(new PlayerLockedIn('Isolde Blade'));

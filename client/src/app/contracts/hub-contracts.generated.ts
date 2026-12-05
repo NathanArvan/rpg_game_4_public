@@ -13,6 +13,24 @@ export interface AbilityDto {
   appliesConditions: AbilityConditionDto[] | null;
   activation: string;
   trigger: AbilityTriggerDto | null;
+  channeled: AbilityChanneledDto | null;
+  requiresChanneling: boolean;
+}
+
+export interface AbilityChanneledDto {
+  minPower: number;
+  aspect: string | null;
+  description: string;
+  appliesConditions: AbilityConditionDto[];
+}
+
+export interface LeyAffinityDto {
+  id: string;
+  name: string;
+  description: string;
+  perPower: ConditionModifiersDto;
+  cooldownReduction: number;
+  healingDone: number;
 }
 
 export interface AbilityTriggerDto {
@@ -70,6 +88,7 @@ export interface CombatantDto {
   abilities: AbilityDto[] | null;
   conditions: ActiveConditionDto[] | null;
   opportunityAttacks: boolean;
+  leyAffinities: LeyAffinityDto[] | null;
 }
 
 export interface ConditionDto {
@@ -262,6 +281,7 @@ export interface PlanningCombatantDto {
   baseMaxAp: number;
   blocks: ConditionBlockDto[] | null;
   opportunityAttacks: boolean;
+  leyAffinities: LeyAffinityDto[] | null;
 }
 
 export interface PlayerLockedInPayload {
@@ -393,6 +413,7 @@ export interface HealResult {
   targetStatus: string;
   wastedReason: string | null;
   feedText: string;
+  channelingHealing: number;
 }
 
 export interface MovementResult {
@@ -427,6 +448,7 @@ export interface AttackResult {
   moveBonus: number;
   conditionDamage: number;
   interceptedFromId: string | null;
+  channelingDamage: number;
 }
 
 export interface AttackRollDto {
@@ -436,6 +458,8 @@ export interface AttackRollDto {
   conditionAccuracy: number;
   conditionDodge: number;
   reactionDodge: number;
+  channelingAccuracy: number;
+  channelingDodge: number;
 }
 
 export interface EffectResult {

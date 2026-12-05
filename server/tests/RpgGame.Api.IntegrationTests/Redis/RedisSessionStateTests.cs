@@ -143,6 +143,43 @@ public class RedisSessionStateTests(RedisFixture redis)
     }
 
     [Fact]
+    public async Task Map_keeps_its_ley_points_as_authored()
+    {
+        // 3M.5 (SPRINT_3M M15): the ley points are copied into the entry as authored (shapes, not cells), and the Rules map
+        // is rebuilt from them.
+        var encounterId = RedisFixture.NewId();
+        var map = new MapEntry(6, 3, new Dictionary<string, Position> { ["c1"] = new(0, 0) }, [],
+            MapId: "spring", Terrain: ["......", "......", "......"],
+            LeyPoints:
+            [
+                new LeyPointEntry("heart", "point", 3, null, new Position(2, 1), null, null),
+                new LeyPointEntry("forge", "area", 2, "flame", new Position(4, 1), 1, null),
+                new LeyPointEntry("stream", "line", 1, "water", null, null, [new Position(0, 2), new Position(5, 2)]),
+            ]);
+
+        await redis.State.SetMapAsync(encounterId, map);
+
+        var read = (await redis.State.GetMapAsync(encounterId))!;
+        Assert.Equal(map.LeyPoints, read.LeyPoints, new LeyPointComparer());
+        var battleMap = read.ToBattleMap();
+        Assert.Equal(3, battleMap.LeyAt(new RpgGame.Rules.GridPosition(2, 1))!.Power);
+        Assert.Equal(["flame"], battleMap.LeyAt(new RpgGame.Rules.GridPosition(4, 2))!.Aspects.Select(a => a.Name)); // flame 2 beats water 1
+        Assert.Equal(["water"], battleMap.LeyAt(new RpgGame.Rules.GridPosition(0, 2))!.Aspects.Select(a => a.Name));
+        var json = (string)(await _db.StringGetAsync($"encounter:map:{encounterId}"))!;
+        Assert.Contains("\"leyPoints\":[{\"id\":\"heart\",\"shape\":\"point\",\"power\":3", json);
+    }
+
+    /// <summary>Records compare their path lists by reference; compare ley points by content.</summary>
+    private sealed class LeyPointComparer : IEqualityComparer<LeyPointEntry>
+    {
+        public bool Equals(LeyPointEntry? a, LeyPointEntry? b) =>
+            a is not null && b is not null && a with { Path = null } == b with { Path = null }
+            && (a.Path ?? []).SequenceEqual(b.Path ?? []);
+
+        public int GetHashCode(LeyPointEntry e) => e.Id.GetHashCode();
+    }
+
+    [Fact]
     public async Task Pending_monsters_keep_order_and_profile_and_are_cleared()
     {
         var sessionId = RedisFixture.NewId();

@@ -47,9 +47,11 @@ public class CombatProfileCatalogTests : IDisposable
         Assert.Equal(
             new CombatProfile(bruiser.MaxHp, bruiser.MovementRange, bruiser.Speed, bruiser.MeleeAccuracy,
                 bruiser.RangedAccuracy, bruiser.Dodge, DamageDie.Parse(bruiser.BaseDamage), bruiser.MaxAp),
-            rules with { Abilities = [] });
-        // The loadout (3B.3) is copied in full and reaches the rules engine.
+            rules with { Abilities = [], Affinities = [] });
+        // The loadout (3B.3) is copied in full and reaches the rules engine, and so are the ley affinities (3M.5).
         Assert.Equal(["power_strike", "cleave"], rules.Abilities.Select(a => a.Id));
+        Assert.Equal(["ravager"], rules.Affinities.Select(a => a.Id));
+        Assert.Equal(new Modifiers(DamageDealt: 1, AttackKind: AttackKindFilter.Melee), rules.Affinities[0].PerPower);
         Assert.NotSame(snapshot, bruiser.Snapshot());
         Assert.NotSame(snapshot.Abilities![0], bruiser.Snapshot().Abilities![0]);
     }
@@ -113,6 +115,29 @@ public class CombatProfileCatalogTests : IDisposable
         var path = Write($$"""{ "profiles": [ {{profile}} ] }""");
         var ex = Assert.Throws<InvalidDataException>(() => CombatProfileCatalog.Load(path));
         Assert.Contains("profiles.json", ex.Message);
+        Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void ShippedProfiles_HaveTheirLeyAffinities()
+    {
+        // 3M.5 (SPRINT_3M M17): Bruiser and Brute Ravager, Scout Marksman, Skirmisher Mender, Grunt none.
+        var catalog = TestProfiles.Catalog;
+        string Of(string id) => string.Join(",", catalog.Find(id)!.Affinities.Select(a => a.Id));
+        Assert.Equal(("ravager", "ravager", "marksman", "mender", ""),
+            (Of("bruiser"), Of("brute"), Of("scout"), Of("skirmisher"), Of("grunt")));
+        Assert.Null(catalog.Find("grunt")!.Snapshot().LeyAffinities); // stored only when there are some
+        Assert.Equal(["ravager"], catalog.Find("bruiser")!.Snapshot().LeyAffinities!.Select(a => a.Id));
+    }
+
+    [Theory]
+    [InlineData("\"leyAffinities\": [\"ravager\", \"ravager\"]", "listed twice")]
+    [InlineData("\"leyAffinities\": [\"brawler\"]", "unknown ley affinity 'brawler'")]
+    public void BadLeyAffinities_AreRejected(string field, string expected)
+    {
+        var path = Write($$"""{ "profiles": [ {{Defaults}}, { "id": "x", "name": "X", "hp": 1, "move": 1, "speed": 1, "dodge": 1, "damage": "d4", {{field}} } ] }""");
+        var ex = Assert.Throws<InvalidDataException>(() => CombatProfileCatalog.FromFile(path, affinities: TestProfiles.Catalog.Affinities));
+        Assert.Contains("x", ex.Message);
         Assert.Contains(expected, ex.Message);
     }
 

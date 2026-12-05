@@ -24,7 +24,7 @@ internal static class ResolutionFeedFormatter
             return $"{attackerName} {missVerb} {targetName} and misses";
         if (attack.FinishingBlow)
             return $"{attackerName} {attackVerb} {targetName} — finished off!";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed)
             return $"{attackerName} {attackVerb} {targetName} for {damage} — goes down!";
         if (attack.TargetDefeated)
@@ -52,7 +52,7 @@ internal static class ResolutionFeedFormatter
         var who = $"{reactorName}'s opportunity attack on {triggerName}";
         if (attack.Wasted) return $"{who} fails — {WastedReasonText(attack.WastedReason)}";
         if (!attack.Hit) return $"{who} misses";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed) return $"{who} hits for {damage} — goes down!";
         if (attack.TargetDefeated) return $"{who} hits for {damage} — defeated!";
         return $"{who} hits for {damage} (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
@@ -72,7 +72,7 @@ internal static class ResolutionFeedFormatter
     {
         var who = $"{attackerName}'s {abilityName}";
         var damage = (attack.MoveBonus > 0 ? $"{attack.Damage} damage (+{attack.MoveBonus} from moving)" : $"{attack.Damage} damage")
-            + ConditionSuffix(attack);
+            + ConditionSuffix(attack) + ChannelingSuffix(attack);
         if (attack.Wasted)
             return $"{who} on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
         if (!attack.Hit)
@@ -94,6 +94,14 @@ internal static class ResolutionFeedFormatter
         attack.ConditionDamage == 0 || !attack.Hit || attack.FinishingBlow ? ""
         : attack.ConditionDamage > 0 ? $" (+{attack.ConditionDamage} from conditions)"
         : $" ({attack.ConditionDamage} from conditions)";
+
+    /// <summary>
+    /// How much Channeling changed a hit (3M.5, SPRINT_3M M18 (d)): " (+3 channeling)", or nothing when it changed nothing,
+    /// so every line from before 3M.5 reads exactly as it did. Not part of the conditions suffix.
+    /// </summary>
+    private static string ChannelingSuffix(AttackOutcome attack) =>
+        attack.ChannelingDamage == 0 || !attack.Hit || attack.FinishingBlow ? ""
+        : $" ({attack.ChannelingDamage:+#;-#} channeling)";
 
     /// <summary>
     /// One condition on one target (3B.4): "Kestrel's Mark: Goblin is Marked until the end of next round",
@@ -160,7 +168,9 @@ internal static class ResolutionFeedFormatter
     /// The attacks it made have their own lines.
     /// </summary>
     public static string AbilityUse(AbilityUse use, string combatantName, string abilityName, IReadOnlyList<string> targetNames) =>
-        use.WastedReason == WastedReason.NoTargets
+        use.WastedReason == WastedReason.NotChanneling
+            ? $"{combatantName} uses {abilityName}, but isn't on a ley point"
+            : use.WastedReason == WastedReason.NoTargets
             ? $"{combatantName} uses {abilityName} — {WastedReasonText(use.WastedReason)}"
             : use.Wasted
             ? $"{combatantName} can't use {abilityName} — {WastedReasonText(use.WastedReason)}"
@@ -180,11 +190,13 @@ internal static class ResolutionFeedFormatter
         if (heal.TargetStatus == CombatantStatus.Dead)
             return $"{who} on {targetName} comes too late";
         var hp = $"(HP: {heal.TargetHpBefore} → {heal.TargetHpAfter})";
+        // A Mender's bonus (3M.5): "for 7 (+2 channeling)"; nothing when there's none, so older lines are unchanged.
+        var amount = heal.ChannelingHealing == 0 ? $"{heal.Amount}" : $"{heal.Amount} ({heal.ChannelingHealing:+#;-#} channeling)";
         if (heal.Revived)
-            return $"{who} heals {targetName} for {heal.Amount} {hp} — back on their feet!";
+            return $"{who} heals {targetName} for {amount} {hp} — back on their feet!";
         if (heal.TargetStatus != CombatantStatus.Standing)
-            return $"{who} heals {targetName} for {heal.Amount} {hp}, but they stay down";
-        return $"{who} heals {targetName} for {heal.Amount} {hp}";
+            return $"{who} heals {targetName} for {amount} {hp}, but they stay down";
+        return $"{who} heals {targetName} for {amount} {hp}";
     }
 
     /// <param name="targetName">Stabilize: the target's name.</param>
@@ -214,6 +226,7 @@ internal static class ResolutionFeedFormatter
         WastedReason.NoTargets => "no targets in range",
         WastedReason.Missed => "the attack missed",
         WastedReason.NoLineOfSight => "no line of sight",
+        WastedReason.NotChanneling => "not on a ley point",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 }

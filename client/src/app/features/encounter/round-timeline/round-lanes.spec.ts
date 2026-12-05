@@ -2,7 +2,7 @@ import { AttackResult, CombatantQueueDto, HealResult, MovementResult, QueuedActi
 import {
   makeAbilityUse, makeAttack, makeBlocked, makeConditionResult, makeEffect, makeHeal, makeMove, makePayload, makePlanningCombatant, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick, makeUnusedReaction, makeWatching,
 } from '../../../testing/builders';
-import { buildLanes } from './round-lanes';
+import { attackDetail, buildLanes, healDetail } from './round-lanes';
 
 const q = (id: string, maxAp: number, ...actions: [string, number, string?][]): CombatantQueueDto => makeQueue({
   combatantId: id, maxAp,
@@ -208,6 +208,16 @@ describe('buildLanes: movement abilities (3B.3)', () => {
     expect(lanes[0].slots[0].detail).toBe('Mark: G is Marked until end of next round. G is still Exposed, now for 2 more rounds.');
     expect(lanes[1].slots[0].detail).toBe(
       'F → G: rolled 8 + 2 (+2 from conditions) = 10 vs dodge 7 (-3 from conditions), hit for 6, incl. +2 from conditions (G now 14 HP).');
+  });
+
+  it("calls out Channeling's share of a roll, damage and a heal (3M.5)", () => {
+    const attack = makeAttack({
+      attackerId: 'B', targetId: 'G', targetName: 'G', hit: true, damage: 8, targetNewHp: 12, channelingDamage: 3,
+      roll: makeRoll({ d20: 10, accuracy: 5, targetDodge: 12, channelingAccuracy: 3, channelingDodge: 2 }),
+    });
+    expect(attackDetail('B', attack)).toBe('B → G: rolled 10 + 5 (+3 Channeling) = 15 vs dodge 12 (+2 Channeling), hit for 8 (+3 Channeling) (G now 12 HP).');
+    expect(healDetail('M', makeHeal({ targetName: 'H', amount: 7, targetNewHp: 12, channelingHealing: 2 })))
+      .toBe('M → H: healed 7 (+2 Channeling) (H now 12 HP).');
   });
 
   describe('reactions (3B.6)', () => {

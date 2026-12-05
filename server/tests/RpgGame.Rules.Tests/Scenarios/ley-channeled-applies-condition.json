@@ -1,0 +1,64 @@
+{
+  // M18, M19: Firebolt's channeled block (flame, min power 3) adds Burning for 2 on a hit. No affinity needed: anyone on a ley cell Channels it.
+  "description": "Ley: Firebolt from a flame 3 ley point burns for 2 rounds instead of 1",
+  "leyPoints": [
+    {
+      "id": "forge",
+      "shape": "point",
+      "at": [
+        1,
+        1
+      ],
+      "power": 3,
+      "aspect": "flame"
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Mage",
+      "side": "party",
+      "at": [
+        1,
+        1
+      ],
+      "abilities": [
+        "ley_firebolt"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "hp": 30,
+      "at": [
+        6,
+        1
+      ]
+    }
+  ],
+  "plans": {
+    "Mage": [
+      "ability ley_firebolt Goblin"
+    ]
+  },
+  "dice": [
+    12,
+    4,
+    2
+  ],
+  "expect": {
+    "hp": {
+      "Goblin": 23
+    },
+    "conditions": {
+      "Goblin": {
+        "burning": 1
+      }
+    },
+    "events": [
+      "t1 Mage ley_firebolt Goblin: hit 5",
+      "t1 Mage ley_firebolt Goblin: burning applied (1)",
+      "t1 Mage ley_firebolt Goblin: burning refreshed (2)",
+      "end Goblin burning: -2"
+    ]
+  }
+}

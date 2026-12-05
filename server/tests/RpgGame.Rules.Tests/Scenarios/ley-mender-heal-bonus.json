@@ -1,0 +1,59 @@
+{
+  "description": "Ley: a Mender on a raw power-2 ley point heals +2 more (3 + 2 + 2 channeling); raw energy has no life aspect, so no Regenerating",
+  "leyPoints": [
+    {
+      "id": "spring",
+      "shape": "point",
+      "at": [
+        2,
+        2
+      ],
+      "power": 2
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Mira",
+      "side": "party",
+      "at": [
+        2,
+        2
+      ],
+      "abilities": [
+        "ley_mend"
+      ],
+      "leyAffinities": [
+        "mender"
+      ]
+    },
+    {
+      "id": "Hero",
+      "side": "party",
+      "hp": 5,
+      "maxHp": 20,
+      "at": [
+        3,
+        2
+      ]
+    }
+  ],
+  "plans": {
+    "Mira": [
+      "ability ley_mend Hero"
+    ]
+  },
+  "dice": [
+    3
+  ],
+  "expect": {
+    "hp": {
+      "Hero": 12
+    },
+    "conditions": {
+      "Hero": {}
+    },
+    "events": [
+      "t1 Mira ley_mend Hero: +7 (+2 channeling)"
+    ]
+  }
+}

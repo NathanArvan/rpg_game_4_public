@@ -25,19 +25,26 @@ internal static class CombatantDtos
         CombatProfileMapping.MaxAp(c.Profile),
         Abilities(c.Profile),
         [],
-        CombatProfileMapping.OpportunityAttacks(c.Profile));
+        CombatProfileMapping.OpportunityAttacks(c.Profile),
+        LeyAffinities(c.Profile));
 
     /// <param name="cooldowns">Abilities on cooldown at the start of the planning phase (3B.3); null = none.</param>
     /// <param name="conditions">Conditions at the start of the planning phase (3B.4); null = none.</param>
+    /// <param name="position">Where it stands as the planning phase opens, and <paramref name="map"/> the battlefield: Channeling
+    /// a ley cell there changes the round's budgets (3M.5, SPRINT_3M M16). Either null: no Channeling.</param>
     public static PlanningCombatantDto Planning(
         EncounterCombatant c, int currentHp, CombatantStatus status = CombatantStatus.Standing, int bleedoutRoundsLeft = 0,
-        IReadOnlyDictionary<string, int>? cooldowns = null, IReadOnlyList<ActiveConditionValues>? conditions = null)
+        IReadOnlyDictionary<string, int>? cooldowns = null, IReadOnlyList<ActiveConditionValues>? conditions = null,
+        GridPosition? position = null, BattleMap? map = null)
     {
         conditions ??= [];
         // Budgets and blocks for the round this planning phase opens (3B.4 PR 3, SPRINT_3B4 C6): worked out here
         // once, so the client shows and checks the server's numbers instead of recomputing them.
-        var rulesProfile = CombatProfileMapping.ToRules(c.Profile);
+        var rulesProfile = CombatProfileMapping.ToRules(c.Profile, c.CombatantType);
         var rulesConditions = conditions.Select(ConditionMapping.ToRules).ToList();
+        var budget = map is null || status != CombatantStatus.Standing
+            ? rulesConditions
+            : Channeling.WithBudget(rulesConditions, rulesProfile, position, map);
         return new(
         c.Id.ToString(),
         c.UserId,
@@ -49,8 +56,8 @@ internal static class CombatantDtos
         c.IsAiControlled,
         c.Profile?.ProfileId ?? "",
         c.Profile?.ProfileName ?? "",
-        ConditionMath.EffectiveMovementRange(rulesProfile, rulesConditions),
-        ConditionMath.EffectiveMaxAp(rulesProfile, rulesConditions),
+        ConditionMath.EffectiveMovementRange(rulesProfile, budget),
+        ConditionMath.EffectiveMaxAp(rulesProfile, budget),
         RulesWireMapping.ToWire(status),
         bleedoutRoundsLeft,
         Abilities(c.Profile),
@@ -59,8 +66,14 @@ internal static class CombatantDtos
         CombatProfileMapping.MovementRange(c.Profile),
         CombatProfileMapping.MaxAp(c.Profile),
         Blocks(rulesConditions),
-        CombatProfileMapping.OpportunityAttacks(c.Profile));
+        CombatProfileMapping.OpportunityAttacks(c.Profile),
+        LeyAffinities(c.Profile));
     }
+
+    /// <summary>The combatant's ley affinities (3M.5), for tooltips and the client's Channeling preview; none on older rows.</summary>
+    public static List<LeyAffinityDto> LeyAffinities(CombatProfileValues? profile) =>
+        (profile?.LeyAffinities ?? []).Select(a => new LeyAffinityDto(
+            a.Id, a.Name, a.Description, Modifiers(a.PerPower), a.CooldownReduction, a.HealingDone)).ToList();
 
     /// <summary>What the conditions stop the combatant doing (3B.4 PR 3): "all" and/or "move", with the condition that does it.</summary>
     public static List<ConditionBlockDto> Blocks(IReadOnlyList<ActiveCondition> conditions)
@@ -91,7 +104,28 @@ internal static class CombatantDtos
         a.Effects.Where(e => e.Kind == "apply_condition" && e.Condition is not null)
             .Select(e => new AbilityConditionDto(Condition(e.Condition!), e.Duration, e.RequiresHit)).ToList(),
         a.Activation,
-        a.Trigger is { } t ? new AbilityTriggerDto(t.Kind, t.Range, t.AttackKind, TriggerDescription(t)) : null);
+        a.Trigger is { } t ? new AbilityTriggerDto(t.Kind, t.Range, t.AttackKind, TriggerDescription(t)) : null,
+        a.Channeled is { } ch ? new AbilityChanneledDto(ch.MinPower, ch.Aspect, ChanneledDescription(ch),
+            ch.Effects.Where(e => e.Kind == "apply_condition" && e.Condition is not null)
+                .Select(e => new AbilityConditionDto(Condition(e.Condition!), e.Duration, e.RequiresHit)).ToList()) : null,
+        a.RequiresChanneling);
+
+    /// <summary>
+    /// What an ability's channeled effects do, in words, for tooltips (3M.5): "On flame ley energy of power 3+: Burning until the
+    /// end of the round after next".
+    /// </summary>
+    public static string ChanneledDescription(AbilityChanneledValues ch)
+    {
+        var where = ch.Aspect is { } aspect ? $"On {aspect} ley energy of power {ch.MinPower}+" : $"On ley energy of power {ch.MinPower}+";
+        var parts = ch.Effects.Select(e => e.Kind switch
+        {
+            "apply_condition" when e.Condition is { } c => $"{c.Name} {ResolutionFeedFormatter.Duration(e.Duration)}",
+            "attack" => $"{(e.Damage?.Die is null or "weapon" ? "weapon" : e.Damage.Die)}{(e.Damage?.Bonus is > 0 ? $" + {e.Damage.Bonus}" : "")} damage",
+            "heal" => $"heals {e.Amount?.Die}{(e.Amount?.Bonus is > 0 ? $" + {e.Amount.Bonus}" : "")}",
+            _ => e.Kind,
+        });
+        return $"{where}: {string.Join(", ", parts)}";
+    }
 
     /// <summary>A prepared ability's trigger in words, for tooltips (3B.6): "Reacts when an enemy steps into reach".</summary>
     public static string TriggerDescription(AbilityTriggerValues t) => t.Kind switch
@@ -107,11 +141,12 @@ internal static class CombatantDtos
         new(Condition(a.Condition), a.RoundsLeft, a.SourceId);
 
     public static ConditionDto Condition(ConditionValues c) => new(
-        c.Id, c.Name, c.Description, c.Harmful, c.Tags,
-        new ConditionModifiersDto(
-            c.Modifiers.Accuracy, c.Modifiers.Dodge, c.Modifiers.AttackKind, c.Modifiers.DamageDealt,
-            c.Modifiers.DamageTaken is { } t ? new ConditionDamageTakenDto(t.Percent, t.Flat, t.Tags) : null,
-            c.Modifiers.Movement, c.Modifiers.Ap,
-            c.Modifiers.Periodic is { } p ? new ConditionPeriodicDto(p.Kind, p.Die, p.Bonus) : null,
-            c.Modifiers.Blocks));
+        c.Id, c.Name, c.Description, c.Harmful, c.Tags, Modifiers(c.Modifiers));
+
+    public static ConditionModifiersDto Modifiers(ModifierValues m) => new(
+        m.Accuracy, m.Dodge, m.AttackKind, m.DamageDealt,
+        m.DamageTaken is { } t ? new ConditionDamageTakenDto(t.Percent, t.Flat, t.Tags) : null,
+        m.Movement, m.Ap,
+        m.Periodic is { } p ? new ConditionPeriodicDto(p.Kind, p.Die, p.Bonus) : null,
+        m.Blocks);
 }

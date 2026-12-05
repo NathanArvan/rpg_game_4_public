@@ -1,0 +1,47 @@
+{
+  // Ley affinities (3M.5, docs/design/LEY_LINES.md §5, SPRINT_3M M17). A combat profile's "leyAffinities" lists these
+  // ids; a combatant standing on a ley cell is Channeling it, and each of its affinities applies its "perPower" numbers
+  // times the ley power (a cell's power, or for an ability tagged with an aspect in the cell, that aspect's power + 1,
+  // max 4). Several affinities add up. No affinities: ley energy does nothing for that combatant.
+  //
+  //   perPower   the condition modifier vocabulary (conditions.json): accuracy, dodge, attackKind ("melee" / "ranged"
+  //              filters accuracy, dodge and damageDealt), damageDealt, damageTaken, movement, ap (movement and AP from
+  //              where it stands at the start of the round), periodic; plus
+  //              cooldownReduction  rounds off an ability's cooldown when its tick is reached on a ley cell (total max 2;
+  //                                 a cooldown never goes below 1)
+  //              healingDone        added to each heal effect of an ability (not periodic healing or Stabilize)
+  //
+  // All +1 per power for now; tuned with play.
+  "affinities": [
+    {
+      "id": "ravager", "name": "Ravager",
+      "description": "Ley energy floods your strikes: +1 melee damage per power.",
+      "perPower": { "damageDealt": 1, "attackKind": "melee" }
+    },
+    {
+      "id": "marksman", "name": "Marksman",
+      "description": "Ley energy steadies your aim: +1 ranged accuracy per power.",
+      "perPower": { "accuracy": 1, "attackKind": "ranged" }
+    },
+    {
+      "id": "adept", "name": "Adept",
+      "description": "Ley energy recharges your abilities: -1 cooldown per power on abilities used while Channeling (max -2, never below 1).",
+      "perPower": { "cooldownReduction": 1 }
+    },
+    {
+      "id": "mender", "name": "Mender",
+      "description": "Ley energy flows through your healing: +1 healing per power.",
+      "perPower": { "healingDone": 1 }
+    },
+    {
+      "id": "warden", "name": "Warden",
+      "description": "Ley energy shields you: +1 Dodge per power.",
+      "perPower": { "dodge": 1 }
+    },
+    {
+      "id": "strider", "name": "Strider",
+      "description": "Ley energy carries you: +1 movement per power, from where you start the round.",
+      "perPower": { "movement": 1 }
+    }
+  ]
+}

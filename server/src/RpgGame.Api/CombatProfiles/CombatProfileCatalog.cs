@@ -1,4 +1,5 @@
 using RpgGame.Api.Abilities;
+using RpgGame.Api.Ley;
 using RpgGame.Domain.Entities;
 using RpgGame.Rules;
 using System.Text.Json;
@@ -32,6 +33,12 @@ public sealed record CombatProfileDefinition(
     /// <summary>Makes passive opportunity attacks (3B.6). Stored only when false, so ordinary rows stay as they were.</summary>
     public bool OpportunityAttacks { get; init; } = true;
 
+    /// <summary>Ley affinity ids from <c>Ley/affinities.json</c> (3M.5, SPRINT_3M M17).</summary>
+    public IReadOnlyList<string> AffinityIds { get; init; } = [];
+
+    /// <summary>The affinities' full definitions, filled in by <see cref="CombatProfileCatalog"/> from <see cref="AffinityIds"/>.</summary>
+    public IReadOnlyList<AffinityValues> Affinities { get; init; } = [];
+
     /// <summary>A fresh copy of these values to store on a combatant.</summary>
     public CombatProfileValues Snapshot() => new()
     {
@@ -48,6 +55,8 @@ public sealed record CombatProfileDefinition(
         Abilities = Abilities.Select(a => a.Copy()).ToList(),
         ConditionResist = ConditionResist,
         OpportunityAttacks = OpportunityAttacks ? null : false,
+        // Stored only when there are some, so ordinary rows stay as they were.
+        LeyAffinities = Affinities.Count == 0 ? null : Affinities.Select(a => a.Copy()).ToList(),
     };
 }
 
@@ -78,13 +87,18 @@ public sealed class CombatProfileCatalog
     private readonly Dictionary<string, CombatProfileDefinition> _byId;
 
     /// <param name="abilities">Where the profiles' ability ids are looked up (3B.3). Null: no abilities exist.</param>
-    public CombatProfileCatalog(IReadOnlyList<CombatProfileDefinition> profiles, AbilityCatalog? abilities = null)
+    /// <param name="affinities">Where the profiles' ley affinity ids are looked up (3M.5). Null: no affinities exist.</param>
+    public CombatProfileCatalog(
+        IReadOnlyList<CombatProfileDefinition> profiles, AbilityCatalog? abilities = null, AffinityCatalog? affinities = null)
     {
         Abilities = abilities ?? AbilityCatalog.Empty;
+        Affinities = affinities ?? AffinityCatalog.Empty;
         // Resolve each loadout once; every snapshot copies these definitions.
         profiles = profiles.Select(p => p with
         {
             Abilities = Abilities.Resolve(p.AbilityIds ?? [],
+                message => new InvalidDataException($"Combat profiles: {p.Id}: {message}")),
+            Affinities = Affinities.Resolve(p.AffinityIds,
                 message => new InvalidDataException($"Combat profiles: {p.Id}: {message}")),
         }).ToList();
 
@@ -98,14 +112,20 @@ public sealed class CombatProfileCatalog
         All = profiles;
     }
 
-    public static CombatProfileCatalog FromFile(string path, AbilityCatalog? abilities = null) => new(Load(path), abilities);
+    public static CombatProfileCatalog FromFile(string path, AbilityCatalog? abilities = null, AffinityCatalog? affinities = null) =>
+        new(Load(path), abilities, affinities);
 
-    /// <summary>The shipped profiles, with their abilities from <c>Abilities/abilities.json</c>.</summary>
+    /// <summary>The shipped profiles, with their abilities from <c>Abilities/abilities.json</c> and their ley affinities from
+    /// <c>Ley/affinities.json</c>.</summary>
     public static CombatProfileCatalog FromAppDirectory() =>
-        FromFile(Path.Combine(AppContext.BaseDirectory, "CombatProfiles", "profiles.json"), AbilityCatalog.FromAppDirectory());
+        FromFile(Path.Combine(AppContext.BaseDirectory, "CombatProfiles", "profiles.json"), AbilityCatalog.FromAppDirectory(),
+            AffinityCatalog.FromAppDirectory());
 
     /// <summary>The ability catalog loadouts come from (battle presets use it for their overrides).</summary>
     public AbilityCatalog Abilities { get; }
+
+    /// <summary>The ley affinity catalog profiles' affinities come from (battle presets use it for their overrides).</summary>
+    public AffinityCatalog Affinities { get; }
 
     /// <summary>Profiles in file order.</summary>
     public IReadOnlyList<CombatProfileDefinition> All { get; }
@@ -164,6 +184,7 @@ public sealed class CombatProfileCatalog
         {
             ConditionResist = p.ConditionResist ?? 0,
             OpportunityAttacks = p.OpportunityAttacks ?? true,
+            AffinityIds = p.LeyAffinities?.Select(id => id.Trim()).ToList() ?? [],
         };
     }
 
@@ -189,6 +210,7 @@ public sealed class CombatProfileCatalog
         public List<string>? Abilities { get; set; }
         public int? ConditionResist { get; set; }
         public bool? OpportunityAttacks { get; set; }
+        public List<string>? LeyAffinities { get; set; }
     }
 }
 
@@ -206,6 +228,7 @@ internal static class CombatProfileMapping
             Abilities = v?.Abilities?.Select(AbilityMapping.ToRules).ToList() ?? [],
             ConditionResist = ConditionResist(v),
             OpportunityAttacks = OpportunityAttacks(v),
+            Affinities = v?.LeyAffinities?.Select(AffinityMapping.ToRules).ToList() ?? [],
         };
 
     /// <summary>Rows from before 3B.6 have no OpportunityAttacks: they make them.</summary>

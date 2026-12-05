@@ -62,10 +62,12 @@ public class AiPlanningService(
         var emptyPlan = JsonSerializer.Serialize(new PlannedActionArray([]), _jsonOptions);
 
         var lockedIn = new List<AiLockIn>();
+        var map = loaded.Map.ToBattleMap();
         foreach (var (id, record) in loaded.Records)
         {
             var state = record.State;
-            if (state.IsDefeated || !ConditionMath.CannotAct(state.Profile, state.Conditions)) continue;
+            // Channeling where it stands can add AP (3M.5), so it counts toward whether it can act.
+            if (state.IsDefeated || !ConditionMath.CannotAct(state.Profile, Channeling.WithBudget(state, map))) continue;
             if (await redisState.IsLockedInAsync(encounterIdStr, id)) continue;
             await redisState.SetPlannedActionAsync(encounterIdStr, id, emptyPlan);
             lockedIn.Add(new AiLockIn(id, state.Name));

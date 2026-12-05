@@ -98,6 +98,7 @@ export class GameHubService {
           {
             mapId: payload.map.mapId, mapName: payload.map.mapName, terrain: payload.map.terrain,
             terrainTypes: payload.map.terrainTypes, leyPoints: payload.map.leyPoints, heights: payload.map.heights,
+            aspects: payload.map.aspects,
           },
         ));
       }

@@ -192,6 +192,26 @@ test('Ruins: a target behind a pillar is greyed, and a shot at it is wasted with
   await expect(feedEntries(page).filter({ hasText: "Scout's attack on Lookout fails — no line of sight" })).toHaveCount(1, { timeout: 20_000 });
 });
 
+test('Ley Points: the Bruiser Channels the heart and hits the Thrall for "+3 channeling" (3M PR 4)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Ley Points');
+  await fitMap(page);
+
+  // The Bruiser (a Ravager) starts on the heart (12,9), a raw power-3 ley point, next to the Thrall (13,9), whose Dodge 1
+  // means the Bruiser's melee always hits.
+  const actionBar = page.locator('.action-bar');
+  await expect(actionBar).toContainText('Planning for Bruiser');
+  await expect(page.getByTestId('channeling-note')).toContainText('⚡ Channeling Heart (Ravager): +3 melee damage');
+  await expect(cell(page, 12, 9)).toHaveAttribute('title', /Heart — raw ley energy, power 3/);
+  await expect(page.locator('app-encounter-tracker tr', { hasText: 'Bruiser' })).toContainText('Channeling: Ravager');
+
+  await tokenAt(page, 13, 9).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Melee Attack on Thrall');
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser strikes Thrall for' }).filter({ hasText: '(+3 channeling)' }))
+    .toHaveCount(1, { timeout: 20_000 });
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

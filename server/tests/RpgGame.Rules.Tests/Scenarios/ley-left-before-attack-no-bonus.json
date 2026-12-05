@@ -1,0 +1,62 @@
+{
+  // M16: attacks use where the attacker stands after the tick's Movement phase. A Charge off the heart strikes from off it.
+  "description": "Ley: a Ravager charging off the heart gets the charge bonus but no channeling",
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 3
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Bruiser",
+      "side": "party",
+      "at": [
+        5,
+        5
+      ],
+      "abilities": [
+        "charge"
+      ],
+      "leyAffinities": [
+        "ravager"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        9,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Bruiser": [
+      "ability charge Goblin"
+    ]
+  },
+  "dice": [
+    14,
+    5
+  ],
+  "expect": {
+    "positions": {
+      "Bruiser": [
+        8,
+        5
+      ]
+    },
+    "hp": {
+      "Goblin": 12
+    },
+    "events": [
+      "t1 Bruiser charge Goblin: hit 8 (+3 moved)"
+    ]
+  }
+}

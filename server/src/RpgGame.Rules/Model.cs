@@ -115,6 +115,12 @@ public sealed record CombatProfile(
     /// </summary>
     public bool OpportunityAttacks { get; init; } = true;
 
+    /// <summary>
+    /// The combatant's ley affinities (3M.5, SPRINT_3M M17): what Channeling a ley cell does for it. Full definitions, copied
+    /// in when the combatant was created. None = ley energy does nothing for it.
+    /// </summary>
+    public IReadOnlyList<AffinityDefinition> Affinities { get; init; } = [];
+
     /// <summary>The loadout's ability with this id, or null.</summary>
     public AbilityDefinition? FindAbility(string? id) =>
         id is null ? null : Abilities.FirstOrDefault(a => a.Id == id);
@@ -127,7 +133,7 @@ public sealed record CombatProfile(
         && Dodge == other.Dodge && BaseDamage == other.BaseDamage && MaxAp == other.MaxAp
         && CanBeDowned == other.CanBeDowned && ConditionResist == other.ConditionResist
         && OpportunityAttacks == other.OpportunityAttacks
-        && Abilities.SequenceEqual(other.Abilities);
+        && Abilities.SequenceEqual(other.Abilities) && Affinities.SequenceEqual(other.Affinities);
 
     public override int GetHashCode() =>
         HashCode.Combine(MaxHp, MovementRange, Speed, MeleeAccuracy, RangedAccuracy, Dodge, BaseDamage, HashCode.Combine(MaxAp, CanBeDowned, Abilities.Count));

@@ -197,8 +197,22 @@ public sealed record ModifyIncomingEffect(int Dodge) : AbilityEffect;
 /// </summary>
 public sealed record RedirectEffect : AbilityEffect;
 
+/// <summary>
+/// Extra effects an ability gains when its user is Channeling strong enough ley energy (SPRINT_3M M18): a power for that
+/// action (<see cref="Channeling.PowerFor"/>) of at least <paramref name="MinPower"/>, and <paramref name="Aspect"/> in the
+/// cell if one is given. They resolve as the ability's own effects do, after them.
+/// </summary>
+public sealed record ChanneledEffects(int MinPower, string? Aspect, IReadOnlyList<AbilityEffect> Effects)
+{
+    public bool Equals(ChanneledEffects? other) =>
+        other is not null && MinPower == other.MinPower && Aspect == other.Aspect && Effects.SequenceEqual(other.Effects);
+
+    public override int GetHashCode() => HashCode.Combine(MinPower, Aspect, Effects.Count);
+}
+
 /// <param name="Cooldown">Rounds the ability can't be planned after the round it was used (0 = none).</param>
-/// <param name="Tags">Mechanic tags (melee, ranged, spell, …) and resonance tags (flame, holy, …).</param>
+/// <param name="Tags">Mechanic tags (melee, ranged, spell, …) and aspect tags (flame, holy, …: a ley point of that aspect
+/// counts one power higher for it, L10).</param>
 /// <param name="Charges">Uses per encounter. Reserved; not implemented yet.</param>
 public sealed record AbilityDefinition(
     string Id,
@@ -214,6 +228,15 @@ public sealed record AbilityDefinition(
     /// <summary>What sets off a <see cref="AbilityActivation.Prepared"/> ability (3B.6); null for an active one.</summary>
     public ReactionTrigger? Trigger { get; init; }
 
+    /// <summary>Effects it gains while its user Channels strong enough ley energy (SPRINT_3M M18), or null.</summary>
+    public ChanneledEffects? Channeled { get; init; }
+
+    /// <summary>
+    /// It only does anything while Channeling (SPRINT_3M M18): its effects are in <see cref="Channeled"/>; at resolution it
+    /// is wasted (<see cref="WastedReason.NotChanneling"/>) unless they trigger, and planning needs its user on a ley cell.
+    /// </summary>
+    public bool RequiresChanneling { get; init; }
+
     /// <summary>A prepared reaction (3B.6): it ends its queue and watches for <see cref="Trigger"/>.</summary>
     public bool IsPrepared => Activation == AbilityActivation.Prepared;
 
@@ -222,7 +245,7 @@ public sealed record AbilityDefinition(
         other is not null
         && Id == other.Id && Name == other.Name && ApCost == other.ApCost && Cooldown == other.Cooldown
         && Targeting == other.Targeting && Charges == other.Charges && Activation == other.Activation
-        && Trigger == other.Trigger
+        && Trigger == other.Trigger && Equals(Channeled, other.Channeled) && RequiresChanneling == other.RequiresChanneling
         && Tags.SequenceEqual(other.Tags) && Effects.SequenceEqual(other.Effects);
 
     public override int GetHashCode() => HashCode.Combine(Id, ApCost, Cooldown, Targeting, Effects.Count);

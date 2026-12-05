@@ -150,6 +150,32 @@
       "trigger": { "kind": "ally_attacked", "range": 1 },
       "target": { "kind": "self" },
       "effects": [ { "kind": "redirect" } ]
+    },
+    // Ley points (3M.5): Firebolt and Mend as shipped from PR 4 (channeled effects), and Ley Burst (requires Channeling).
+    {
+      "id": "ley_firebolt", "name": "Firebolt", "ap": 3, "cooldown": 1, "tags": ["flame", "ranged", "spell"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 8 },
+      "effects": [
+        { "kind": "attack", "roll": "ranged", "damage": { "die": "d8", "bonus": 1 } },
+        { "kind": "apply_condition", "condition": "burning", "duration": 1 }
+      ],
+      "channeled": { "minPower": 3, "aspect": "flame",
+                     "effects": [ { "kind": "apply_condition", "condition": "burning", "duration": 2, "requiresHit": true } ] }
+    },
+    {
+      "id": "ley_mend", "name": "Mend", "ap": 2, "cooldown": 2, "tags": ["healing", "life"],
+      "target": { "kind": "combatant", "filter": "ally", "range": 3, "includeSelf": true },
+      "effects": [ { "kind": "heal", "amount": { "die": "d6", "bonus": 2 } } ],
+      "channeled": { "minPower": 3, "aspect": "life",
+                     "effects": [ { "kind": "apply_condition", "condition": "regenerating", "duration": 1 } ] }
+    },
+    {
+      "id": "ley_burst", "name": "Ley Burst", "ap": 2, "cooldown": 3, "tags": ["spell"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 1 },
+      "effects": [],
+      "requiresChanneling": true,
+      "channeled": { "minPower": 1,
+                     "effects": [ { "kind": "attack", "roll": "none", "damage": { "die": "d6", "bonus": 2 } } ] }
     }
   ]
 }

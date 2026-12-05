@@ -1,0 +1,58 @@
+{
+  "description": "Ley: a grunt with no affinities gets nothing from standing on the heart",
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 3
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Grunt",
+      "side": "enemy",
+      "at": [
+        5,
+        5
+      ],
+      "abilities": [
+        "power_strike"
+      ]
+    },
+    {
+      "id": "Hero",
+      "side": "party",
+      "hp": 30,
+      "at": [
+        6,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Grunt": [
+      "ability power_strike Hero"
+    ]
+  },
+  "dice": [
+    14,
+    5
+  ],
+  "expect": {
+    "hp": {
+      "Hero": 21
+    },
+    "cooldowns": {
+      "Grunt": {
+        "power_strike": 2
+      }
+    },
+    "events": [
+      "t1 Grunt power_strike Hero: hit 9"
+    ]
+  }
+}

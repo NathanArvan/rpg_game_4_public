@@ -67,6 +67,10 @@ const FADE_MS = 500;
 
 import { ConditionChipsComponent } from '../condition-chips/condition-chips.component';
 import { budgetNote, describeDuration } from '../condition-chips/condition-format';
+import { LeyCell, leyAt } from '../../../rules/ley-field';
+import {
+  CHANNELING_ID, channelingBudgetNote, channelingLine, describeAffinityBonus, leyCellDescription,
+} from '../../../rules/channeling-preview';
 @Component({
   selector: 'app-grid',
   standalone: true,
@@ -102,6 +106,9 @@ export class GridComponent implements OnInit {
   readonly terrain = this.store.selectSignal(MapState.terrain);
   /** The map as the pathfinder sees it. */
   private readonly grid = computed(() => gridOf(this.gridWidth(), this.gridHeight(), this.terrain()));
+  /** The map's ley points compiled per cell (3M.5). */
+  readonly leyField = this.store.selectSignal(MapState.leyField);
+  readonly leyPoints = this.store.selectSignal(MapState.leyPoints);
   private readonly myPlansS = this.store.selectSignal(EncounterState.myPlannedActions);
   private readonly selectedIdS = this.store.selectSignal(EncounterState.selectedCombatantId);
   private readonly gmSelectedEnemyIdS = this.store.selectSignal(EncounterState.gmSelectedEnemyId);
@@ -240,17 +247,67 @@ export class GridComponent implements OnInit {
     return selected ? skipsRoundReason(selected) : null;
   }
 
-  /** "-1 Weakened" when conditions change the selected character's AP this round (3B.4 PR 3). */
+  /**
+   * "-1 Weakened" when conditions change the selected character's AP this round (3B.4 PR 3), and "+1 Channeling" when the
+   * ley cell it starts the round on does (3M.5).
+   */
   get apNote(): string {
-    const selected = this.selected;
-    return selected && selected.maxAp !== selected.baseMaxAp ? budgetNote(selected.conditions, 'ap') : '';
+    return this.budgetNoteOf('ap');
   }
 
-  /** "-2 Slowed" when conditions change the selected character's movement this round. */
+  /** "-2 Slowed", "+2 Channeling" when conditions or a ley cell change the selected character's movement this round. */
   get moveNote(): string {
-    const selected = this.selected;
-    return selected && selected.movementRange !== selected.baseMovementRange ? budgetNote(selected.conditions, 'movement') : '';
+    return this.budgetNoteOf('movement');
   }
+
+  private budgetNoteOf(field: 'ap' | 'movement'): string {
+    const selected = this.selected;
+    if (!selected) return '';
+    const changed = field === 'ap' ? selected.maxAp !== selected.baseMaxAp : selected.movementRange !== selected.baseMovementRange;
+    if (!changed) return '';
+    const start = leyAt(this.leyField(), this.positions[selected.id]);
+    return [budgetNote(selected.conditions, field), channelingBudgetNote(start, selected.leyAffinities, field)].filter(n => n).join(', ');
+  }
+
+  /** The ley cell the selected character's queue leaves it on (3M.5), or null: the ability bar previews Channeling there. */
+  get queueEndLeyCell(): LeyCell | null {
+    const me = this.selected;
+    if (!me || this.leyField().size === 0) return null;
+    return leyAt(this.leyField(), this.walk(me, this.selectedPlan).position) ?? null;
+  }
+
+  /** "⚡ Channeling Heart (Ravager): +3 melee damage" for where the selected character's queue leaves it (3M.5), or null. */
+  get channelingNote(): string | null {
+    const me = this.selected;
+    return me && !this.lockedIn ? channelingLine(this.queueEndLeyCell ?? undefined, me.leyAffinities) : null;
+  }
+
+  /**
+   * Ley cells' tooltips (3M.5): "Heart — raw ley energy, power 3", and while planning what the selected character would
+   * get there ("Bruiser here: +3 melee damage").
+   */
+  private readonly leyTitles = computed<Record<string, string>>(() => {
+    const field = this.leyField();
+    if (field.size === 0) return {};
+    const me = this.selected;
+    const titles: Record<string, string> = {};
+    for (const [key, cell] of field) {
+      const bonus = me && me.leyAffinities.length > 0 ? describeAffinityBonus(me.leyAffinities, cell.power) : [];
+      titles[key] = leyCellDescription(cell) + (bonus.length > 0 ? `\n${me!.characterName} here: ${bonus.join(', ')}` : '');
+    }
+    return titles;
+  });
+
+  /** Every cell's tooltip: the highlight's (move range, threats, …) and the ley cell's. */
+  readonly cellTitles = computed<Partial<Record<string, string>>>(() => {
+    const highlightTitles = this.highlights().titles;
+    const ley = this.leyTitles();
+    if (Object.keys(ley).length === 0) return highlightTitles;
+    const merged: Partial<Record<string, string>> = { ...ley };
+    for (const [key, title] of Object.entries(highlightTitles))
+      if (title) merged[key] = ley[key] ? `${title}\n${ley[key]}` : title;
+    return merged;
+  });
 
   get selectedPlan(): PlannedActionEntry[] {
     const selected = this.selected;
@@ -416,7 +473,7 @@ export class GridComponent implements OnInit {
       : status === 'stable' ? ' — stable' : status === 'dead' ? ' — dead' : '';
     const conditions = this.playback.conditionsOf(combatant);
     const shown = conditions.length > 0
-      ? ` — ${conditions.map(c => `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
+      ? ` — ${conditions.map(c => c.condition.id === CHANNELING_ID ? c.condition.name : `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
       : '';
     const hidden = this.highlights().outOfSight.get(combatant.id);
     return `${combatant.characterName} (HP: ${this.playback.hpOf(combatant)}/${combatant.maxHp})${state}${shown}`

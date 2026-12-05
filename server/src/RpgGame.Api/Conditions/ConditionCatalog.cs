@@ -76,15 +76,40 @@ public sealed class ConditionCatalog
     {
         var who = string.IsNullOrWhiteSpace(c.Id) ? "a condition" : c.Id;
         string Fail(string message) => throw new InvalidDataException($"Conditions {file}: {who}: {message}");
-        void Range(int? value, string name, int max)
-        {
-            if (value is { } v && (v < -max || v > max)) Fail($"modifier '{name}' must be between -{max} and {max}");
-        }
 
         if (string.IsNullOrWhiteSpace(c.Id)) Fail("'id' is required");
         if (string.IsNullOrWhiteSpace(c.Name)) Fail("'name' is required");
         if (c.Harmful is null) Fail("'harmful' is required (true for a debuff, false for a buff)");
         var m = c.Modifiers ?? throw new InvalidDataException($"Conditions {file}: {who}: 'modifiers' is required");
+        if (m.CooldownReduction is not null || m.HealingDone is not null)
+            Fail("'cooldownReduction' and 'healingDone' are only for ley affinities");
+        var values = ValidateModifiers(m, Fail, "modifier");
+        if (values is { Accuracy: 0, Dodge: 0, DamageDealt: 0, DamageTaken: null, Movement: 0, Ap: 0, Periodic: null, Blocks.Count: 0 })
+            Fail("'modifiers' must change something");
+
+        return new ConditionValues
+        {
+            Id = c.Id!.Trim(),
+            Name = c.Name!.Trim(),
+            Description = c.Description?.Trim() ?? "",
+            Harmful = c.Harmful!.Value,
+            Tags = Tags(c.Tags),
+            Modifiers = values,
+        };
+    }
+
+    /// <summary>
+    /// The condition modifier vocabulary (SPRINT_3B4 C3), shared with ley affinities' <c>perPower</c> (3M.5): each number in
+    /// range, a known attack kind (which needs accuracy, dodge or damage dealt to filter), a damage-taken amount, a periodic
+    /// amount and known blocks. Doesn't check that anything changes.
+    /// </summary>
+    internal static ModifierValues ValidateModifiers(ModifiersDto m, Func<string, string> fail, string what)
+    {
+        string Fail(string message) => fail(message);
+        void Range(int? value, string name, int max)
+        {
+            if (value is { } v && (v < -max || v > max)) Fail($"{what} '{name}' must be between -{max} and {max}");
+        }
 
         Range(m.Accuracy, "accuracy", MaxModifier);
         Range(m.Dodge, "dodge", MaxModifier);
@@ -92,9 +117,9 @@ public sealed class ConditionCatalog
         Range(m.Movement, "movement", MaxModifier);
         Range(m.Ap, "ap", MaxModifier);
         var attackKind = m.AttackKind?.Trim().ToLowerInvariant() ?? "any";
-        if (attackKind is not ("any" or "melee" or "ranged")) Fail("modifier 'attackKind' must be \"any\", \"melee\" or \"ranged\"");
-        if (attackKind != "any" && (m.Accuracy ?? 0) == 0 && (m.Dodge ?? 0) == 0)
-            Fail("modifier 'attackKind' only applies with 'accuracy' or 'dodge'");
+        if (attackKind != "any" && (m.Accuracy ?? 0) == 0 && (m.Dodge ?? 0) == 0 && (m.DamageDealt ?? 0) == 0)
+            Fail($"{what} 'attackKind' only applies with 'accuracy', 'dodge' or 'damageDealt'");
+        if (attackKind is not ("any" or "melee" or "ranged")) Fail($"{what} 'attackKind' must be \"any\", \"melee\" or \"ranged\"");
 
         DamageTakenValues? taken = null;
         if (m.DamageTaken is { } t)
@@ -126,9 +151,9 @@ public sealed class ConditionCatalog
 
         var blocks = (m.Blocks ?? []).Select(b => b.Trim().ToLowerInvariant()).Distinct().ToList();
         foreach (var b in blocks)
-            if (b is not ("all" or "move")) Fail($"modifier 'blocks' can only list \"all\" and \"move\" (got '{b}')");
+            if (b is not ("all" or "move")) Fail($"{what} 'blocks' can only list \"all\" and \"move\" (got '{b}')");
 
-        var values = new ModifierValues
+        return new ModifierValues
         {
             Accuracy = m.Accuracy ?? 0,
             Dodge = m.Dodge ?? 0,
@@ -140,21 +165,9 @@ public sealed class ConditionCatalog
             Periodic = periodic,
             Blocks = blocks,
         };
-        if (values is { Accuracy: 0, Dodge: 0, DamageDealt: 0, DamageTaken: null, Movement: 0, Ap: 0, Periodic: null, Blocks.Count: 0 })
-            Fail("'modifiers' must change something");
-
-        return new ConditionValues
-        {
-            Id = c.Id!.Trim(),
-            Name = c.Name!.Trim(),
-            Description = c.Description?.Trim() ?? "",
-            Harmful = c.Harmful!.Value,
-            Tags = Tags(c.Tags),
-            Modifiers = values,
-        };
     }
 
-    private static List<string> Tags(List<string>? tags) =>
+    internal static List<string> Tags(List<string>? tags) =>
         (tags ?? []).Select(t => t.Trim().ToLowerInvariant()).Where(t => t.Length > 0).ToList();
 
     private sealed class FileDto
@@ -172,8 +185,12 @@ public sealed class ConditionCatalog
         public ModifiersDto? Modifiers { get; set; }
     }
 
-    private sealed class ModifiersDto
+    internal sealed class ModifiersDto
     {
+        /// <summary>Ley affinities only (3M.5).</summary>
+        public int? CooldownReduction { get; set; }
+        /// <summary>Ley affinities only (3M.5).</summary>
+        public int? HealingDone { get; set; }
         public int? Accuracy { get; set; }
         public int? Dodge { get; set; }
         public string? AttackKind { get; set; }
@@ -185,14 +202,14 @@ public sealed class ConditionCatalog
         public List<string>? Blocks { get; set; }
     }
 
-    private sealed class DamageTakenDto
+    internal sealed class DamageTakenDto
     {
         public int? Percent { get; set; }
         public int? Flat { get; set; }
         public List<string>? Tags { get; set; }
     }
 
-    private sealed class PeriodicDto
+    internal sealed class PeriodicDto
     {
         public string? Kind { get; set; }
         public string? Die { get; set; }
@@ -203,6 +220,9 @@ public sealed class ConditionCatalog
 /// <summary>Maps stored condition values to the rules engine and back.</summary>
 internal static class ConditionMapping
 {
+    /// <summary>Stored modifiers in the rules engine's shape (shared with ley affinities).</summary>
+    public static Modifiers ToRules(ModifierValues m) => ToRules(new ConditionValues { Modifiers = m }).Modifiers;
+
     public static ConditionDefinition ToRules(ConditionValues c) => new(
         c.Id,
         c.Name,

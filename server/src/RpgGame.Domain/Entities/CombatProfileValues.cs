@@ -41,6 +41,11 @@ public class CombatProfileValues
     /// rows stored before 3B.6) means yes.
     /// </summary>
     public bool? OpportunityAttacks { get; set; }
+    /// <summary>
+    /// Ley affinities (3M.5, SPRINT_3M M17): full copies of the definitions, what Channeling a ley cell does for it. Null
+    /// (and rows stored before 3M.5) means none.
+    /// </summary>
+    public List<AffinityValues>? LeyAffinities { get; set; }
 
     /// <summary>A deep copy (each combatant row needs its own instance). Copies every field, so keep it in step with them.</summary>
     public CombatProfileValues Copy() => new()
@@ -59,5 +64,6 @@ public class CombatProfileValues
         Abilities = Abilities?.Select(a => a.Copy()).ToList(),
         ConditionResist = ConditionResist,
         OpportunityAttacks = OpportunityAttacks,
+        LeyAffinities = LeyAffinities?.Select(a => a.Copy()).ToList(),
     };
 }

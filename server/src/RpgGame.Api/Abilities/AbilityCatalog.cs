@@ -47,9 +47,9 @@ public sealed class AbilityCatalog
     /// <summary>Most targets a "combatants" ability may pick.</summary>
     public const int MaxTargetCount = 6;
 
-    /// <summary>Resonance types (MAGIC_SYSTEM.md), allowed as keys of "resonanceScaling".</summary>
-    private static readonly HashSet<string> ResonanceTypes =
-        ["flame", "stone", "water", "metal", "wood", "wind", "holy", "unholy", "death", "life", "shadow", "order", "chaos"];
+    /// <summary>The ley aspects (SPRINT_3M M15 (a)): a "channeled" block's 'aspect' must be one; as a tag, one makes a ley
+    /// point of that aspect count one power higher for the ability.</summary>
+    private static readonly HashSet<string> Aspects = [.. RulesConfig.Aspects];
 
     private readonly Dictionary<string, AbilityValues> _byId;
 
@@ -147,12 +147,31 @@ public sealed class AbilityCatalog
         if (kind == "auto" && target.Count is < 1) Fail("target 'count' must be at least 1 (leave it out for no limit)");
         if (target.IncludeSelf == true && filter == "enemy") Fail("target 'includeSelf' doesn't apply to an \"enemy\" filter");
 
-        if (a.Effects is not { Count: > 0 }) Fail("'effects' must list at least one effect");
-        bool attacks = a.Effects!.Any(e => e.Kind?.Trim().ToLowerInvariant() == "attack");
+        if (a.ResonanceScaling is not null) Fail("'resonanceScaling' is gone: use a \"channeled\" block (SPRINT_3M M18)");
+        bool requiresChanneling = a.RequiresChanneling ?? false;
+        if (requiresChanneling && a.Channeled is null) Fail("'requiresChanneling' needs a \"channeled\" block (its effects go there)");
+        if (a.Effects is null || (a.Effects.Count == 0 && !requiresChanneling)) Fail("'effects' must list at least one effect");
+        // A condition needs a hit by default when the ability attacks, in its own effects or its channeled ones.
+        bool attacks = a.Effects!.Concat(a.Channeled?.Effects ?? [])
+            .Any(e => e.Kind?.Trim().ToLowerInvariant() == "attack");
         var effects = a.Effects!.Select((e, i) => ValidateEffect(e, $"effect {i + 1}", Fail, conditions, attacks)).ToList();
-        if (filter == "enemy" && effects.Any(e => e.Kind == "heal")) Fail("a heal can't target enemies (use an \"ally\" or \"any\" filter)");
+        AbilityChanneledValues? channeled = null;
+        if (a.Channeled is { } ch)
+        {
+            if (prepared) Fail("a prepared ability can't have a \"channeled\" block");
+            if (ch.MinPower is not (>= 1 and <= RulesConfig.MaxLeyPower)) Fail($"channeled 'minPower' must be between 1 and {RulesConfig.MaxLeyPower}");
+            var aspect = ch.Aspect?.Trim().ToLowerInvariant();
+            if (aspect is not null && !Aspects.Contains(aspect)) Fail($"channeled 'aspect' '{ch.Aspect}' isn't an aspect ({string.Join(", ", RulesConfig.Aspects)})");
+            if (ch.Effects is not { Count: > 0 }) Fail("channeled 'effects' must list at least one effect");
+            var extra = ch.Effects!.Select((e, i) => ValidateEffect(e, $"channeled effect {i + 1}", Fail, conditions, attacks)).ToList();
+            if (extra.FirstOrDefault(e => e.Kind is "move" or "modify_incoming" or "redirect") is { } bad)
+                Fail($"a \"{bad.Kind}\" effect can't be channeled");
+            channeled = new AbilityChanneledValues { MinPower = ch.MinPower!.Value, Aspect = aspect, Effects = extra };
+        }
+        var all = channeled is null ? effects : [.. effects, .. channeled.Effects];
+        if (filter == "enemy" && all.Any(e => e.Kind == "heal")) Fail("a heal can't target enemies (use an \"ally\" or \"any\" filter)");
         if (self && filter != "ally") Fail("a \"self\" ability doesn't take a target 'filter'");
-        if (self && effects.Any(e => e.Kind == "attack")) Fail("a \"self\" ability can't attack (it would hit its caster)");
+        if (self && all.Any(e => e.Kind == "attack")) Fail("a \"self\" ability can't attack (it would hit its caster)");
         if (prepared && trigger is not null && TriggerEffect.GetValueOrDefault(trigger.Kind) is { } wanted)
         {
             if (effects.FirstOrDefault(e => e.Kind != wanted) is { } other)
@@ -173,15 +192,13 @@ public sealed class AbilityCatalog
         if (moves.Count == 0 && effects.Any(e => e.Damage?.BonusIfMoved is not null))
             Fail("damage 'bonusIfMoved' needs a \"move\" effect in the same ability");
 
-        if (effects.Any(e => e.Kind == "apply_condition" && e.RequiresHit) && !attacks)
+        if (all.Any(e => e.Kind == "apply_condition" && e.RequiresHit) && !attacks)
             Fail("an \"apply_condition\" with 'requiresHit' needs an \"attack\" effect in the same ability");
-        var harmful = effects.Where(e => e.Condition is { Harmful: true }).Select(e => e.Condition!.Id).ToList();
-        var helpful = effects.Where(e => e.Condition is { Harmful: false }).Select(e => e.Condition!.Id).ToList();
+        var harmful = all.Where(e => e.Condition is { Harmful: true }).Select(e => e.Condition!.Id).ToList();
+        var helpful = all.Where(e => e.Condition is { Harmful: false }).Select(e => e.Condition!.Id).ToList();
         if (self && harmful.Count > 0) Fail($"a \"self\" ability can't apply a harmful condition ('{harmful[0]}')");
         if (filter is "ally" or "downed_ally" && harmful.Count > 0) Fail($"an \"ally\" ability can't apply a harmful condition ('{harmful[0]}')");
         if (filter == "enemy" && helpful.Count > 0) Fail($"an \"enemy\" ability can't apply a beneficial condition ('{helpful[0]}')");
-
-        ValidateResonanceScaling(a.ResonanceScaling, Fail, conditions);
 
         return new AbilityValues
         {
@@ -199,6 +216,8 @@ public sealed class AbilityCatalog
             Effects = effects,
             Activation = activation,
             Trigger = trigger,
+            Channeled = channeled,
+            RequiresChanneling = requiresChanneling,
         };
     }
 
@@ -312,34 +331,6 @@ public sealed class AbilityCatalog
         }
     }
 
-    /// <summary>
-    /// Threshold effects that aren't conditions (3M.5 / 3D.4 will define them). Every other
-    /// <c>thresholdEffects</c> value must name a condition in the <see cref="ConditionCatalog"/> (3B.4 PR 2).
-    /// </summary>
-    private static readonly HashSet<string> NonConditionThresholdEffects = ["ember"];
-
-    /// <summary>
-    /// "resonanceScaling" (MAGIC_SYSTEM.md) is checked here so abilities can be authored with it now,
-    /// but it isn't stored or applied until 3M.5 (ley points & resonance). A threshold effect must be a
-    /// known condition (or one of the reserved non-condition effects).
-    /// </summary>
-    private static void ValidateResonanceScaling(
-        Dictionary<string, ResonanceScalingDto>? scaling, Func<string, string> fail, ConditionCatalog conditions)
-    {
-        foreach (var (type, value) in scaling ?? [])
-        {
-            if (!ResonanceTypes.Contains(type)) fail($"resonanceScaling: '{type}' isn't a resonance type");
-            foreach (var (level, effect) in value.ThresholdEffects ?? [])
-            {
-                if (!int.TryParse(level, out var n) || n < 1)
-                    fail($"resonanceScaling.{type}.thresholdEffects: '{level}' must be a resonance level (1 or more)");
-                var id = effect?.Trim() ?? "";
-                if (!NonConditionThresholdEffects.Contains(id) && conditions.Find(id) is null)
-                    fail($"resonanceScaling.{type}.thresholdEffects: '{id}' isn't a condition in conditions.json");
-            }
-        }
-    }
-
     private sealed class FileDto
     {
         public List<AbilityDto>? Abilities { get; set; }
@@ -358,7 +349,17 @@ public sealed class AbilityCatalog
         public List<string>? Tags { get; set; }
         public TargetDto? Target { get; set; }
         public List<EffectDto>? Effects { get; set; }
-        public Dictionary<string, ResonanceScalingDto>? ResonanceScaling { get; set; }
+        /// <summary>Refused since 3M.5 (replaced by <see cref="Channeled"/>); read only to say so.</summary>
+        public JsonElement? ResonanceScaling { get; set; }
+        public ChanneledDto? Channeled { get; set; }
+        public bool? RequiresChanneling { get; set; }
+    }
+
+    private sealed class ChanneledDto
+    {
+        public int? MinPower { get; set; }
+        public string? Aspect { get; set; }
+        public List<EffectDto>? Effects { get; set; }
     }
 
     private sealed class TriggerDto
@@ -414,13 +415,6 @@ public sealed class AbilityCatalog
         public int? Multiplier { get; set; }
         public MovedBonusDto? BonusIfMoved { get; set; }
     }
-
-    private sealed class ResonanceScalingDto
-    {
-        public int? DamagePerLevel { get; set; }
-        public int? HealingPerLevel { get; set; }
-        public Dictionary<string, string>? ThresholdEffects { get; set; }
-    }
 }
 
 /// <summary>Maps stored ability values to the rules engine.</summary>
@@ -436,6 +430,8 @@ internal static class AbilityMapping
         a.Effects.Select(ToRules).ToList(),
         Activation: a.Activation == "prepared" ? AbilityActivation.Prepared : AbilityActivation.Active)
     {
+        Channeled = a.Channeled is { } c ? new ChanneledEffects(c.MinPower, c.Aspect, c.Effects.Select(ToRules).ToList()) : null,
+        RequiresChanneling = a.RequiresChanneling,
         Trigger = a.Trigger is { } t ? new ReactionTrigger(ParseTrigger(t.Kind), t.Range,
             t.AttackKind switch { "melee" => AttackKind.Melee, "ranged" => AttackKind.Ranged, _ => null }) : null,
     };

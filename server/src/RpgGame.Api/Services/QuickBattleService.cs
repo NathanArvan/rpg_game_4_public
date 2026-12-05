@@ -67,7 +67,8 @@ public class QuickBattleService(
             placed.ToDictionary(x => x.Combatant.Id.ToString(), x => new Position(x.Preset.X, x.Preset.Y)),
             new List<string>(),
             MapId: preset.MapId,
-            Terrain: preset.MapId is null ? null : preset.Terrain?.ToList());
+            Terrain: preset.MapId is null ? null : preset.Terrain?.ToList(),
+            LeyPoints: preset.LeyPoints.Count == 0 ? null : preset.LeyPoints.Select(Maps.LeyPointFile.ToEntry).ToList());
 
         var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp)).ToList();
         var encounterResult = await EncounterLaunch.PublishAsync(

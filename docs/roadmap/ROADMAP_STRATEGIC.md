@@ -157,9 +157,11 @@ Delivers: Each floor cell has a terrain type with a **movement cost** (e.g. open
 
 Not in scope: damaging hazard cells and terrain that changes during the fight (3D.4), ley energy from terrain (3D.4, as a change to ley points).
 
-### ⬜ Slice 3M.5 — Ley Points
+### ✅ Slice 3M.5 — Ley Points
 
 *Moved out of 3B.3 in November 2026 (`ABILITIES.md` A12). Runs right after 3M.2, before 3M.3; numbered 3M.5 to keep slice numbers stable.*
+
+*Status: done (`SPRINT_3M.md` PR 4). Map files' `leyPoints` (point / area / line / all, power 1–3, optional aspect) compiled per cell with the overlap rules, snapshotted into Redis and sent on `MapDto` with the aspect table; the client's twin is pinned by `contracts/ley-field-cases.json`. Six affinities (`Ley/affinities.json`) on profiles and presets; Channeling as derived conditions (one per affinity) read by `ConditionMath`, reported on its own (rolls, damage, healing, cooldown cut); aspect + 1; `channeled` (Firebolt, Mend) and `requiresChanneling` (Ley Burst). Canvas glow, cell tooltips, the action bar's Channeling line, ability tooltips, a ⚡ chip live during playback. The AI prefers ley cells on ties. **Ley Points** Quick Battle on the **Wellspring** map.*
 
 *Design locked 2026-12-05 in `LEY_LINES.md`: ley points and resonance merged into one concept; sprint plan in `SPRINT_3M.md` (M15–M19, PR 4).*
 

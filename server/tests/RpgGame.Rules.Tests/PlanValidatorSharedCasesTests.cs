@@ -36,6 +36,8 @@ public partial class PlanValidatorTests
             MaxAp = c.MaxAp ?? d.MaxAp,
             MovementRange = c.MovementRange ?? d.MovementRange,
             Abilities = abilities,
+            Affinities = (c.Affinities ?? []).Select(a => new AffinityDefinition(
+                a.Name.ToLowerInvariant(), a.Name, "", new Modifiers(Movement: a.Movement, Ap: a.Ap))).ToList(),
         };
         // "start": absent → the default; null → no position.
         var startCell = c.HasStart ? c.Start : d.Start;
@@ -48,6 +50,8 @@ public partial class PlanValidatorTests
             new Modifiers(Movement: x.Movement, Ap: x.Ap, Blocks: (x.Blocks ?? []).Select(b => Enum.Parse<BlockKind>(b, ignoreCase: true)).ToList())), 0)).ToList();
 
         var map = c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(file.Grid.Width, file.Grid.Height);
+        if (c.LeyPoints is { Count: > 0 } ley)
+            map = map.WithLeyPoints(ley.Select(LeyFieldTests.ToSpec).ToList());
         var check = PlanValidator.Validate(start, profile, queue, map,
             cooldowns: c.Cooldowns, positions: positions, conditions: conditions);
 
@@ -88,6 +92,8 @@ public partial class PlanValidatorTests
             Activation: prepared ? AbilityActivation.Prepared : AbilityActivation.Active)
         {
             Trigger = prepared ? new ReactionTrigger(TriggerKind.EnemyEntersReach) : null,
+            RequiresChanneling = a.RequiresChanneling,
+            Channeled = a.RequiresChanneling ? new ChanneledEffects(1, null, effects) : null,
         };
     }
 
@@ -130,10 +136,11 @@ public partial class PlanValidatorTests
     private sealed record CaseFile(GridSize Grid, Defaults Defaults, Dictionary<string, AbilityDto> Abilities, List<Case> Cases);
     private sealed record GridSize(int Width, int Height);
     private sealed record Defaults(int MaxAp, int MovementRange, int[] Start);
-    private sealed record AbilityDto(string Name, int ApCost, int Cooldown, TargetingDto Targeting, MoveDto? Move, string? Activation = null);
+    private sealed record AbilityDto(string Name, int ApCost, int Cooldown, TargetingDto Targeting, MoveDto? Move, string? Activation = null, bool RequiresChanneling = false);
     private sealed record TargetingDto(string Kind, int? Count);
     private sealed record MoveDto(string To, int MaxCells, bool UsesMovementBudget);
     private sealed record ConditionCase(string Name, int Movement, int Ap, List<string>? Blocks);
+    private sealed record AffinityCase(string Name, int Movement, int Ap);
     private sealed record Expectation(string? Error, int? Ap, int? Cells);
 
     private sealed class Case
@@ -146,6 +153,8 @@ public partial class PlanValidatorTests
         public Dictionary<string, int[]>? Positions { get; init; }
         public List<ConditionCase>? Conditions { get; init; }
         public List<string>? Terrain { get; init; }
+        public List<LeyFieldTests.LeyPointCase>? LeyPoints { get; init; }
+        public List<AffinityCase>? Affinities { get; init; }
         public List<string> Queue { get; init; } = [];
         public Expectation Expect { get; init; } = new(null, null, null);
 

@@ -112,6 +112,7 @@ describe('GameHubService', () => {
         new MapInitialized('enc-1', 20, 20, payloads.started.map.positions, {
           mapId: payloads.started.map.mapId, mapName: payloads.started.map.mapName, terrain: payloads.started.map.terrain,
           terrainTypes: payloads.started.map.terrainTypes, leyPoints: payloads.started.map.leyPoints, heights: payloads.started.map.heights,
+          aspects: payloads.started.map.aspects,
         }),
       ]],
       ['PlanningPhaseStarted', payloads.planning, () => [new PlanningPhaseStarted(2, 0, [hero], { move: 1 })]],

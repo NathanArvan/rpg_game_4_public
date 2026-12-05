@@ -1,0 +1,56 @@
+{
+  // M16: Downed, Stable and Dead combatants don't Channel. A Downed Warden on a power-3 ley point has its plain Dodge 10.
+  "description": "Ley: a Downed Warden on the heart gets no Dodge from it: an 11 lands the finishing blow",
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 3
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Knight",
+      "side": "party",
+      "hp": 0,
+      "maxHp": 20,
+      "downs": true,
+      "status": "downed",
+      "at": [
+        5,
+        5
+      ],
+      "leyAffinities": [
+        "warden"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        6,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Goblin": [
+      "melee Knight"
+    ]
+  },
+  "dice": [
+    11
+  ],
+  "expect": {
+    "status": {
+      "Knight": "dead"
+    },
+    "events": [
+      "t1 Goblin melee Knight: finishing blow, Knight dead"
+    ]
+  }
+}

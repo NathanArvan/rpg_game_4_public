@@ -150,6 +150,7 @@ export class EncounterState {
       cooldowns: {},
       conditions: c.conditions ?? [],
       opportunityAttacks: c.opportunityAttacks ?? true,
+      leyAffinities: c.leyAffinities ?? [],
     }));
     ctx.patchState({ encounterId, combatants: mapped, active: true });
   }
@@ -183,6 +184,7 @@ export class EncounterState {
       cooldowns: c.cooldowns ?? {},
       conditions: c.conditions ?? [],
       opportunityAttacks: c.opportunityAttacks ?? true,
+      leyAffinities: c.leyAffinities ?? [],
     }));
     ctx.patchState({
       roundPhase: 'planning',
@@ -312,6 +314,7 @@ export class EncounterState {
       cooldowns: payload.monster.cooldowns ?? {},
       conditions: payload.monster.conditions ?? [],
       opportunityAttacks: payload.monster.opportunityAttacks ?? true,
+      leyAffinities: payload.monster.leyAffinities ?? [],
     };
     ctx.patchState({ combatants: [...state.combatants, monster] });
   }

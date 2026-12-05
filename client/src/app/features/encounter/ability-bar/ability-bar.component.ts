@@ -3,6 +3,8 @@ import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts
 import { Combatant } from '../../../state/encounter/encounter.model';
 import { DEFAULT_AP_COSTS, abilityUnavailableReason, isPrepared } from '../../../state/encounter/plan-queue';
 import { describeAppliedDuration, describeModifiers } from '../condition-chips/condition-format';
+import { LeyCell } from '../../../rules/ley-field';
+import { abilityChannelingNotes } from '../../../rules/channeling-preview';
 
 /** One button's worth of display data. */
 export interface AbilityButton {
@@ -34,6 +36,13 @@ export class AbilityBarComponent {
   @Input() apCosts: Record<string, number> = { ...DEFAULT_AP_COSTS };
   @Input() armedAbilityId: string | null = null;
   @Input() disabled = false;
+  /**
+   * The ley cell the queue so far leaves the combatant on (3M.5), or null for none: tooltips add what Channeling it would
+   * do, and an ability that requires Channeling is disabled off one. Only when {@link leyKnown} (the GM's planner doesn't
+   * work it out; the server checks).
+   */
+  @Input() leyCell: LeyCell | null = null;
+  @Input() leyKnown = false;
 
   /** The ability clicked: arm it, or disarm it if it was armed. */
   @Output() toggle = new EventEmitter<string>();
@@ -42,14 +51,16 @@ export class AbilityBarComponent {
     const c = this.combatant;
     if (!c) return [];
     return c.abilities.map(ability => {
-      const unavailable = abilityUnavailableReason(ability, this.queue, c.maxAp, this.apCosts, c.abilities, c.cooldowns, c.blocks);
+      const unavailable = abilityUnavailableReason(ability, this.queue, c.maxAp, this.apCosts, c.abilities, c.cooldowns, c.blocks,
+        this.leyKnown ? !!this.leyCell : undefined);
+      const ley = this.leyKnown ? abilityChannelingNotes(ability, this.leyCell ?? undefined, c.leyAffinities ?? []) : [];
       return {
         ability,
         unavailable,
         cooldownLeft: c.cooldowns[ability.id] ?? 0,
         armed: this.armedAbilityId === ability.id,
         prepared: isPrepared(ability),
-        tooltip: AbilityBarComponent.tooltip(ability, unavailable),
+        tooltip: AbilityBarComponent.tooltip(ability, unavailable, ley),
       };
     });
   }
@@ -59,7 +70,8 @@ export class AbilityBarComponent {
     this.toggle.emit(button.ability.id);
   }
 
-  static tooltip(ability: AbilityDto, unavailable: string | null): string {
+  /** @param ley Lines about Channeling where the queue leaves the user (3M.5). */
+  static tooltip(ability: AbilityDto, unavailable: string | null, ley: readonly string[] = []): string {
     const t = ability.targeting;
     const who = t.filter === 'enemy' ? 'an enemy' : t.filter === 'ally' ? 'an ally' : t.filter === 'downed_ally' ? 'a downed ally' : 'anyone';
     const reach = t.range === 1 ? 'adjacent' : `within ${t.range} cells`;
@@ -81,6 +93,8 @@ export class AbilityBarComponent {
       ability.description,
       target,
       ...conditions,
+      ability.requiresChanneling ? '⚡ Only works on a ley point' : '',
+      ...ley,
     ];
     if (unavailable) lines.push(`(${unavailable})`);
     return lines.filter(l => l).join('\n');

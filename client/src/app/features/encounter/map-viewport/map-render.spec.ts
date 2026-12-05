@@ -1,4 +1,7 @@
-import { DEFAULT_PALETTE, drawMap, readPalette, visibleCells, visibleWalls } from './map-render';
+import { ASPECT_COLORS, DEFAULT_PALETTE, drawMap, leyAlpha, leyColors, readPalette, visibleCells, visibleLeyCells, visibleWalls } from './map-render';
+import { compileLeyField } from '../../../rules/ley-field';
+import { blankGrid } from '../../../rules/pathfinder';
+import { makeLeyPoint } from '../../../testing/builders';
 
 describe('map render (SPRINT_3M M2)', () => {
   const view = { width: 320, height: 160 };
@@ -31,6 +34,34 @@ describe('map render (SPRINT_3M M2)', () => {
     expect(calls).toEqual(['fill 10,10 160x160']);                     // 5×5 cells of 32 px; rows 0–4 fit (y up to 170 > 160)
     expect(ctx.moveTo).toHaveBeenCalledTimes(6 + 6);                    // 6 vertical + 6 horizontal lines
     expect(ctx.strokeRect).toHaveBeenCalledTimes(1);                    // the map's edge
+  });
+
+  it('finds the visible ley cells and colours them by aspect, brighter with power (3M.5)', () => {
+    const points = [
+      makeLeyPoint({ id: 'heart', at: { x: 1, y: 1 }, power: 3 }),
+      makeLeyPoint({ id: 'grove', shape: 'area', at: { x: 3, y: 1 }, radius: 1, power: 2, aspect: 'life' }),
+      makeLeyPoint({ id: 'stream', shape: 'line', at: null, path: [{ x: 2, y: 2 }, { x: 4, y: 2 }], power: 1, aspect: 'water' }),
+    ];
+    const ley = compileLeyField(points, blankGrid(5, 3));
+    const visible = visibleLeyCells({ width: 5, height: 3, ley }, { x0: 0, y0: 0, x1: 1, y1: 1 });
+    expect(visible.map(v => `${v.x},${v.y}`)).toEqual(['1,1']);
+    expect(leyColors(ley.get('1,1')!)).toEqual([ASPECT_COLORS['raw']]);
+    expect(leyColors(ley.get('3,2')!)).toEqual([ASPECT_COLORS['life'], ASPECT_COLORS['water']]); // striped
+    expect(leyAlpha(3)).toBeGreaterThan(leyAlpha(1));
+  });
+
+  it('draws ley cells and a band along a line-shaped ley point (3M.5)', () => {
+    const ctx = jasmine.createSpyObj<CanvasRenderingContext2D>('ctx',
+      ['setTransform', 'clearRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke', 'strokeRect']);
+    const fills: string[] = [];
+    ctx.fillRect.and.callFake(((x: number, y: number, w: number) => { fills.push(`${x},${y} ${w}`); }) as never);
+    const points = [makeLeyPoint({ id: 'stream', shape: 'line', at: null, path: [{ x: 0, y: 0 }, { x: 2, y: 0 }], power: 1, aspect: 'water' })];
+    const ley = compileLeyField(points, blankGrid(5, 5));
+
+    drawMap(ctx, { width: 5, height: 5, ley, leyPoints: points }, { x: 0, y: 0, zoom: 1 }, view);
+
+    expect(fills).toEqual(['0,0 160', '0,0 32', '32,0 32', '64,0 32']); // the floor, then the three ley cells
+    expect(ctx.stroke).toHaveBeenCalledTimes(2);                       // the grid lines and the stream's band
   });
 
   it('finds the visible walls (3M.2)', () => {

@@ -105,6 +105,12 @@ public partial class ResolutionServiceTests
         /// <summary>Terrain rows for the map (3M.2); null = a blank 20×20 map.</summary>
         public List<string>? Terrain { get; set; }
 
+        /// <summary>Ley points on the map (3M.5), as the Redis map entry stores them; null = none.</summary>
+        public List<LeyPointEntry>? LeyPoints { get; set; }
+
+        /// <summary>Every map written back after the round (3M.5: it must keep its ley points).</summary>
+        public List<MapEntry> MapWrites { get; } = [];
+
         public void Move(string id, int x, int y) => _plans[id] = ActionJson("move", new PositionDto(x, y));
         public void Melee(string id, string target) => _plans[id] = ActionJson("melee_attack", targetId: target);
         public void Ranged(string id, string target) => _plans[id] = ActionJson("ranged_attack", targetId: target);
@@ -124,7 +130,7 @@ public partial class ResolutionServiceTests
             await Db.SaveChangesAsync();
 
             var map = new MapEntry(Terrain?[0].Length ?? 20, Terrain?.Count ?? 20, new Dictionary<string, Position>(_positions), ["fog-a"],
-                Terrain: Terrain);
+                Terrain: Terrain, LeyPoints: LeyPoints);
             Redis = BuildMockRedis(EncounterId.ToString(), SessionId.ToString(), _plans, map, _hpByKey, _preDefeated);
             foreach (var (id, status) in _statuses)
                 Redis.Setup(r => r.GetStatusAsync(EncounterId.ToString(), id)).ReturnsAsync(status);
@@ -154,7 +160,7 @@ public partial class ResolutionServiceTests
                 .Callback<string, string, CombatantStatusEntry>((_, id, st) => CallLog.Add($"SetStatus {id}={st.Status} events={Db.GameEvents.Count()}"))
                 .Returns(Task.CompletedTask);
             Redis.Setup(r => r.SetMapAsync(It.IsAny<string>(), It.IsAny<MapEntry>()))
-                .Callback<string, MapEntry>((_, _) => CallLog.Add($"SetMap events={Db.GameEvents.Count()}"))
+                .Callback<string, MapEntry>((_, m) => { CallLog.Add($"SetMap events={Db.GameEvents.Count()}"); MapWrites.Add(m); })
                 .Returns(Task.CompletedTask);
 
             var service = new ResolutionService(Db, Redis.Object, dice, NullLogger<ResolutionService>.Instance);

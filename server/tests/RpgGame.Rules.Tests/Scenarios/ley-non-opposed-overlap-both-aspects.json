@@ -1,0 +1,83 @@
+{
+  // M15: life and water aren't opposed, so a cell where the grove and the stream overlap carries both.
+  "description": "Ley: a Mender where life 2 and water 1 overlap: Mend counts life 2 + 1 = 3, heals +3 and makes Regenerating",
+  "leyPoints": [
+    {
+      "id": "grove",
+      "shape": "area",
+      "at": [
+        3,
+        3
+      ],
+      "radius": 1,
+      "power": 2,
+      "aspect": "life"
+    },
+    {
+      "id": "stream",
+      "shape": "line",
+      "path": [
+        [
+          0,
+          3
+        ],
+        [
+          8,
+          3
+        ]
+      ],
+      "power": 1,
+      "aspect": "water"
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Mira",
+      "side": "party",
+      "at": [
+        3,
+        3
+      ],
+      "abilities": [
+        "ley_mend"
+      ],
+      "leyAffinities": [
+        "mender"
+      ]
+    },
+    {
+      "id": "Hero",
+      "side": "party",
+      "hp": 5,
+      "maxHp": 20,
+      "at": [
+        4,
+        4
+      ]
+    }
+  ],
+  "plans": {
+    "Mira": [
+      "ability ley_mend Hero"
+    ]
+  },
+  "dice": [
+    3,
+    2
+  ],
+  "expect": {
+    "hp": {
+      "Hero": 15
+    },
+    "conditions": {
+      "Hero": {
+        "regenerating": 0
+      }
+    },
+    "events": [
+      "t1 Mira ley_mend Hero: +8 (+3 channeling)",
+      "t1 Mira ley_mend Hero: regenerating applied (1)",
+      "end Hero regenerating: +2"
+    ]
+  }
+}

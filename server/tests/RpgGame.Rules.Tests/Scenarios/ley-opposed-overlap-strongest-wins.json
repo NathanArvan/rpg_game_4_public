@@ -1,0 +1,78 @@
+{
+  // M15: life and death are opposed: where a death 3 line crosses the life 2 grove, only death is there (power 3).
+  "description": "Ley: a Mender where death 3 crosses life 2 heals +3 from the raw power, but Mend finds no life energy: no Regenerating",
+  "leyPoints": [
+    {
+      "id": "grove",
+      "shape": "area",
+      "at": [
+        3,
+        3
+      ],
+      "radius": 1,
+      "power": 2,
+      "aspect": "life"
+    },
+    {
+      "id": "barrow",
+      "shape": "line",
+      "path": [
+        [
+          0,
+          4
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "power": 3,
+      "aspect": "death"
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Mira",
+      "side": "party",
+      "at": [
+        3,
+        4
+      ],
+      "abilities": [
+        "ley_mend"
+      ],
+      "leyAffinities": [
+        "mender"
+      ]
+    },
+    {
+      "id": "Hero",
+      "side": "party",
+      "hp": 5,
+      "maxHp": 20,
+      "at": [
+        4,
+        4
+      ]
+    }
+  ],
+  "plans": {
+    "Mira": [
+      "ability ley_mend Hero"
+    ]
+  },
+  "dice": [
+    3
+  ],
+  "expect": {
+    "hp": {
+      "Hero": 13
+    },
+    "conditions": {
+      "Hero": {}
+    },
+    "events": [
+      "t1 Mira ley_mend Hero: +8 (+3 channeling)"
+    ]
+  }
+}

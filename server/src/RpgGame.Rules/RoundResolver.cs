@@ -139,6 +139,7 @@ public static class RoundResolver
         round.TickTargets.Clear();
         round.TickHits.Clear();
         round.TickWatching.Clear();
+        round.TickChanneled.Clear();
         var uses = round.TickUses;
         foreach (var (casterId, queue) in round.Plans)
         {
@@ -167,16 +168,22 @@ public static class RoundResolver
             }
 
             used.Add(ability.Id);
+            // Channeling cuts the cooldown of an ability whose tick is reached on a ley cell (SPRINT_3M M16, M17 (b)),
+            // prepared reactions included: where the caster stands now, at the power for this ability.
+            int cut = ability.Cooldown > 0
+                ? Channeling.CooldownReduction(caster.Profile.Affinities, round.ActionPower(casterId, ability))
+                : 0;
+            if (cut > 0) round.CooldownCuts[(casterId, ability.Id)] = cut;
             if (prepared)
             {
                 // A prepared reaction (SPRINT_3B6 X8): it starts watching now, before this tick's movement, and its
                 // cooldown starts whether or not it fires. Its effects resolve only when its trigger is met.
                 round.Watching[casterId] = ability;
-                round.TickWatching.Add(new PreparedReaction(casterId, ability.Id));
+                round.TickWatching.Add(new PreparedReaction(casterId, ability.Id) { CooldownReduction = cut });
                 continue;
             }
             round.TickAbilities[casterId] = new ActiveAbility(ability, action, uses.Count);
-            uses.Add(new AbilityUse(casterId, abilityId, targets, StartedCooldown: ability.Cooldown > 0));
+            uses.Add(new AbilityUse(casterId, abilityId, targets, StartedCooldown: ability.Cooldown > 0) { CooldownReduction = cut });
         }
     }
 
@@ -640,7 +647,10 @@ public static class RoundResolver
             AbilityId: a.AbilityId,
             MoveBonus: a.MoveBonus,
             ConditionDamage: a.ConditionDamage,
-            InterceptedFromId: a.InterceptedFromId);
+            InterceptedFromId: a.InterceptedFromId)
+        {
+            ChannelingDamage = a.ChannelingDamage,
+        };
 
     /// <summary>
     /// The mover for an ability's move effect (ABILITIES.md A5, A7), or null if it has none or the
@@ -752,10 +762,13 @@ public static class RoundResolver
     {
         /// <summary>An Intercept made this attack on <see cref="TargetId"/> instead of this ally (3B.6 PR 3).</summary>
         public string? InterceptedFromId { get; init; }
+
+        /// <summary>How much Channeling changed the damage (SPRINT_3M M18 (d)).</summary>
+        public int ChannelingDamage { get; init; }
     }
 
     private sealed record PendingHeal(
-        string HealerId, string TargetId, string AbilityId, WastedReason Reason, int Amount, bool CanRevive)
+        string HealerId, string TargetId, string AbilityId, WastedReason Reason, int Amount, bool CanRevive, int ChannelingHealing = 0)
     {
         public bool Wasted => Reason != WastedReason.None;
     }
@@ -774,7 +787,7 @@ public static class RoundResolver
     }
 
     /// <summary>One heal of the tick's Attack phase, collected before anything is rolled (rolls keep plan order).</summary>
-    private sealed record HealIntent(string HealerId, string TargetId, HealEffect Heal, WastedReason Wasted, string AbilityId);
+    private sealed record HealIntent(string HealerId, string TargetId, HealEffect Heal, WastedReason Wasted, AbilityDefinition Ability);
 
     /// <summary>
     /// Attacks and heals (ABILITIES.md A8) are one batch: every attack and heal is collected first, with its reach
@@ -807,9 +820,19 @@ public static class RoundResolver
                 case ActionType.Ability when round.TickAbilities.TryGetValue(attackerId, out var active):
                 {
                     var ability = active.Ability;
+                    // Channeled effects (SPRINT_3M M18) are decided where the caster stands after the tick's movement; one
+                    // that needs Channeling and doesn't get it does nothing (its cooldown has started).
+                    bool channeled = ChanneledTriggers(round, attackerId, ability);
+                    if (ability.RequiresChanneling && !channeled)
+                    {
+                        round.TickUses[active.UseIndex] = round.TickUses[active.UseIndex] with { WastedReason = WastedReason.NotChanneling };
+                        round.TickTargets[attackerId] = [];
+                        break;
+                    }
+                    if (channeled) round.TickChanneled.Add(attackerId);
                     var targets = ResolveTargets(round, attackerId, active);
                     round.TickTargets[attackerId] = targets; // the Effects phase applies conditions to the same targets
-                    foreach (var effect in ability.Effects)
+                    foreach (var effect in EffectsOf(ability, channeled))
                     {
                         switch (effect)
                         {
@@ -833,7 +856,7 @@ public static class RoundResolver
                             case HealEffect heal:
                                 foreach (var targetId in targets)
                                     items.Add(new HealIntent(attackerId, targetId, heal,
-                                        CheckHealTarget(round, attackerId, targetId, ability.Targeting, heal), ability.Id));
+                                        CheckHealTarget(round, attackerId, targetId, ability.Targeting, heal), ability));
                                 break;
                         }
                     }
@@ -851,7 +874,7 @@ public static class RoundResolver
         {
             if (item is HealIntent h)
             {
-                heals.Add(RollHeal(round, hpDeltas, h.HealerId, h.TargetId, h.Heal, h.Wasted, h.AbilityId));
+                heals.Add(RollHeal(round, hpDeltas, h.HealerId, h.TargetId, h.Heal, h.Wasted, h.Ability));
                 continue;
             }
             var a = (AttackIntent)item;
@@ -911,7 +934,10 @@ public static class RoundResolver
             TargetHpAfter: round.Hp.GetValueOrDefault(h.TargetId, 0),
             Revived: revivedThisTick.Contains(h.TargetId) && !h.Wasted,
             h.Reason,
-            TargetStatus: round.Status.GetValueOrDefault(h.TargetId, CombatantStatus.Standing))).ToList();
+            TargetStatus: round.Status.GetValueOrDefault(h.TargetId, CombatantStatus.Standing))
+        {
+            ChannelingHealing = h.ChannelingHealing,
+        }).ToList();
 
         return (attackOutcomes, healOutcomes);
     }
@@ -1042,21 +1068,23 @@ public static class RoundResolver
         return WastedReason.None;
     }
 
-    /// <summary>Rolls one heal (unless wasted) and adds it to the tick's netting batch as a positive delta.</summary>
+    /// <summary>
+    /// Rolls one heal (unless wasted) and adds it to the tick's netting batch as a positive delta. A healer Channeling adds
+    /// its affinities' healing done (a Mender, SPRINT_3M M17 (b)) at the power for this ability.
+    /// </summary>
     private static PendingHeal RollHeal(
         RoundContext round, Dictionary<string, int> hpDeltas, string healerId, string targetId, HealEffect heal,
-        WastedReason wasted, string abilityId)
+        WastedReason wasted, AbilityDefinition ability)
     {
-        int amount = 0;
+        int amount = 0, channelingHealing = 0;
         if (wasted == WastedReason.None)
         {
             int rolled = heal.Die is { } die ? round.Dice.Roll(die.Sides) : 0;
-            int resonanceBonus = 0;                          // resonance (3M.5)
-            int leyBonus = 0;                                // ley points (3M.5)
-            amount = Math.Max(0, rolled + heal.Bonus + resonanceBonus + leyBonus);
+            channelingHealing = Channeling.HealingDone(round.Combatants[healerId].Profile.Affinities, round.ActionPower(healerId, ability));
+            amount = Math.Max(0, rolled + heal.Bonus + channelingHealing);
             hpDeltas[targetId] = hpDeltas.GetValueOrDefault(targetId, 0) + amount;
         }
-        return new PendingHeal(healerId, targetId, abilityId, wasted, amount, heal.CanRevive);
+        return new PendingHeal(healerId, targetId, ability.Id, wasted, amount, heal.CanRevive, channelingHealing);
     }
 
     /// <summary>
@@ -1106,7 +1134,7 @@ public static class RoundResolver
         IReadOnlyCollection<string>? tags = null, int reactionDodge = 0)
     {
         bool hit = false, isCrit = false, finishing = false;
-        int amount = 0, moveBonus = 0, conditionDamage = 0;
+        int amount = 0, moveBonus = 0, conditionDamage = 0, channelingDamage = 0;
         AttackRoll? roll = null;
         if (wasted == WastedReason.None)
         {
@@ -1114,29 +1142,41 @@ public static class RoundResolver
             finishing = round.Status[targetId] != CombatantStatus.Standing;
             // Conditions as they stand now: anything applied in this tick's Effects phase counts from the
             // next tick (SPRINT_3B4 C6). Defend's Guarded, applied at the start of the tick, already counts.
+            // Channeling where each stands now (after the tick's movement, or at the step for a reaction, SPRINT_3M M16):
+            // the attacker's at the power for this attack, the target's at its cell's power.
             var mods = new AttackConditions(
-                round.Conditions[attackerId], round.Conditions[targetId], tags ?? ConditionMath.AttackTags(ability, kind));
-            (hit, amount, isCrit, roll, moveBonus, conditionDamage) = ComputeAttack(
+                round.Conditions[attackerId], round.Conditions[targetId], tags ?? ConditionMath.AttackTags(ability, kind),
+                round.ChannelingFor(attackerId, ability), round.ChannelingFor(targetId, null));
+            (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage) = ComputeAttack(
                 round.Combatants[attackerId], round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
                 mods, rollDamage: !finishing, cellsMoved, reactionDodge);
             if (hit && !finishing)
                 hpDeltas[targetId] = hpDeltas.GetValueOrDefault(targetId, 0) - amount;
         }
-        return new PendingAttack(attackerId, targetId, type, wasted, hit, amount, isCrit, roll, finishing, ability?.Id, moveBonus, conditionDamage);
+        return new PendingAttack(attackerId, targetId, type, wasted, hit, amount, isCrit, roll, finishing, ability?.Id, moveBonus, conditionDamage)
+        {
+            ChannelingDamage = channelingDamage,
+        };
     }
 
-    /// <summary>The conditions that bear on one attack: the attacker's, the target's, and the attack's tags.</summary>
+    /// <summary>
+    /// What bears on one attack: the attacker's and the target's conditions, the attack's tags, and each side's derived
+    /// Channeling condition (SPRINT_3M M16), kept apart so its share is reported on its own (M18 (d)).
+    /// </summary>
     private sealed record AttackConditions(
-        IReadOnlyList<ActiveCondition> Attacker, IReadOnlyList<ActiveCondition> Target, IReadOnlyCollection<string> SourceTags);
+        IReadOnlyList<ActiveCondition> Attacker, IReadOnlyList<ActiveCondition> Target, IReadOnlyCollection<string> SourceTags,
+        IReadOnlyList<ActiveCondition> AttackerChanneling, IReadOnlyList<ActiveCondition> TargetChanneling);
 
     /// <summary>
-    /// Damage pipeline (DESIGN_SPIKE Decision 4, MAGIC_SYSTEM.md). The slots exist now so items,
-    /// stats, resonance and crits can fill them in later without restructuring.
+    /// Damage pipeline (DESIGN_SPIKE Decision 4). The slots exist so items, stats and crits can fill them in later without
+    /// restructuring. Ley energy arrives as the derived Channeling condition (SPRINT_3M M16), through the same modifiers as
+    /// conditions, but its share is worked out and reported on its own (M18 (d)).
     /// </summary>
     /// <returns>Roll is null for an attack that can't miss (<see cref="AttackKind.None"/>). MoveBonus is
     /// the part of the damage from <see cref="DamageSpec.BonusIfMoved"/>, before the multiplier.
-    /// ConditionDamage is how much conditions changed the damage, signed (SPRINT_3B4 C4).</returns>
-    private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage) ComputeAttack(
+    /// ConditionDamage is how much conditions changed the damage, signed (SPRINT_3B4 C4); ChannelingDamage how much
+    /// Channeling did (the attacker's damage dealt and the target's damage taken).</returns>
+    private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage) ComputeAttack(
         CombatantState attacker, CombatantState target, AttackKind kind, DamageSpec spec, int accuracyBonus,
         IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0)
     {
@@ -1144,40 +1184,49 @@ public static class RoundResolver
         if (kind != AttackKind.None)
         {
             int conditionAccuracy = ConditionMath.AccuracyBonus(conditions.Attacker, kind);
+            int channelingAccuracy = ConditionMath.AccuracyBonus(conditions.AttackerChanneling, kind);
             int conditionDodge = ConditionMath.DodgeBonus(conditions.Target, kind);
+            int channelingDodge = ConditionMath.DodgeBonus(conditions.TargetChanneling, kind);
             int accuracy = (kind == AttackKind.Melee ? attacker.Profile.MeleeAccuracy : attacker.Profile.RangedAccuracy)
-                + accuracyBonus + conditionAccuracy;
-            roll = new AttackRoll(dice.RollD20(), accuracy, target.Profile.Dodge + conditionDodge + reactionDodge)
+                + accuracyBonus + conditionAccuracy + channelingAccuracy;
+            roll = new AttackRoll(dice.RollD20(), accuracy, target.Profile.Dodge + conditionDodge + channelingDodge + reactionDodge)
             {
                 ConditionAccuracy = conditionAccuracy,
                 ConditionDodge = conditionDodge,
                 ReactionDodge = reactionDodge,
+                ChannelingAccuracy = channelingAccuracy,
+                ChannelingDodge = channelingDodge,
             };
             if (roll.Total < roll.TargetDodge)
-                return (false, 0, false, roll, 0, 0);
+                return (false, 0, false, roll, 0, 0, 0);
         }
         if (!rollDamage)
-            return (true, 0, false, roll, 0, 0); // a finishing blow: the hit is what counts, conditions don't matter
+            return (true, 0, false, roll, 0, 0, 0); // a finishing blow: the hit is what counts, conditions don't matter
 
         int baseDamage = dice.Roll((spec.Die ?? attacker.Profile.BaseDamage).Sides);
         int statModifier = 0;                                // stats (deferred)
         int weaponBonus = 0;                                 // items (4.2)
         int moveBonus = spec.BonusIfMoved is { } ifMoved && cellsMoved >= ifMoved.MinCells ? ifMoved.Bonus : 0;
         int abilityModifier = spec.Bonus + moveBonus;        // abilities (3B.3), incl. Charge's bonus
-        int conditionModifier = ConditionMath.DamageDealtBonus(conditions.Attacker); // attacker's conditions (3B.4)
-        int resonanceBonus = 0;                              // resonance (3M.5)
-        int leyBonus = 0;                                    // ley points (3M.5)
-        int totalDamage = (baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier + resonanceBonus + leyBonus)
+        int conditionModifier = ConditionMath.DamageDealtBonus(conditions.Attacker, kind);            // attacker's conditions (3B.4)
+        int channelingModifier = ConditionMath.DamageDealtBonus(conditions.AttackerChanneling, kind); // attacker Channeling (3M.5)
+        int totalDamage = (baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier + channelingModifier)
             * spec.Multiplier;
 
         bool isCrit = false;                                 // crit system (3B+)
         if (isCrit) totalDamage *= 2;
 
-        // The target's damage taken (3B.4): flat, then percent, rounded down, never below 0.
-        int beforeConditions = totalDamage - conditionModifier * spec.Multiplier;
-        totalDamage = ConditionMath.ApplyDamageTaken(Math.Max(0, totalDamage), conditions.Target, conditions.SourceTags);
+        // The target's damage taken (3B.4): flat, then percent, rounded down, never below 0. Worked out with and without
+        // the target's Channeling so each share can be reported.
+        int beforeConditions = totalDamage - (conditionModifier + channelingModifier) * spec.Multiplier;
+        int dealt = Math.Max(0, totalDamage);
+        int takenByConditions = ConditionMath.ApplyDamageTaken(dealt, conditions.Target, conditions.SourceTags);
+        int final = conditions.TargetChanneling.Count == 0
+            ? takenByConditions
+            : ConditionMath.ApplyDamageTaken(dealt, [.. conditions.Target, .. conditions.TargetChanneling], conditions.SourceTags);
+        int channelingDamage = channelingModifier * spec.Multiplier + (final - takenByConditions);
 
-        return (true, totalDamage, isCrit, roll, moveBonus, totalDamage - beforeConditions);
+        return (true, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage, channelingDamage);
     }
 
     // ----- Phase 3: Effects -----
@@ -1217,7 +1266,7 @@ public static class RoundResolver
         var ability = active.Ability;
         var targets = round.TickTargets.GetValueOrDefault(casterId) ?? [];
         var hits = round.TickHits.GetValueOrDefault(casterId);
-        foreach (var effect in ability.ConditionEffects)
+        foreach (var effect in EffectsOf(ability, round.TickChanneled.Contains(casterId)).OfType<ApplyConditionEffect>())
         {
             foreach (var targetId in targets)
             {
@@ -1318,7 +1367,9 @@ public static class RoundResolver
         foreach (var c in round.State.Combatants)
         {
             if (round.IsOut(c.Id)) continue;
-            var conditions = round.Conditions[c.Id];
+            // Channeling where it stands now counts too (an affinity with a periodic effect, LEY_LINES.md §6).
+            var channeling = round.ChannelingFor(c.Id, null);
+            var conditions = channeling.Count == 0 ? round.Conditions[c.Id] : [.. round.Conditions[c.Id], .. channeling];
             foreach (var condition in conditions)
             {
                 if (condition.Definition.Modifiers.Periodic is not { } effect) continue;
@@ -1375,7 +1426,8 @@ public static class RoundResolver
     /// <summary>
     /// Cooldowns for the next round (ABILITIES.md A10): every existing cooldown goes down by one
     /// (and is dropped at 0), then each ability used this round is set to its full cooldown. Used in
-    /// round 3 with cooldown 2: not plannable in rounds 4 and 5, ready again in round 6.
+    /// round 3 with cooldown 2: not plannable in rounds 4 and 5, ready again in round 6. Channeling may have cut that
+    /// (SPRINT_3M M17): never below 1.
     /// </summary>
     private static Dictionary<string, IReadOnlyDictionary<string, int>> ResolveCooldowns(RoundContext round)
     {
@@ -1388,7 +1440,7 @@ public static class RoundResolver
             if (round.UsedAbilities.TryGetValue(c.Id, out var used))
                 foreach (var abilityId in used)
                     if (c.Profile.FindAbility(abilityId) is { Cooldown: > 0 } ability)
-                        next[abilityId] = ability.Cooldown;
+                        next[abilityId] = Math.Max(1, ability.Cooldown - round.CooldownCuts.GetValueOrDefault((c.Id, abilityId)));
             result[c.Id] = next.Count == 0 && c.Cooldowns.Count == 0 ? c.Cooldowns : next;
         }
         return result;
@@ -1432,6 +1484,22 @@ public static class RoundResolver
             length++;
         }
         return length == path.Count ? path : path.GetRange(0, length);
+    }
+
+    /// <summary>An ability's effects this tick: its own, then its channeled ones if they triggered (SPRINT_3M M18).</summary>
+    private static IReadOnlyList<AbilityEffect> EffectsOf(AbilityDefinition ability, bool channeled) =>
+        channeled && ability.Channeled is { } block ? [.. ability.Effects, .. block.Effects] : ability.Effects;
+
+    /// <summary>
+    /// Whether an ability's <see cref="AbilityDefinition.Channeled"/> effects trigger (SPRINT_3M M18): its caster is
+    /// Channeling a cell (standing on it; affinities don't matter) with a power for this ability of at least the block's
+    /// minimum, and the block's aspect, if any, is in the cell.
+    /// </summary>
+    private static bool ChanneledTriggers(RoundContext round, string casterId, AbilityDefinition ability)
+    {
+        if (ability.Channeled is not { } block || round.ChannelingCell(casterId) is not { } cell) return false;
+        if (block.Aspect is { } aspect && cell.AspectPower(aspect) is null) return false;
+        return Channeling.PowerFor(cell, ability) >= block.MinPower;
     }
 
     private static PlannedAction? ActionAt(IReadOnlyList<PlannedAction> queue, int tick) =>
@@ -1544,6 +1612,12 @@ public static class RoundResolver
         /// <summary>The targets each ability's attacks hit in the current tick, by caster (for conditions that need a hit).</summary>
         public Dictionary<string, HashSet<string>> TickHits { get; } = [];
 
+        /// <summary>Casters whose ability's channeled effects triggered in the current tick (SPRINT_3M M18).</summary>
+        public HashSet<string> TickChanneled { get; } = [];
+
+        /// <summary>Rounds Channeling took off each (caster, ability)'s cooldown this round (SPRINT_3M M17).</summary>
+        public Dictionary<(string CombatantId, string AbilityId), int> CooldownCuts { get; } = [];
+
         /// <summary>
         /// Standing when the round started and hasn't fallen since: the only ones whose queues still
         /// run. Someone healed back up mid-round stays off it until the next round.
@@ -1568,7 +1642,10 @@ public static class RoundResolver
             Bleedout = state.Combatants.ToDictionary(c => c.Id, c => c.BleedoutRoundsLeft);
             // Someone who is already down carries no conditions (SPRINT_3B4 C10), whatever the input says.
             Conditions = state.Combatants.ToDictionary(c => c.Id, c => c.IsDefeated ? [] : c.Conditions);
-            MovementRange = state.Combatants.ToDictionary(c => c.Id, c => ConditionMath.EffectiveMovementRange(c.Profile, Conditions[c.Id]));
+            // Budgets come from the conditions and Channeling at the start of the round (C6, SPRINT_3M M16).
+            var budget = state.Combatants.ToDictionary(c => c.Id,
+                c => Channeling.WithBudget(Conditions[c.Id], c.Profile, c.IsDefeated ? null : c.Position, state.Map));
+            MovementRange = state.Combatants.ToDictionary(c => c.Id, c => ConditionMath.EffectiveMovementRange(c.Profile, budget[c.Id]));
             DownedAtStart = state.Combatants.Where(c => c.Status == CombatantStatus.Downed).Select(c => c.Id).ToHashSet();
             OutAtStart = state.Combatants
                 .Where(c => c.Status is CombatantStatus.Downed or CombatantStatus.Stable).Select(c => c.Id).ToHashSet();
@@ -1585,7 +1662,7 @@ public static class RoundResolver
             var affordable = new Dictionary<string, IReadOnlyList<PlannedAction>>();
             foreach (var (id, queue) in plans)
             {
-                int n = PlanValidator.AffordableCount(queue, ConditionMath.EffectiveProfile(Combatants[id].Profile, Conditions[id]), config);
+                int n = PlanValidator.AffordableCount(queue, ConditionMath.EffectiveProfile(Combatants[id].Profile, budget[id]), config);
                 affordable[id] = n == queue.Count ? queue : queue.Take(n).ToList();
             }
             Plans = affordable;
@@ -1593,6 +1670,27 @@ public static class RoundResolver
 
         /// <summary>Not standing (Downed, Stable or Dead).</summary>
         public bool IsOut(string id) => Status[id] != CombatantStatus.Standing;
+
+        /// <summary>
+        /// The ley cell a combatant is Channeling right now (SPRINT_3M M16): standing on one. Read from the live positions,
+        /// so it follows every movement step and the end of each tick's Movement phase.
+        /// </summary>
+        public LeyCell? ChannelingCell(string id) =>
+            IsOut(id) || !Positions.TryGetValue(id, out var p) ? null : State.Map.LeyAt(p);
+
+        /// <summary>The power Channeling gives this combatant's action right now (0 off a ley cell), for <paramref name="ability"/> (aspects).</summary>
+        public int ActionPower(string id, AbilityDefinition? ability) =>
+            ChannelingCell(id) is { } cell ? Channeling.PowerFor(cell, ability) : 0;
+
+        /// <summary>
+        /// The derived Channeling condition on a combatant right now (empty off a ley cell or without affinities): at the
+        /// power for <paramref name="ability"/> for its own action, or the cell's power (null) for defence.
+        /// </summary>
+        public IReadOnlyList<ActiveCondition> ChannelingFor(string id, AbilityDefinition? ability)
+        {
+            var affinities = Combatants[id].Profile.Affinities;
+            return affinities.Count == 0 ? [] : Channeling.Conditions(affinities, ActionPower(id, ability));
+        }
 
         /// <summary>Its queued actions still run: standing since the start of the round.</summary>
         public bool CanAct(string id) => Acting.Contains(id);

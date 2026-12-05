@@ -1,0 +1,52 @@
+{
+  "description": "Ley: a Marksman on a power-2 ley point turns an 8 into a hit (8 + 2 ≥ 10); damage is unchanged",
+  "leyPoints": [
+    {
+      "id": "perch",
+      "shape": "point",
+      "at": [
+        0,
+        0
+      ],
+      "power": 2
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Scout",
+      "side": "party",
+      "at": [
+        0,
+        0
+      ],
+      "leyAffinities": [
+        "marksman"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        8,
+        0
+      ]
+    }
+  ],
+  "plans": {
+    "Scout": [
+      "ranged Goblin"
+    ]
+  },
+  "dice": [
+    8,
+    4
+  ],
+  "expect": {
+    "hp": {
+      "Goblin": 16
+    },
+    "events": [
+      "t1 Scout ranged Goblin: hit 4"
+    ]
+  }
+}

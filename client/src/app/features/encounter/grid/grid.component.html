@@ -6,6 +6,8 @@
     [gridWidth]="gridWidth()"
     [gridHeight]="gridHeight()"
     [terrain]="terrain()"
+    [ley]="leyField()"
+    [leyPoints]="leyPoints()"
     [partyCells]="partyCells()"
     [selectedCell]="selectedCell()">
     <div class="board" [style.width.px]="boardWidthPx()" [style.height.px]="boardHeightPx()">
@@ -18,7 +20,7 @@
             [attr.data-x]="cell.x"
             [attr.data-y]="cell.y"
             [attr.data-wall]="cell.wall ? '' : null"
-            [attr.title]="cell.wall ? 'Wall' : (hl.titles[cell.key] ?? null)"
+            [attr.title]="cell.wall ? 'Wall' : (cellTitles()[cell.key] ?? null)"
             (click)="onCellClick(cell)"
             (mouseenter)="onCellHover(cell)">
             @if (hl.ghostSteps[cell.key]; as step) {
@@ -113,6 +115,8 @@
           [apCosts]="apCosts"
           [armedAbilityId]="armedAbilityId"
           [disabled]="lockedIn"
+          [leyCell]="queueEndLeyCell"
+          [leyKnown]="true"
           (toggle)="toggleAbility($event)"></app-ability-bar>
         <button
           class="action-btn"
@@ -153,6 +157,10 @@
     <div class="stabilize-hint" *ngIf="downedAllies.length && !lockedIn">
       ✚ {{ downedAllies[0].characterName }}{{ downedAllies.length > 1 ? ' and others are' : ' is' }} bleeding out:
       queue a move next to them, then click them to stabilize (2 AP).
+    </div>
+    <div class="channeling-note" *ngIf="channelingNote as note" data-testid="channeling-note"
+         title="Ley energy where your queued moves end (3M.5): attacks and heals use where you stand after each tick's movement; movement and AP use where you start the round.">
+      {{ note }}
     </div>
     <div class="sight-warning" *ngIf="sightWarning as warning" data-testid="sight-warning"
          title="The server checks line of sight when the action resolves: if a wall still hides the target then, it's wasted.">

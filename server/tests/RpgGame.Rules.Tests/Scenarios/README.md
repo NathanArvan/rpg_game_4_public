@@ -65,6 +65,7 @@ Comments (`//`, `/* */`) and trailing commas are allowed.
 | `conditions` | none | `[{ "id": "marked", "rounds": 1 }]`: conditions at the start of the round (3B.4). `rounds` = full rounds it lasts after this one (default 0: until the end of this round) |
 | `conditionResist` | 0 | Percent chance (0–100) to resist a harmful condition from an enemy: a d100 at or under it resists (3B.4 PR 2). At 0 nothing is rolled |
 | `opportunityAttacks` | true | Strikes enemies that step out of its reach (3B.6). `false` for a harmless dummy |
+| `leyAffinities` | none | Ley affinity ids (3M.5) from the scenario's `affinities` block or [`library/affinities.json`](library/affinities.json): what standing on a ley point does for it (see [`leyPoints`](#leypoints-optional-3m5)) |
 
 ### `plans`
 
@@ -318,6 +319,47 @@ must see the cell the mover leaves), Brace / Overwatch (the mover's new cell), I
 target, when the run starts). A target out of sight is wasted with `no_line_of_sight`; an ability's cooldown still
 starts. The shared fixtures in `contracts/line-of-sight-cases.json` pin the geometry.
 
+### `leyPoints` (optional, 3M.5)
+
+Ley points, written as in a map file's `leyPoints` (`server/src/RpgGame.Api/Maps/*.json`): `id`, `shape` (`point` with
+`at`; `area` with `at` and a Chebyshev `radius`; `line` with a `path` of waypoints, a diagonal step covering a staircase of
+cells; `all`), `power` 1–3 and an optional `aspect` (flame, stone, water, metal, wood, wind, holy, unholy, death, life,
+order, chaos). Walls are skipped. Where ley points overlap a cell's power is the highest there; for the same aspect the
+stronger counts; of two **opposed** aspects (life/death, holy/unholy, order/chaos, flame/water, wood/metal, stone/wind) the
+stronger stays and the other isn't there (a tie: the one listed first); other aspects all stay. The shared fixtures in
+`contracts/ley-field-cases.json` pin the shapes and overlaps.
+
+```jsonc
+"leyPoints": [
+  { "id": "heart", "shape": "point", "at": [5, 5], "power": 3 },
+  { "id": "forge", "shape": "area",  "at": [1, 1], "radius": 1, "power": 2, "aspect": "flame" }
+]
+```
+
+A **standing** combatant on a ley cell is **Channeling** it (Downed, Stable and Dead never are). Its `leyAffinities` decide
+what that does, each one's `perPower` numbers times the power, added up across affinities. Library affinities: `ravager`
+(+1 melee damage), `marksman` (+1 ranged accuracy), `adept` (−1 cooldown), `mender` (+1 healing), `warden` (+1 Dodge),
+`strider` (+1 movement). A scenario's own `affinities` block adds or overrides entries, in the same shape as
+`server/src/RpgGame.Api/Ley/affinities.json` (`perPower` is the condition modifier vocabulary plus `cooldownReduction` and
+`healingDone`). No affinities: nothing (but channeled abilities still work, below).
+
+- **The power for an action** is the cell's power, or for an ability tagged with an aspect in the cell, that aspect's power
+  + 1 (max 4). Defence (Dodge, damage taken) and budgets use the cell's power.
+- **When:** attacks and heals use where the actor and target stand after the tick's movement (at the step, for reactions
+  during movement); a cooldown cut uses where the caster stands when the ability's tick is reached (capped at 2 in total; a
+  cooldown never goes below 1); movement and AP budgets use where the combatant stands when the round **starts**.
+- **Channeled abilities:** `"channeled": { "minPower": 3, "aspect": "flame", "effects": [ … ] }` adds effects when the caster
+  stands on a ley cell with at least that power for the ability (and the aspect, if given); they resolve after the
+  ability's own. `"requiresChanneling": true` (its effects go in `channeled`, `effects` may be `[]`): unless they trigger the
+  use is wasted (`not_channeling`), nothing resolves, and its cooldown still starts. Library: `ley_firebolt` (Burning 2 on
+  flame 3), `ley_mend` (Regenerating on life 3; tagged `life`), `ley_burst` (requires Channeling: d6 + 2 at every adjacent
+  enemy).
+
+The event log shows Channeling's share of a hit or a heal: `t1 Bruiser melee Goblin: hit 8 (+3 channeling)`,
+`t1 Mira ley_mend Hero: +7 (+2 channeling)`. Accuracy and Dodge show as hits and misses. An `"ai"` combatant with affinities
+picks the strongest ley cell among equally good destinations, and only uses an ability that requires Channeling from a ley
+cell.
+
 ### `config` (optional)
 
 These override rule constants for this scenario only: `meleeReach` (default 1) and
@@ -360,13 +402,13 @@ blocked actions, ability uses, prepared reactions starting to watch (3B.6), Defe
 
 | Event | Line |
 |---|---|
-| Ability use | `t1 Bruiser uses cleave on G1,G2`, `t1 Bruiser uses cleave (no_targets)`, `t2 Bruiser uses power_strike on G1 (on_cooldown)` |
+| Ability use | `t1 Novice uses ley_burst (not_channeling)` (3M.5), `t1 Bruiser uses cleave on G1,G2`, `t1 Bruiser uses cleave (no_targets)`, `t2 Bruiser uses power_strike on G1 (on_cooldown)` |
 | Move | `t1 Hero moves to 3,4`, `t1 Hero moves to 3,4 (blocked by Goblin)`, `t1 Hero stays at 2,2`; a move made by an ability adds its id: `t1 Scout moves to 9,5 (dash)`, `t1 Kestrel moves to 5,7 (charge) (blocked by Runner)`; a Disengage: `t1 Hero moves to 3,5 (disengage)` |
 | Reaction (3B.6) | `t1 s2 Goblin opportunity Hero: hit 4`, `t1 s1 Goblin opportunity Hero: miss`, `t1 s1 Goblin opportunity Hero: hit 5, Hero downed` (`s2` = movement step 2); a prepared one names its ability: `t1 s2 Bruiser brace Grunt: hit 6`; a mover it dropped: `t1 s1 Hero falls` |
 | Attack trigger (3B.6 PR 3) | Before the tick's attacks, no step: `t1 Kestrel parry Goblin: +4 dodge` (the first attacker), `t1 Brakka intercept Goblin: takes the attack on Mira`; the attack it took: `t1 Goblin melee Brakka (meant for Mira): hit 5` |
 | Prepared (3B.6 PR 2) | Watching starts (after the tick's ability uses): `t2 Bruiser prepares brace`; never fired (last line of the round): `end Scout: overwatch unused` |
-| Attack | `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Scout ranged Goblin: wasted no_line_of_sight`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
-| Heal | `t1 Mira mend Hero: +6`, `t1 Mira mend Hero: +6, revived`, `t1 Mira mend Hero: +4, too late`, `t1 Mira mend Hero: wasted out_of_range` |
+| Attack | `t1 Bruiser melee Goblin: hit 8 (+3 channeling)` (3M.5), `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Scout ranged Goblin: wasted no_line_of_sight`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
+| Heal | `t1 Mira ley_mend Hero: +7 (+2 channeling)` (3M.5), `t1 Mira mend Hero: +6`, `t1 Mira mend Hero: +6, revived`, `t1 Mira mend Hero: +4, too late`, `t1 Mira mend Hero: wasted out_of_range` |
 | Blocked (3B.4 PR 3) | `t2 Goblin stunned: melee Hero blocked`, `t1 Hero rooted: move 3,0 blocked` (first in the tick) |
 | Effect | `t1 Hero defends`, `t1 Knight stabilizes Archer`, `t1 Knight stabilizes Archer: wasted target_not_downed` |
 | Condition (3B.4) | `t1 Kestrel mark Goblin: marked applied (1)`, `t1 Kestrel mark Goblin: marked refreshed (2)`, `t1 A blinding_strike B: dazzled wasted missed`, `t1 Kestrel mark Brute: marked resisted`; Defend's: `t1 B defend B: guarded applied (0)`. The number is rounds left |

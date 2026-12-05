@@ -1,0 +1,51 @@
+{
+  "description": "Ley: a Warden on a power-2 ley point has Dodge 12, so an 11 misses",
+  "leyPoints": [
+    {
+      "id": "stone",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 2
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Knight",
+      "side": "party",
+      "at": [
+        5,
+        5
+      ],
+      "leyAffinities": [
+        "warden"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        6,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Goblin": [
+      "melee Knight"
+    ]
+  },
+  "dice": [
+    11
+  ],
+  "expect": {
+    "hp": {
+      "Knight": 20
+    },
+    "events": [
+      "t1 Goblin melee Knight: miss"
+    ]
+  }
+}

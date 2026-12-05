@@ -80,13 +80,15 @@ public static class EnemyAi
         {
             if (!byId.TryGetValue(id, out var self) || self.IsDefeated) continue;
             if (self.Team.Length == 0) continue;
-            if (ConditionMath.CannotAct(self.Profile, self.Conditions))
+            // Budgets from conditions and Channeling where it starts the round (C6, SPRINT_3M M16).
+            var budget = Channeling.WithBudget(self, state.Map);
+            if (ConditionMath.CannotAct(self.Profile, budget))
             {
                 if (self.Position is { } stuck) blockers[stuck] = self.Team;
                 continue; // skips the round (SPRINT_3B4 C8)
             }
             // Plan within this round's budgets (C6).
-            self = self with { Profile = ConditionMath.EffectiveProfile(self.Profile, self.Conditions) };
+            self = self with { Profile = ConditionMath.EffectiveProfile(self.Profile, budget) };
             bool rooted = ConditionMath.IsBlocked(self.Conditions, BlockKind.Move);
 
             // Not on the map (no position): it can't move, melee or reach anyone, so it just defends.
@@ -299,7 +301,7 @@ public static class EnemyAi
             queue.Add(PlannedAction.Ability(multi.Id));
             apLeft -= multi.ApCost;
         }
-        if (MeleeAttackAbility(self, target, apLeft, config) is { } ability)
+        if (MeleeAttackAbility(state, self, at, target, apLeft, config) is { } ability)
         {
             queue.Add(PlannedAction.Ability(ability.Id, target.Id));
             apLeft -= ability.ApCost;
@@ -320,7 +322,7 @@ public static class EnemyAi
         var targetPos = target.Position!.Value;
         foreach (var ability in self.Profile.Abilities)
         {
-            if (!Ready(self, ability, apLeft)
+            if (!Ready(state, self, ability, apLeft, from)
                 || ability.Targeting is not { Kind: TargetKind.Combatant, Filter: TargetFilter.Enemy }
                 || ability.Move is not { To: MoveTo.Target } move
                 || !ability.Effects.Any(e => e is AttackEffect { Roll: AttackKind.Melee })
@@ -338,9 +340,13 @@ public static class EnemyAi
         return null;
     }
 
-    /// <summary>A ready, affordable, active ability of the loadout (not on cooldown).</summary>
-    private static bool Ready(CombatantState self, AbilityDefinition a, int apLeft) =>
-        a.Activation == AbilityActivation.Active && a.ApCost <= apLeft && self.CooldownLeft(a.Id) == 0;
+    /// <summary>
+    /// A ready, affordable, active ability of the loadout (not on cooldown). One that requires Channeling (SPRINT_3M M23,
+    /// PR 4) only when used from a ley cell (<paramref name="at"/>, where it would be used).
+    /// </summary>
+    private static bool Ready(EncounterState state, CombatantState self, AbilityDefinition a, int apLeft, GridPosition at) =>
+        a.Activation == AbilityActivation.Active && a.ApCost <= apLeft && self.CooldownLeft(a.Id) == 0
+        && (!a.RequiresChanneling || state.Map.LeyAt(at) is not null);
 
     /// <summary>
     /// Step 1 (ABILITIES.md A13): a ready single-target heal on an ally (or itself, if the heal allows)
@@ -352,7 +358,7 @@ public static class EnemyAi
     {
         foreach (var ability in self.Profile.Abilities)
         {
-            if (!Ready(self, ability, apLeft) || ability.Targeting.Kind != TargetKind.Combatant) continue;
+            if (!Ready(state, self, ability, apLeft, from) || ability.Targeting.Kind != TargetKind.Combatant) continue;
             if (ability.Effects.OfType<HealEffect>().FirstOrDefault() is not { } heal) continue;
             if (ability.Effects.Any(e => e is AttackEffect)) continue;
 
@@ -390,10 +396,10 @@ public static class EnemyAi
     /// </summary>
     private static AbilityDefinition? AutoAttackAbility(EncounterState state, CombatantState self, GridPosition at, int apLeft) =>
         self.Profile.Abilities.FirstOrDefault(a =>
-            Ready(self, a, apLeft)
+            Ready(state, self, a, apLeft, at)
             && a.Targeting is { Kind: TargetKind.Auto, Filter: TargetFilter.Enemy }
-            && a.Effects.Count > 0
-            && a.Effects.All(e => e is AttackEffect)
+            && AllEffects(a).Count > 0
+            && AllEffects(a).All(e => e is AttackEffect)
             && state.Combatants.Count(c => IsLivingEnemy(self, c)
                                            && at.ChebyshevDistanceTo(c.Position!.Value) <= a.Targeting.Range
                                            && Sees(state, at, c.Position!.Value)) >= 2);
@@ -404,15 +410,27 @@ public static class EnemyAi
     /// swing; one that would put a condition on <paramref name="target"/> that it doesn't have yet comes
     /// first (3B.4).
     /// </summary>
-    private static AbilityDefinition? MeleeAttackAbility(CombatantState self, CombatantState target, int apLeft, RulesConfig config) =>
+    private static AbilityDefinition? MeleeAttackAbility(
+        EncounterState state, CombatantState self, GridPosition at, CombatantState target, int apLeft, RulesConfig config) =>
         self.Profile.Abilities
-            .Where(a => Ready(self, a, apLeft)
+            .Where(a => Ready(state, self, a, apLeft, at)
                         && a.Targeting is { Kind: TargetKind.Combatant, Filter: TargetFilter.Enemy }
                         && a.Targeting.Range >= config.MeleeReach
                         && a.Effects.Any(e => e is AttackEffect)
                         && a.Effects.All(e => e is AttackEffect { Roll: AttackKind.Melee } or ApplyConditionEffect))
             .OrderBy(a => AddsCondition(a, target) ? 0 : 1) // stable: otherwise loadout order
             .FirstOrDefault();
+
+    /// <summary>An ability's effects including its channeled ones (an ability that requires Channeling keeps them all there).</summary>
+    private static IReadOnlyList<AbilityEffect> AllEffects(AbilityDefinition a) =>
+        a.Channeled is { } block ? [.. a.Effects, .. block.Effects] : a.Effects;
+
+    /// <summary>
+    /// How much the AI likes ending a walk on <paramref name="cell"/> for ley energy (SPRINT_3M M23, PR 4): the cell's power
+    /// for a combatant with affinities, else 0. A tie-break only, among otherwise equally good cells.
+    /// </summary>
+    private static int LeyPreference(EncounterState state, CombatantState self, GridPosition cell) =>
+        self.Profile.Affinities.Count == 0 ? 0 : state.Map.LeyAt(cell)?.Power ?? 0;
 
     /// <summary>Whether the ability would put at least one condition on <paramref name="c"/> that it doesn't have.</summary>
     private static bool AddsCondition(AbilityDefinition a, CombatantState c) =>
@@ -430,7 +448,7 @@ public static class EnemyAi
     {
         foreach (var ability in self.Profile.Abilities)
         {
-            if (!Ready(self, ability, apLeft) || ability.Effects.Count == 0
+            if (!Ready(state, self, ability, apLeft, from) || ability.Effects.Count == 0
                 || !ability.Effects.All(e => e is ApplyConditionEffect))
                 continue;
             var t = ability.Targeting;
@@ -533,7 +551,7 @@ public static class EnemyAi
     {
         var targetPos = target.Position!.Value;
         if (!Sees(state, at, targetPos)) return;
-        if (self.Profile.Abilities.FirstOrDefault(a => IsRangedAttackAbility(a) && Ready(self, a, apLeft)
+        if (self.Profile.Abilities.FirstOrDefault(a => IsRangedAttackAbility(a) && Ready(state, self, a, apLeft, at)
                 && at.ChebyshevDistanceTo(targetPos) <= a.Targeting.Range) is { } ability)
         {
             queue.Add(PlannedAction.Ability(ability.Id, target.Id));
@@ -556,7 +574,7 @@ public static class EnemyAi
     {
         var targetPos = target.Position!.Value;
         int? abilityRange = self.Profile.Abilities
-            .Where(a => IsRangedAttackAbility(a) && Ready(self, a, apAfterMove))
+            .Where(a => IsRangedAttackAbility(a) && !a.RequiresChanneling && Ready(state, self, a, apAfterMove, from))
             .Select(a => (int?)a.Targeting.Range)
             .FirstOrDefault();
         if (abilityRange is null && apAfterMove < config.RangedApCost) return null;
@@ -569,6 +587,7 @@ public static class EnemyAi
                          && kv.Key.ChebyshevDistanceTo(targetPos) > config.MeleeReach
                          && Sees(state, kv.Key, targetPos))
             .OrderBy(kv => kv.Value)
+            .ThenByDescending(kv => LeyPreference(state, self, kv.Key))
             .ThenBy(kv => kv.Key.ChebyshevDistanceTo(targetPos))
             .ThenBy(kv => kv.Key.Y)
             .ThenBy(kv => kv.Key.X)
@@ -622,7 +641,8 @@ public static class EnemyAi
     /// <summary>
     /// Picks where to walk (SPRINT_3M M23): among the free cells the walker can reach within its movement range (by path,
     /// around walls and standing enemies, through allies), the one closest to the target by path cost around walls (an
-    /// adjacent cell when one is reachable). Ties prefer cells straight in line with the target, then a shorter walk,
+    /// adjacent cell when one is reachable). Ties prefer, for a combatant with ley affinities, the strongest ley cell (SPRINT_3M
+    /// M23, PR 4), then cells straight in line with the target, then a shorter walk,
     /// then top-to-bottom, left-to-right. A cell is skipped if its path would end on a held cell or step onto the same
     /// cell at the same moment as another AI's walk (equal Speed would stop both). On an open map with nobody in the way
     /// this is the pre-3M choice.
@@ -650,6 +670,7 @@ public static class EnemyAi
             .Where(kv => kv.Key != from && !occupied.Contains(kv.Key) && ToTarget(kv.Key) is { } d && d < standingDistance)
             .Select(kv => kv.Key)
             .OrderBy(c => ToTarget(c))
+            .ThenByDescending(c => LeyPreference(state, self, c))
             .ThenBy(c => Math.Abs(c.X - target.X) + Math.Abs(c.Y - target.Y))
             .ThenBy(c => reachable[c])
             .ThenBy(c => c.Y)
