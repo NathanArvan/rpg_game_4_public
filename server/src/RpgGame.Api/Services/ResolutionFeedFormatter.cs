@@ -213,6 +213,7 @@ internal static class ResolutionFeedFormatter
         WastedReason.InvalidTargetType => "can't target that combatant",
         WastedReason.NoTargets => "no targets in range",
         WastedReason.Missed => "the attack missed",
+        WastedReason.NoLineOfSight => "no line of sight",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 }

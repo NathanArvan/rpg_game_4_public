@@ -25,6 +25,18 @@ public class MapCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Ruins_PillarHidesTheLookoutFromTheScout()
+    {
+        // 3M PR 3: the Ruins E2E test stands the Scout (14,15) and the Lookout (14,11) either side of the pillar (14,13).
+        var ruins = MapCatalog.FromAppDirectory().Find("ruins");
+        Assert.NotNull(ruins);
+        Assert.True(ruins.Map.IsWall(new GridPosition(14, 13)));
+        Assert.False(LineOfSight.Clear(ruins.Map, new GridPosition(14, 15), new GridPosition(14, 11)));
+        // …while it sees the Bruiser (11,13), its nearest enemy, so the AI shoots from its post instead of moving.
+        Assert.True(LineOfSight.Clear(ruins.Map, new GridPosition(11, 13), new GridPosition(14, 11)));
+    }
+
+    [Fact]
     public void ShippedMaps_SpawnsCanReachEachOther()
     {
         // Risks: spawn cells walled off from the other side would make a GM encounter unwinnable.

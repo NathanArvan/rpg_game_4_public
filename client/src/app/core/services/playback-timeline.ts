@@ -64,6 +64,7 @@ export function wastedLabel(reason: string | null): string {
     case 'invalid_target_type': return 'wrong target';
     case 'no_targets': return 'no targets';
     case 'missed': return 'missed';
+    case 'no_line_of_sight': return 'no line of sight';
     default: return 'wasted';
   }
 }

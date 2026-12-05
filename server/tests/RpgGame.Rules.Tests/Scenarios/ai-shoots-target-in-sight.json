@@ -1,0 +1,15 @@
+{
+  // SPRINT_3M M23 (PR 3): an AI with a ranged attack ability that sees its target out of reach shoots it from where it
+  // stands instead of walking up to it (3 AP for Twin Shot; the 1 left doesn't pay for a basic shot).
+  "description": "AI: an archer with a clear shot shoots without moving",
+  "combatants": [
+    { "id": "Archer", "side": "enemy", "at": [0, 2], "abilities": ["twin_shot"] },
+    { "id": "Hero",   "side": "party", "at": [6, 2] }
+  ],
+  "plans": { "Archer": ["ai"], "Hero": ["defend"] },
+  "dice": [15, 3],
+  "expect": {
+    "plans": { "Archer": ["ability twin_shot Hero"] },
+    "hp": { "Hero": 17 }
+  }
+}

@@ -1,23 +1,27 @@
 {
-  // SPRINT_3M M11: Charge ends on the free cell next to its target that is cheapest to walk to. (2,1) is the closest in a
-  // straight line but sits behind the wall; around it, (3,2) is 5 cells away and (2,1) 6. The run of 5 earns +3.
-  "description": "Map: Charge picks its cell by path, around a wall",
+  // SPRINT_3M M11: Charge ends on the free cell next to its target that is cheapest to walk to. The Bruiser sees the
+  // Goblin along the diagonal, past one wall corner at a time (M13), but can't cut those corners on foot (M8). (2,2) is
+  // the closest cell in a straight line (2 away), yet walking there takes 3 steps, the same as (2,3), which is more in
+  // line with the Goblin, so the charge ends on (2,3). The run of 3 earns +3.
+  // (3M PR 3: the old layout hid the Goblin behind the wall, and a Charge at a target it can't see doesn't run.)
+  "description": "Map: Charge picks its cell by path, around wall corners",
   "terrain": [
-    ".#....",
-    ".#....",
-    ".#....",
-    "......"
+    ".#...",
+    "..#..",
+    ".....",
+    ".....",
+    "....."
   ],
   "combatants": [
-    { "id": "Bruiser", "side": "party", "at": [0, 1], "abilities": ["charge"] },
-    { "id": "Goblin",  "side": "enemy", "at": [3, 1] }
+    { "id": "Bruiser", "side": "party", "at": [0, 0], "abilities": ["charge"] },
+    { "id": "Goblin",  "side": "enemy", "at": [3, 3] }
   ],
   "plans": { "Bruiser": ["ability charge Goblin"] },
   "dice": [12, 5],
   "expect": {
-    "positions": { "Bruiser": [3, 2] },
-    "paths": { "Bruiser": [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [3, 2]] },
+    "positions": { "Bruiser": [2, 3] },
+    "paths": { "Bruiser": [[0, 0], [0, 1], [1, 2], [2, 3]] },
     "hp": { "Goblin": 12 },
-    "events": ["t1 Bruiser moves to 3,2 (charge)", "t1 Bruiser charge Goblin: hit 8 (+3 moved)"]
+    "events": ["t1 Bruiser moves to 2,3 (charge)", "t1 Bruiser charge Goblin: hit 8 (+3 moved)"]
   }
 }

@@ -92,6 +92,7 @@ internal static class RulesWireMapping
         WastedReason.InvalidTargetType => "invalid_target_type",
         WastedReason.NoTargets => "no_targets",
         WastedReason.Missed => "missed",
+        WastedReason.NoLineOfSight => "no_line_of_sight",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 

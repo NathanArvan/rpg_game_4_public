@@ -247,6 +247,11 @@ public enum WastedReason
     NoTargets,
     /// <summary>Condition: it needed the same ability's attack to hit this target, and it didn't (3B.4).</summary>
     Missed,
+    /// <summary>
+    /// A wall hid the target from the attacker, healer or caster after this tick's movement (SPRINT_3M M14). Like
+    /// range, planning doesn't check it, and an ability's cooldown still starts.
+    /// </summary>
+    NoLineOfSight,
 }
 
 /// <summary>The hit check: the attack hits when <c>D20 + Accuracy</c> is at least <c>TargetDodge</c>.</summary>

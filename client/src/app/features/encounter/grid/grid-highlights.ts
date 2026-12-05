@@ -1,11 +1,12 @@
 import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import {
-  abilityCellError, abilityTakesCell, blockOf, canAfford, canTargetWithAbility, chebyshev,
+  abilityCellError, abilityTakesCell, abilityTakesTargets, blockOf, canAfford, canTargetWithAbility, chebyshev,
   estimateMoveToTarget, isMoveType, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
 } from '../../../state/encounter/plan-queue';
 import { Position } from '../../../state/map/map.state.model';
-import { BattleGrid, blankGrid, gridFromTerrain, isPassable, PathObstacles, pathToward, reachable } from '../../../rules/pathfinder';
+import { BattleGrid, blankGrid, gridFromTerrain, hasWalls, isPassable, PathObstacles, pathToward, reachable } from '../../../rules/pathfinder';
+import { lineOfSightClear } from '../../../rules/line-of-sight';
 
 /**
  * Every highlight the grid shows on its cells, worked out once whenever what they depend on changes (SPRINT_3M M2),
@@ -76,13 +77,69 @@ export interface GridHighlights {
   classes: Partial<Record<string, string>>;
   /** The cell's tooltip; cells with none are left out. */
   titles: Partial<Record<string, string>>;
+  /**
+   * Targets out of sight (3M PR 3, SPRINT_3M M14) from where the planner's queued moves end, by combatant id, with the
+   * tooltip ("No line of sight from (x, y)"). Shown greyed; clicking one still queues the attack (the target may move).
+   */
+  outOfSight: Map<string, string>;
 }
 
 export const NO_HIGHLIGHTS: GridHighlights = {
   inRange: new Set(), abilityRange: new Set(), abilityMove: new Set(), chargePath: new Set(), threatened: new Map(),
   movePath: [], movePathForecast: false,
-  ghost: new Set(), enemyGhost: new Set(), ghostSteps: {}, classes: {}, titles: {},
+  ghost: new Set(), enemyGhost: new Set(), ghostSteps: {}, classes: {}, titles: {}, outOfSight: new Map(),
 };
+
+/** "No line of sight from (3, 4)": a hidden target's tooltip and the action bar's warning. */
+export function noSightText(from: Position): string {
+  return `No line of sight from (${from.x}, ${from.y})`;
+}
+
+/**
+ * Who the planner can't see from `from` (3M PR 3, SPRINT_3M M14), among the targets it might click: with an ability
+ * armed, the ones it may be planned on (side and status); otherwise everyone not on its side and not dead (a click is
+ * an attack). Planning positions; nothing on a map without walls.
+ */
+export function outOfSightFrom(
+  grid: BattleGrid, from: Position, planner: Combatant, combatants: readonly Combatant[],
+  positions: Readonly<Record<string, Position>>, ability: AbilityDto | null,
+): Map<string, string> {
+  const hidden = new Map<string, string>();
+  if (!hasWalls(grid)) return hidden;
+  for (const c of combatants) {
+    const at = positions[c.id];
+    if (!at || c.id === planner.id) continue;
+    const candidate = ability
+      ? canTargetWithAbility(planner, c, ability)
+      : c.combatantType !== planner.combatantType && c.status !== 'dead';
+    if (candidate && !lineOfSightClear(grid, from, at)) hidden.set(c.id, noSightText(from));
+  }
+  return hidden;
+}
+
+/**
+ * The action bar's warning for a queue (3M PR 3): "No line of sight from (x, y) right now" for the first attack or
+ * ability on a chosen target that the planner can't see from where the moves queued before it end. Planning doesn't
+ * stop it (the target may move); the server wastes it if it's still hidden when it resolves. Null when none.
+ */
+export function sightWarning(
+  grid: BattleGrid, planner: Combatant, queue: readonly PlannedActionEntry[],
+  positions: Readonly<Record<string, Position>>,
+): string | null {
+  if (!hasWalls(grid) || !positions[planner.id]) return null;
+  for (let i = 0; i < queue.length; i++) {
+    const a = queue[i];
+    const ids = a.targetCombatantIds?.length ? a.targetCombatantIds : a.targetCombatantId ? [a.targetCombatantId] : [];
+    if (ids.length === 0 || a.type === 'move' || a.type === 'disengage') continue;
+    const from = walkQueue(positions[planner.id], queue.slice(0, i), planner.abilities, planner.movementRange, positions, grid).position;
+    if (!from) continue;
+    const ability = a.type === 'ability' ? planner.abilities.find(x => x.id === a.abilityId) : undefined;
+    if (ability?.move?.to === 'target') continue; // Charge checks its target when the run starts; the run is a forecast
+    if (ids.some(id => id !== planner.id && positions[id] && !lineOfSightClear(grid, from, positions[id])))
+      return `${noSightText(from)} right now`;
+  }
+  return null;
+}
 
 /** Who stands on each cell as shown: the first combatant in order (cell key → combatant). */
 export function occupantsByCell(combatants: readonly Combatant[], shown: Readonly<Record<string, Position>>): Map<string, Combatant> {
@@ -264,8 +321,17 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
     titles[key] = titles[key] ? `${what}. ${titles[key]}` : what;
   }
 
+  // Targets out of sight (3M PR 3) from where the planner's queued moves end: the armed ability's user, else the mover.
+  let outOfSight = new Map<string, string>();
+  const planner = input.armed ?? (input.mover && { user: input.mover.combatant, queue: input.mover.queue, ability: null });
+  const plannerAbility = input.armed?.ability ?? null;
+  if (planner && !(plannerAbility && (!abilityTakesTargets(plannerAbility) || abilityTakesCell(plannerAbility)))) {
+    const from = walk(planner.user, planner.queue).position;
+    if (from) outOfSight = outOfSightFrom(grid, from, planner.user, combatants, positions, plannerAbility);
+  }
+
   return {
     inRange, abilityRange, abilityMove, chargePath, threatened, movePath, movePathForecast, ghost, enemyGhost, ghostSteps,
-    classes, titles,
+    classes, titles, outOfSight,
   };
 }

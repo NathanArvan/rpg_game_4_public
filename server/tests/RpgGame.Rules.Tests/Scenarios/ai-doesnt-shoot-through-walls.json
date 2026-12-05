@@ -1,0 +1,23 @@
+{
+  // SPRINT_3M M23 (PR 3): an AI with a ranged attack ability only shoots at a target it will see. The wall hides the
+  // Hero from where the Archer stands, so it walks to the nearest cell that sees the Hero (round the end of the wall,
+  // 3 cells) and shoots from there.
+  "description": "AI: an archer walks out from behind a wall before shooting",
+  "terrain": [
+    "...#....",
+    "...#....",
+    "...#....",
+    "...#....",
+    "........"
+  ],
+  "combatants": [
+    { "id": "Archer", "side": "enemy", "at": [0, 2], "abilities": ["twin_shot"] },
+    { "id": "Hero",   "side": "party", "at": [6, 2] }
+  ],
+  "plans": { "Archer": ["ai"], "Hero": ["defend"] },
+  "dice": [15, 3],                       // 15 beats Dodge 10 + Guarded 3
+  "expect": {
+    "plans": { "Archer": ["move 3,4", "ability twin_shot Hero"] },
+    "hp": { "Hero": 17 }
+  }
+}

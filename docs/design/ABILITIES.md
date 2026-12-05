@@ -117,7 +117,7 @@ Targeting
 - **`auto`**: targets are found **at resolution time**: every combatant matching `filter` within `range` of the caster, after this tick's movement, in a fixed order (by distance, then id). Cleave is `auto / enemy / range 1`. This is the first "area" shape (a burst around the caster) and doesn't need the 4.1 cell-targeting UI.
 - **`trigger`** (3B.6 PR 2): prepared abilities only. The target is whoever set off the reaction (the enemy that stepped into reach). Nothing is chosen at planning; no `range` (the trigger decides who).
 - **`cell`** is reserved for 4.1 (cell-targeted AoE with friendly fire, TICK_RESOLUTION D3).
-- **One reach check.** Every target test goes through one helper (`CanTarget(caster, target, targeting)`: exists → filter → status → range). 3M.2 adds line of sight, 3M.4 the high-ground bonus, 3C.1 "visible to the caster". Nothing else in the resolver may check range.
+- **One reach check.** Every target test goes through one helper (`CanTarget(caster, target, targeting)`: exists → filter → status → range → line of sight). Line of sight is in (3M PR 3, `RoundResolver.CheckAttackTarget` and its heal / condition twins, `LineOfSight.Clear`; out of sight → `no_line_of_sight`, the cooldown still starts; `auto` targets are filtered by it); 3M.4 adds the high-ground bonus, 3C.1 "visible to the caster". Nothing else in the resolver may check range.
 - **Planning only validates what can't change:** the ids exist, the filter matches (team), the count isn't exceeded, there are no duplicates. Range is checked at resolution, because positions change during the round. That matches how melee reach works today.
 
 ### A5. Effects run in their own phase, in definition order ✅

@@ -1,0 +1,22 @@
+{
+  // SPRINT_3M M14: an opportunity attack needs sight of the cell the mover leaves. The Goblin and the Hero are diagonal
+  // neighbours between two wall corners, so the Hero walks out of its reach unpunished.
+  "description": "Line of sight: no opportunity attack on a mover the reactor can't see",
+  "terrain": [
+    ".#..",
+    "#...",
+    "....",
+    "...."
+  ],
+  "combatants": [
+    { "id": "Goblin", "side": "enemy", "at": [0, 0] },
+    { "id": "Hero",   "side": "party", "at": [1, 1] }
+  ],
+  "plans": { "Goblin": ["defend"], "Hero": ["move 3,3"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [3, 3] },
+    "hp": { "Hero": 20 },
+    "events": ["t1 Hero moves to 3,3"]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M14: heals check line of sight like attacks. The Hero is within Mend's 3 cells, but behind a wall: the heal
+  // is wasted with "no line of sight", nothing is rolled, and the cooldown starts.
+  "description": "Line of sight: a heal through a wall is wasted",
+  "terrain": [
+    "....",
+    "..#.",
+    "...."
+  ],
+  "combatants": [
+    { "id": "Mira", "side": "party", "at": [0, 1], "abilities": ["mend"] },
+    { "id": "Hero", "side": "party", "hp": 10, "maxHp": 20, "at": [3, 1] }
+  ],
+  "plans": { "Mira": ["ability mend Hero"] },
+  "dice": [],
+  "expect": {
+    "hp": { "Hero": 10 },
+    "heals": [ { "tick": 1, "id": "Mira", "target": "Hero", "wasted": "no_line_of_sight" } ],
+    "cooldowns": { "Mira": { "mend": 2 } }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  // SPRINT_3M M14: a movement trigger checks sight from the watcher to the mover's new cell. The Hero walks within 6 of
+  // the Archer, but behind a wall the whole way, so Overwatch never fires and ends the round unused.
+  "description": "Line of sight: Overwatch doesn't fire on a mover it can't see",
+  "terrain": [
+    "...#.....",
+    "...#.....",
+    "...#.....",
+    "...#.....",
+    "...#....."
+  ],
+  "combatants": [
+    { "id": "Archer", "side": "enemy", "at": [0, 2], "abilities": ["overwatch"] },
+    { "id": "Hero",   "side": "party", "at": [8, 2] }
+  ],
+  "plans": { "Archer": ["ability overwatch"], "Hero": ["move 4,2"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [4, 2] },
+    "hp": { "Hero": 20 },
+    "events": ["t1 Archer prepares overwatch", "t1 Hero moves to 4,2", "end Archer: overwatch unused"]
+  }
+}

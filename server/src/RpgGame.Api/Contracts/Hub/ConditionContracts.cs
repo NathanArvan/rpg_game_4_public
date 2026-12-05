@@ -64,7 +64,7 @@ public record AbilityConditionDto(
 /// <param name="AbilityId">The ability that applied it, or null for Defend's Guarded.</param>
 /// <param name="Result">"applied", "refreshed", "resisted" or "wasted".</param>
 /// <param name="RoundsLeft">Its rounds left afterwards (0 when wasted or resisted).</param>
-/// <param name="WastedReason">Why nothing happened ("missed", "out_of_range", "target_defeated", …), or null.</param>
+/// <param name="WastedReason">Why nothing happened ("missed", "out_of_range", "no_line_of_sight", "target_defeated", …), or null.</param>
 public record ConditionResult(
     string SourceId,
     string SourceName,

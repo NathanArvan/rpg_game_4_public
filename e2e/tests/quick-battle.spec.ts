@@ -169,6 +169,29 @@ test('Farmstead: walls take no clicks; the move highlight and the walk follow th
   await expect(timeline.locator('.details li', { hasText: 'Scout moves 7 cells to (16, 13)' })).toHaveCount(1);
 });
 
+test('Ruins: a target behind a pillar is greyed, and a shot at it is wasted with "no line of sight" (3M PR 3)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Ruins');
+  await fitMap(page);
+
+  // The pillar at (14,13) stands between the Scout (14,15) and the Lookout (14,11). The Lookout shoots the Bruiser,
+  // which it can see, so it stays put in round 1.
+  await tokenAt(page, 14, 15).click();
+  const actionBar = page.locator('.action-bar');
+  await expect(actionBar).toContainText('Planning for Scout');
+  const lookout = tokenAt(page, 14, 11);
+  await expect(lookout).toHaveClass(/out-of-sight/);
+  await expect(lookout).toHaveAttribute('title', /No line of sight from \(14, 15\)/);
+
+  // Clicking it still queues the attack (the target might move), with a warning.
+  await lookout.click();
+  await expect(page.locator('.planned-action-display')).toContainText('Lookout');
+  await expect(page.getByTestId('sight-warning')).toContainText('No line of sight from (14, 15) right now');
+
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: "Scout's attack on Lookout fails — no line of sight" })).toHaveCount(1, { timeout: 20_000 });
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');
