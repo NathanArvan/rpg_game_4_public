@@ -1,0 +1,58 @@
+{
+  "description": "Ley: an Adept on a power-3 ley point cuts Power Strike's cooldown 2 by up to 2, but a cooldown never goes below 1",
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 3
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Shaman",
+      "side": "enemy",
+      "at": [
+        5,
+        5
+      ],
+      "abilities": [
+        "power_strike"
+      ],
+      "leyAffinities": [
+        "adept"
+      ]
+    },
+    {
+      "id": "Hero",
+      "side": "party",
+      "hp": 30,
+      "at": [
+        6,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Shaman": [
+      "ability power_strike Hero"
+    ]
+  },
+  "dice": [
+    14,
+    5
+  ],
+  "expect": {
+    "hp": {
+      "Hero": 21
+    },
+    "cooldowns": {
+      "Shaman": {
+        "power_strike": 1
+      }
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  // M16: budgets come from where the combatant stands at the start of the round, for the whole round.
+  "description": "Ley: a Strider starting on a power-2 ley point moves 5 cells (3 + 2) even though it walks off it; next round, off it, only 3",
+  "leyPoints": [
+    {
+      "id": "road",
+      "shape": "point",
+      "at": [
+        0,
+        0
+      ],
+      "power": 2
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Runner",
+      "side": "party",
+      "at": [
+        0,
+        0
+      ],
+      "move": 3,
+      "leyAffinities": [
+        "strider"
+      ]
+    }
+  ],
+  "rounds": [
+    {
+      "plans": {
+        "Runner": [
+          "move 5,0"
+        ]
+      },
+      "expect": {
+        "positions": {
+          "Runner": [
+            5,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "plans": {
+        "Runner": [
+          "move 10,0"
+        ]
+      },
+      "expect": {
+        "positions": {
+          "Runner": [
+            8,
+            0
+          ]
+        }
+      }
+    }
+  ]
+}

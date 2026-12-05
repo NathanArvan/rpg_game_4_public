@@ -1,0 +1,57 @@
+{
+  "description": "Ley: Firebolt on a flame 1 ley point counts power 2, under the block's 3: Burning lasts its usual 1",
+  "leyPoints": [
+    {
+      "id": "embers",
+      "shape": "point",
+      "at": [
+        1,
+        1
+      ],
+      "power": 1,
+      "aspect": "flame"
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Mage",
+      "side": "party",
+      "at": [
+        1,
+        1
+      ],
+      "abilities": [
+        "ley_firebolt"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "hp": 30,
+      "at": [
+        6,
+        1
+      ]
+    }
+  ],
+  "plans": {
+    "Mage": [
+      "ability ley_firebolt Goblin"
+    ]
+  },
+  "dice": [
+    12,
+    4,
+    2
+  ],
+  "expect": {
+    "hp": {
+      "Goblin": 23
+    },
+    "conditions": {
+      "Goblin": {
+        "burning": 0
+      }
+    }
+  }
+}

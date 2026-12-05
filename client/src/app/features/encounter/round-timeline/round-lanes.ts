@@ -299,7 +299,7 @@ export function healDetail(name: string, h: HealResult): string {
   if (h.wastedReason) return `${name} → ${h.targetName}: wasted (${wastedLabel(h.wastedReason)}).`;
   if (h.targetStatus === 'dead') return `${name} → ${h.targetName}: healed ${h.amount}, but too late.`;
   const up = h.revived ? ', back on their feet' : '';
-  return `${name} → ${h.targetName}: healed ${h.amount} (${h.targetName} now ${h.targetNewHp} HP${up}).`;
+  return `${name} → ${h.targetName}: healed ${h.amount}${fromChanneling(h.channelingHealing ?? 0)} (${h.targetName} now ${h.targetNewHp} HP${up}).`;
 }
 
 /** "Kestrel runs 3 cells to (5, 6)." / "… is blocked by Goblin after 1 cell, at (5, 7)." for an ability's move (3B.3). */
@@ -327,6 +327,8 @@ export function conditionDetail(c: ConditionResult): string {
 const fromConditions = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} from conditions)`;
 /** The part of a target's dodge from a prepared reaction (3B.6 PR 3): " (+4 Parry)". */
 const fromParry = (n: number) => n === 0 ? '' : ` (+${n} Parry)`;
+/** The part from standing on a ley point (3M.5, SPRINT_3M M18 (d)): " (+3 Channeling)"; nothing when there's none. */
+const fromChanneling = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} Channeling)`;
 
 /**
  * "Zara Forge → Goblin 1: rolled 13 + 3 = 16 vs dodge 12, hit for 5 (Goblin 1 now 12 HP)." Parts that
@@ -335,7 +337,8 @@ const fromParry = (n: number) => n === 0 ? '' : ` (+${n} Parry)`;
 export function attackDetail(name: string, a: AttackResult): string {
   const r = a.roll;
   const roll = r
-    ? `rolled ${r.d20} + ${r.accuracy}${fromConditions(r.conditionAccuracy ?? 0)} = ${r.d20 + r.accuracy} vs dodge ${r.targetDodge}${fromConditions(r.conditionDodge ?? 0)}${fromParry(r.reactionDodge ?? 0)}, `
+    ? `rolled ${r.d20} + ${r.accuracy}${fromConditions(r.conditionAccuracy ?? 0)}${fromChanneling(r.channelingAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
+      + ` vs dodge ${r.targetDodge}${fromConditions(r.conditionDodge ?? 0)}${fromChanneling(r.channelingDodge ?? 0)}${fromParry(r.reactionDodge ?? 0)}, `
     : '';
   // An attack an Intercept took (3B.6 PR 3) names the interceptor as its target.
   const target = a.interceptedFromId ? `${a.targetName} (intercepted)` : a.targetName;
@@ -346,5 +349,5 @@ export function attackDetail(name: string, a: AttackResult): string {
   const condition = a.conditionDamage ?? 0;
   const bonus = (a.moveBonus > 0 ? `, incl. +${a.moveBonus} from moving` : '')
     + (condition !== 0 ? `, incl. ${condition > 0 ? '+' : ''}${condition} from conditions` : '');
-  return `${name} → ${target}: ${roll}hit for ${a.damage}${bonus} (${after}).`;
+  return `${name} → ${target}: ${roll}hit for ${a.damage}${bonus}${fromChanneling(a.channelingDamage ?? 0)} (${after}).`;
 }

@@ -1,0 +1,52 @@
+{
+  // M23 (PR 4): among equally good cells, an AI combatant with affinities ends its walk on the strongest ley cell.
+  "description": "AI: a Ravager goblin walking toward the hero picks the ley cell among the cells equally close to it",
+  "leyPoints": [
+    {
+      "id": "stone",
+      "shape": "point",
+      "at": [
+        6,
+        2
+      ],
+      "power": 2
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        0,
+        0
+      ],
+      "leyAffinities": [
+        "ravager"
+      ]
+    },
+    {
+      "id": "Hero",
+      "side": "party",
+      "at": [
+        10,
+        0
+      ]
+    }
+  ],
+  "plans": {
+    "Goblin": [
+      "ai"
+    ]
+  },
+  "expect": {
+    "plans": {
+      "Goblin": "move 6,2"
+    },
+    "positions": {
+      "Goblin": [
+        6,
+        2
+      ]
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  // 3M PR 4 (SPRINT_3M M19): ley points. Ley energy surfaces in places; a combatant standing on one is Channeling it, and
+  // its ley affinities decide what that does (Ravager: melee damage, Marksman: ranged accuracy, Mender: healing, …).
+  //   heart  a raw power-3 point in the middle
+  //   forge  a flame power-2 area near the enemy side (counts as 3 for flame abilities: Firebolt burns longer)
+  //   grove  a life power-2 area near the party side (counts as 3 for Mend: it leaves Regenerating)
+  //   stream a water power-1 line through the grove (life and water aren't opposed: both are there where they meet)
+  //   barrow a short death power-1 line across the grove's edge (death and life are opposed: the stronger, life, wins)
+  // E2E: the Ley Points preset starts the Bruiser on the heart (12,9) next to a Thrall at (13,9).
+  "id": "wellspring",
+  "name": "Wellspring",
+  "description": "Ley energy wells up across the field: a raw heart, a flame forge, a life grove with a stream through it.",
+  "terrain": [
+    "........................",
+    "................#.......",
+    "........................",
+    "...#....................",
+    ".........##.............",
+    "..........#.............",
+    "........................",
+    "........................",
+    ".......#................",
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    "..............##........",
+    "...............#........",
+    "....................##..",
+    "........................",
+    "........................"
+  ],
+  "spawns": {
+    "party": [[2, 8], [2, 10], [3, 9], [1, 9], [3, 7], [3, 11]],
+    "enemy": [[21, 8], [21, 10], [20, 9], [22, 9], [20, 7], [20, 11]]
+  },
+  "leyPoints": [
+    { "id": "heart",  "shape": "point", "at": [12, 9],  "power": 3 },
+    { "id": "forge",  "shape": "area",  "at": [18, 4],  "radius": 1, "power": 2, "aspect": "flame" },
+    { "id": "grove",  "shape": "area",  "at": [5, 13],  "radius": 1, "power": 2, "aspect": "life" },
+    { "id": "stream", "shape": "line",  "path": [[0, 13], [8, 13], [12, 17]], "power": 1, "aspect": "water" },
+    { "id": "barrow", "shape": "line",  "path": [[6, 10], [6, 16]], "power": 1, "aspect": "death" }
+  ]
+}

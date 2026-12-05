@@ -1,0 +1,58 @@
+{
+  // M16: a reaction at a movement step uses where everyone stands at that step: the Warden mover has just stepped onto the ley point.
+  "description": "Ley: a Warden stepping out of reach onto a power-3 ley point has Dodge 13 against the opportunity attack, so a 12 misses",
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        7,
+        5
+      ],
+      "power": 3
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        5,
+        5
+      ]
+    },
+    {
+      "id": "Knight",
+      "side": "party",
+      "at": [
+        6,
+        5
+      ],
+      "leyAffinities": [
+        "warden"
+      ]
+    }
+  ],
+  "plans": {
+    "Knight": [
+      "move 8,5"
+    ]
+  },
+  "dice": [
+    12
+  ],
+  "expect": {
+    "positions": {
+      "Knight": [
+        8,
+        5
+      ]
+    },
+    "hp": {
+      "Knight": 20
+    },
+    "events": [
+      "t1 s1 Goblin opportunity Knight: miss"
+    ]
+  }
+}

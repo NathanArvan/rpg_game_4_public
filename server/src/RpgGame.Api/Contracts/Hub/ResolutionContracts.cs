@@ -142,7 +142,8 @@ public record HealResult(
     bool Revived,
     string TargetStatus,
     string? WastedReason,
-    string FeedText);
+    string FeedText,
+    int ChannelingHealing = 0);
 
 /// <param name="AbilityId">The ability that made this move (Dash, Charge), or null for a plain move (3B.3).</param>
 /// <param name="StopReason">"none", "blocked" (someone in the way) or "fell" (a reaction dropped it mid-path, 3B.6).</param>
@@ -182,7 +183,8 @@ public record AttackResult(
     string? AbilityId = null,
     int MoveBonus = 0,
     int ConditionDamage = 0,
-    string? InterceptedFromId = null);
+    string? InterceptedFromId = null,
+    int ChannelingDamage = 0);
 
 /// <summary>The hit check: hit when D20 + Accuracy ≥ TargetDodge. Null on a wasted attack.</summary>
 /// <param name="Accuracy">Everything added to the d20, conditions included.</param>
@@ -196,7 +198,9 @@ public record AttackRollDto(
     int TargetDodge,
     int ConditionAccuracy = 0,
     int ConditionDodge = 0,
-    int ReactionDodge = 0);
+    int ReactionDodge = 0,
+    int ChannelingAccuracy = 0,
+    int ChannelingDodge = 0);
 
 /// <param name="TargetCombatantId">Stabilize: who was being stabilized.</param>
 /// <param name="WastedReason">Stabilize: why it did nothing ("target_not_downed", "out_of_melee_reach", …), or null.</param>

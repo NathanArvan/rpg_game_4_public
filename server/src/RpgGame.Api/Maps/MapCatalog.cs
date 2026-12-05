@@ -94,6 +94,7 @@ public sealed class MapCatalog
         }
         var party = Spawns(dto.Spawns?.Party, "party");
         var enemy = Spawns(dto.Spawns?.Enemy, "enemy");
+        map = map.WithLeyPoints(LeyPointFile.Validate(dto.LeyPoints, map, Fail)); // 3M.5
 
         return new MapDefinition(dto.Id!.Trim(), dto.Name!.Trim(), dto.Description?.Trim() ?? "", map, party, enemy);
     }
@@ -105,6 +106,7 @@ public sealed class MapCatalog
         public string? Description { get; set; }
         public List<string>? Terrain { get; set; }
         public SpawnsDto? Spawns { get; set; }
+        public List<LeyPointFileDto>? LeyPoints { get; set; }
     }
 
     private sealed class SpawnsDto

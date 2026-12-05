@@ -36,7 +36,11 @@ public sealed record RoundOutcome(
 }
 
 /// <summary>A combatant's prepared reaction (3B.6): who is watching, with which ability.</summary>
-public sealed record PreparedReaction(string CombatantId, string AbilityId);
+public sealed record PreparedReaction(string CombatantId, string AbilityId)
+{
+    /// <summary>Rounds Channeling took off its cooldown, which starts when it starts watching (SPRINT_3M M17).</summary>
+    public int CooldownReduction { get; init; }
+}
 
 /// <summary>
 /// End of round for one combatant who was already Downed when the round started (3B.5): its
@@ -204,6 +208,9 @@ public sealed record AbilityUse(
     bool StartedCooldown = false)
 {
     public bool Wasted => WastedReason != WastedReason.None;
+
+    /// <summary>Rounds Channeling took off its cooldown (SPRINT_3M M17); the end of round sets it to the cooldown minus this, at least 1.</summary>
+    public int CooldownReduction { get; init; }
 }
 
 /// <param name="Path">Cells actually traversed, starting with the origin cell. A single cell means the combatant stayed put.</param>
@@ -252,6 +259,11 @@ public enum WastedReason
     /// range, planning doesn't check it, and an ability's cooldown still starts.
     /// </summary>
     NoLineOfSight,
+    /// <summary>
+    /// Ability: it needs its user Channeling (SPRINT_3M M18, <see cref="AbilityDefinition.RequiresChanneling"/>) and its
+    /// <see cref="AbilityDefinition.Channeled"/> effects didn't trigger. The cooldown still starts.
+    /// </summary>
+    NotChanneling,
 }
 
 /// <summary>The hit check: the attack hits when <c>D20 + Accuracy</c> is at least <c>TargetDodge</c>.</summary>
@@ -269,6 +281,12 @@ public sealed record AttackRoll(int D20, int Accuracy, int TargetDodge)
 
     /// <summary>The part of <see cref="TargetDodge"/> that came from the target's prepared reaction, e.g. Parry (3B.6 PR 3).</summary>
     public int ReactionDodge { get; init; }
+
+    /// <summary>The part of <see cref="Accuracy"/> from the attacker Channeling (SPRINT_3M M18 (d)); not in <see cref="ConditionAccuracy"/>.</summary>
+    public int ChannelingAccuracy { get; init; }
+
+    /// <summary>The part of <see cref="TargetDodge"/> from the target Channeling; not in <see cref="ConditionDodge"/>.</summary>
+    public int ChannelingDodge { get; init; }
 }
 
 /// <param name="TargetHpBefore">Target HP at the start of this tick's attack phase.</param>
@@ -302,6 +320,12 @@ public sealed record AttackOutcome(
     string? InterceptedFromId = null)
 {
     public bool Wasted => WastedReason != WastedReason.None;
+
+    /// <summary>
+    /// How much Channeling changed <see cref="Damage"/> (SPRINT_3M M18 (d)): the attacker's damage dealt plus the target's
+    /// damage taken from Channeling, signed. Not in <see cref="ConditionDamage"/>.
+    /// </summary>
+    public int ChannelingDamage { get; init; }
 }
 
 /// <summary>One heal on one target (3B.3), resolved in the Attacks phase with the tick's damage.</summary>
@@ -322,6 +346,9 @@ public sealed record HealOutcome(
     CombatantStatus TargetStatus = CombatantStatus.Standing)
 {
     public bool Wasted => WastedReason != WastedReason.None;
+
+    /// <summary>The part of <see cref="Amount"/> from the healer Channeling (a Mender's healing done, SPRINT_3M M17).</summary>
+    public int ChannelingHealing { get; init; }
 }
 
 public enum EffectType

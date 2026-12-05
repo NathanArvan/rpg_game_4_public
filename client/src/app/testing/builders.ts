@@ -10,6 +10,8 @@
  */
 import {
   MapDto,
+  LeyAffinityDto,
+  LeyPointDto,
   AbilityConditionDto,
   AbilityDto,
   ActiveConditionDto,
@@ -54,9 +56,40 @@ export function makeAbility(
   const id = rest.id ?? 'power_strike';
   return {
     id, name: id, description: '', apCost: 3, cooldown: 2, tags: [], move: null, appliesConditions: [],
-    activation: 'active', trigger: null,
+    activation: 'active', trigger: null, channeled: null, requiresChanneling: false,
     ...rest,
     targeting: makeTargeting(targeting),
+  };
+}
+
+// --- Ley points (3M.5) ---
+
+/** A ley affinity; defaults to Ravager (+1 melee damage per power). `perPower` may be partial. */
+export function makeLeyAffinity(
+  overrides: Partial<Omit<LeyAffinityDto, 'perPower'>> & { perPower?: Partial<ConditionModifiersDto> } = {},
+): LeyAffinityDto {
+  const { perPower, ...rest } = overrides;
+  const id = rest.id ?? 'ravager';
+  return {
+    id, name: id.charAt(0).toUpperCase() + id.slice(1), description: '', cooldownReduction: 0, healingDone: 0,
+    ...rest,
+    perPower: makeModifiers(perPower ?? (rest.id === undefined ? { damageDealt: 1, attackKind: 'melee' } : {})),
+  };
+}
+
+/** A ley point as the server sends it; defaults to a raw power-3 point "heart" at (0, 0). */
+export function makeLeyPoint(overrides: Partial<LeyPointDto> = {}): LeyPointDto {
+  return { id: 'heart', shape: 'point', power: 3, aspect: null, at: { x: 0, y: 0 }, radius: null, path: null, ...overrides };
+}
+
+/** A ley point written as in a map file or contracts/ley-field-cases.json ([x, y] cells) → the wire shape. */
+export function leyPointFromFile(p: {
+  id: string; shape: string; power: number; aspect?: string; at?: number[]; radius?: number; path?: number[][];
+}): LeyPointDto {
+  const at = ([x, y]: number[]) => ({ x, y });
+  return {
+    id: p.id, shape: p.shape, power: p.power, aspect: p.aspect ?? null,
+    at: p.at ? at(p.at) : null, radius: p.radius ?? null, path: p.path ? p.path.map(at) : null,
   };
 }
 
@@ -154,6 +187,7 @@ export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> =
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, status: 'standing', bleedoutRoundsLeft: 0, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
+    leyAffinities: [],
     ...overrides,
   };
 }
@@ -164,7 +198,7 @@ export function makeCombatantDto(overrides: Partial<CombatantDto> = {}): Combata
   return {
     id, userId: 'me', characterId: '', characterName: id, currentHp: 10, maxHp: 10,
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
-    movementRange: 6, maxAp: 4, abilities: [], conditions: [], opportunityAttacks: true,
+    movementRange: 6, maxAp: 4, abilities: [], conditions: [], opportunityAttacks: true, leyAffinities: [],
     ...overrides,
   };
 }
@@ -177,6 +211,7 @@ export function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
     status: 'standing', bleedoutRoundsLeft: 0, combatantType: 'player', isAiControlled: false,
     profileName: 'Test', movementRange: 6, maxAp: 4, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
+    leyAffinities: [],
     ...overrides,
   };
 }
@@ -215,14 +250,17 @@ export function makeAttack(overrides: Partial<AttackResult> = {}): AttackResult 
     attackerId, attackerName: attackerId, targetId, targetName: targetId, attackType: 'melee_attack',
     hit: false, damage: 0, targetNewHp: 10, targetDefeated: false, wasted: false, feedText: '',
     roll: null, wastedReason: null, targetStatus: 'standing', finishingBlow: false, abilityId: null, moveBonus: 0,
-    conditionDamage: 0, interceptedFromId: null,
+    conditionDamage: 0, interceptedFromId: null, channelingDamage: 0,
     ...overrides,
   };
 }
 
 /** A hit check; conditions changed nothing unless overridden (3B.4). */
 export function makeRoll(overrides: Partial<AttackRollDto> = {}): AttackRollDto {
-  return { d20: 10, accuracy: 0, targetDodge: 10, conditionAccuracy: 0, conditionDodge: 0, reactionDodge: 0, ...overrides };
+  return {
+    d20: 10, accuracy: 0, targetDodge: 10, conditionAccuracy: 0, conditionDodge: 0, reactionDodge: 0,
+    channelingAccuracy: 0, channelingDodge: 0, ...overrides,
+  };
 }
 
 /** A heal; defaults to a Mend for 0 on a standing target at 10 HP. */
@@ -232,6 +270,7 @@ export function makeHeal(overrides: Partial<HealResult> = {}): HealResult {
   return {
     healerId, healerName: healerId, targetId, targetName: targetId, abilityId: 'mend',
     amount: 0, targetNewHp: 10, revived: false, targetStatus: 'standing', wastedReason: null, feedText: '',
+    channelingHealing: 0,
     ...overrides,
   };
 }

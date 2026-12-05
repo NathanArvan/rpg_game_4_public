@@ -72,7 +72,8 @@ public class ResolutionService(
         {
             var id = c.Id.ToString();
             var final = finalStates[id];
-            return CombatantDtos.Planning(c, final.Hp, final.Status, final.BleedoutRoundsLeft, final.Cooldowns, finalConditions[id]);
+            return CombatantDtos.Planning(c, final.Hp, final.Status, final.BleedoutRoundsLeft, final.Cooldowns, finalConditions[id],
+                final.Position, outcome.Next.Map);
         }).ToList();
 
         // ----- Persist -----
@@ -200,7 +201,7 @@ public class ResolutionService(
         }).ToList();
 
         return new ResolutionPayload(tickResults, newRoundNumber, outcome.DefeatedThisRound.ToList(), updatedCombatants,
-            ToQueues(outcome.ResolvedPlans, records), endOfRound, outcome.RevivedThisRound.ToList(), expired, periodic, unused);
+            ToQueues(outcome.ResolvedPlans, records, state.Map), endOfRound, outcome.RevivedThisRound.ToList(), expired, periodic, unused);
     }
 
     // ----- Inbound mapping -----
@@ -290,14 +291,16 @@ public class ResolutionService(
             RulesWireMapping.ToWire(a.AttackType), a.Hit, a.Damage,
             a.TargetHpAfter, a.TargetDefeated, a.Wasted,
             feedText,
-            a.Roll is { } r ? new AttackRollDto(r.D20, r.Accuracy, r.TargetDodge, r.ConditionAccuracy, r.ConditionDodge, r.ReactionDodge) : null,
+            a.Roll is { } r ? new AttackRollDto(r.D20, r.Accuracy, r.TargetDodge, r.ConditionAccuracy, r.ConditionDodge, r.ReactionDodge,
+                r.ChannelingAccuracy, r.ChannelingDodge) : null,
             RulesWireMapping.ToWire(a.WastedReason),
             RulesWireMapping.ToWire(a.TargetStatus),
             a.FinishingBlow,
             a.AbilityId,
             a.MoveBonus,
             a.ConditionDamage,
-            a.InterceptedFromId);
+            a.InterceptedFromId,
+            a.ChannelingDamage);
 
         var attacks = tick.Attacks.Select(a => ToAttack(a, ResolutionFeedFormatter.Attack(a, NameOf(a.AttackerId), NameOf(a.TargetId),
             a.AbilityId is null ? null : AbilityNameOf(a.AttackerId, a.AbilityId)))).ToList();
@@ -337,7 +340,8 @@ public class ResolutionService(
             return new HealResult(
                 h.HealerId, healerName, h.TargetId, targetName, h.AbilityId, h.Amount, h.TargetHpAfter, h.Revived,
                 RulesWireMapping.ToWire(h.TargetStatus), RulesWireMapping.ToWire(h.WastedReason),
-                ResolutionFeedFormatter.Heal(h, healerName, targetName, AbilityNameOf(h.HealerId, h.AbilityId)));
+                ResolutionFeedFormatter.Heal(h, healerName, targetName, AbilityNameOf(h.HealerId, h.AbilityId)),
+                h.ChannelingHealing);
         }).ToList();
 
         var conditions = tick.Conditions.Select(c =>
@@ -374,7 +378,7 @@ public class ResolutionService(
 
     /// <summary>The resolved queues, in plan order, with each action's AP cost (so clients can show what ran in which tick).</summary>
     private static List<CombatantQueueDto> ToQueues(
-        IReadOnlyDictionary<string, IReadOnlyList<PlannedAction>> plans, Dictionary<string, CombatantRecord> records)
+        IReadOnlyDictionary<string, IReadOnlyList<PlannedAction>> plans, Dictionary<string, CombatantRecord> records, BattleMap map)
     {
         var config = RulesConfig.Default;
         return plans
@@ -385,7 +389,7 @@ public class ResolutionService(
                 return new CombatantQueueDto(
                     p.Key,
                     state.Name,
-                    ConditionMath.EffectiveMaxAp(state.Profile, state.Conditions),
+                    ConditionMath.EffectiveMaxAp(state.Profile, Channeling.WithBudget(state, map)),
                     p.Value.Select(a => new QueuedActionDto(
                         RulesWireMapping.ToWire(a.Type),
                         config.ApCost(a, state.Profile),

@@ -7,6 +7,8 @@ namespace RpgGame.Api.Contracts.Hub;
 /// <param name="AppliesConditions">The conditions it applies (3B.4).</param>
 /// <param name="Activation">"active" (resolves at its queue position) or "prepared" (watches for its trigger, 3B.6 PR 2).</param>
 /// <param name="Trigger">What sets off a prepared ability (3B.6 PR 2); null for an active one.</param>
+/// <param name="Channeled">Effects it gains while its user Channels strong enough ley energy (3M.5); null for none.</param>
+/// <param name="RequiresChanneling">It only does anything while its user stands on a ley point (3M.5).</param>
 public record AbilityDto(
     string Id,
     string Name,
@@ -18,7 +20,35 @@ public record AbilityDto(
     AbilityMoveDto? Move = null,
     IReadOnlyList<AbilityConditionDto>? AppliesConditions = null,
     string Activation = "active",
-    AbilityTriggerDto? Trigger = null);
+    AbilityTriggerDto? Trigger = null,
+    AbilityChanneledDto? Channeled = null,
+    bool RequiresChanneling = false);
+
+/// <summary>An ability's channeled effects (3M.5, SPRINT_3M M18).</summary>
+/// <param name="MinPower">The power for the ability its user must be Channeling (an aspect it's tagged with counts one higher).</param>
+/// <param name="Aspect">An aspect the cell must carry, or null for any ley energy.</param>
+/// <param name="Description">What they do, in words ("On flame ley energy of power 3+: Burning for 2 more rounds").</param>
+/// <param name="AppliesConditions">The conditions they apply.</param>
+public record AbilityChanneledDto(
+    int MinPower,
+    string? Aspect,
+    string Description,
+    IReadOnlyList<AbilityConditionDto> AppliesConditions);
+
+/// <summary>
+/// A ley affinity (3M.5, SPRINT_3M M17): what Channeling does for the combatant, per point of power. Public for every
+/// combatant until 3C (LEY_LINES.md L17).
+/// </summary>
+/// <param name="PerPower">Condition modifiers per power.</param>
+/// <param name="CooldownReduction">Rounds off an ability's cooldown per power (total max 2, never below 1).</param>
+/// <param name="HealingDone">Healing added to each heal effect per power.</param>
+public record LeyAffinityDto(
+    string Id,
+    string Name,
+    string Description,
+    ConditionModifiersDto PerPower,
+    int CooldownReduction,
+    int HealingDone);
 
 /// <summary>What sets off a prepared ability (3B.6 PR 2).</summary>
 /// <param name="Kind">"enemy_enters_reach", "enemy_moves_within", "attacked" or "ally_attacked".</param>

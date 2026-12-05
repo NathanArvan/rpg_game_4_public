@@ -6,7 +6,8 @@
   //   ap          AP cost (1–10). Basic actions for comparison: move 1, melee 2, ranged 2, defend 1
   //   cooldown    rounds the ability can't be planned after the round it was used (0 = none).
   //               An ability with a cooldown can be queued at most once per round
-  //   tags        mechanic tags (melee, ranged, spell, …) and resonance tags (flame, holy, …)
+  //   tags        mechanic tags (melee, ranged, spell, …) and aspect tags (flame, life, …: a ley point of that
+  //               aspect counts one power higher for the ability, 3M.5)
   //   target      kind:   "self"       the caster only (no filter or range needed)
   //                       "combatant"  one chosen target, tracked like an attack
   //                       "combatants" up to "count" distinct chosen targets, each tracked on its own
@@ -37,7 +38,13 @@
   //               Conditions/conditions.json. duration: full rounds it lasts after the current one (0 =
   //               until the end of this round; 1 = until the end of next round). requiresHit: only targets
   //               the same ability's attack hit get it (default: true if the ability attacks)
-  //   resonanceScaling   optional (MAGIC_SYSTEM.md format). Checked, but only applied from 3M.5
+  //   channeled   optional (3M.5, SPRINT_3M M18): { "minPower": 3, "aspect": "flame", "effects": [ … ] }. When the
+  //               ability resolves and its user stands on a ley cell (is Channeling) with a power for it of at least
+  //               minPower (an aspect it's tagged with counts one higher, max 4), and the cell has "aspect" if given,
+  //               these effects resolve too, after its own. Not for prepared abilities, moves or reactions
+  //   requiresChanneling  optional (default false): the ability only does anything while Channeling. Its effects go in
+  //               "channeled" ("effects" may be empty); planned, its user must end the moves before it on a ley cell;
+  //               resolved off one (or under minPower), it's wasted and its cooldown still starts
   "abilities": [
     {
       "id": "power_strike", "name": "Power Strike",
@@ -62,10 +69,22 @@
     },
     {
       "id": "mend", "name": "Mend",
-      "description": "Heal an ally within 3 cells (or yourself) for d6 + 2. Brings a downed ally back on their feet.",
-      "ap": 2, "cooldown": 2, "tags": ["healing"],
+      "description": "Heal an ally within 3 cells (or yourself) for d6 + 2. Brings a downed ally back on their feet. Cast on strong life ley energy (power 3, a life 2 point counts), it also leaves them Regenerating until the end of next round.",
+      "ap": 2, "cooldown": 2, "tags": ["healing", "life"],
       "target": { "kind": "combatant", "filter": "ally", "range": 3, "includeSelf": true },
-      "effects": [ { "kind": "heal", "amount": { "die": "d6", "bonus": 2 } } ]
+      "effects": [ { "kind": "heal", "amount": { "die": "d6", "bonus": 2 } } ],
+      "channeled": { "minPower": 3, "aspect": "life",
+                     "effects": [ { "kind": "apply_condition", "condition": "regenerating", "duration": 1 } ] }
+    },
+    {
+      "id": "ley_burst", "name": "Ley Burst",
+      "description": "Only on a ley point: release its energy at every adjacent enemy for d6 + 2 (it can't miss).",
+      "ap": 2, "cooldown": 3, "tags": ["spell"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 1 },
+      "effects": [],
+      "requiresChanneling": true,
+      "channeled": { "minPower": 1,
+                     "effects": [ { "kind": "attack", "roll": "none", "damage": { "die": "d6", "bonus": 2 } } ] }
     },
     {
       "id": "charge", "name": "Charge",
@@ -86,14 +105,15 @@
     },
     {
       "id": "firebolt", "name": "Firebolt",
-      "description": "A bolt of flame at a target up to 8 cells away: d8 + 1, and a hit sets it Burning until the end of next round.",
+      "description": "A bolt of flame at a target up to 8 cells away: d8 + 1, and a hit sets it Burning until the end of next round. Cast on strong flame ley energy (power 3, a flame 2 point counts), it burns a round longer.",
       "ap": 3, "cooldown": 1, "tags": ["flame", "ranged", "spell"],
       "target": { "kind": "combatant", "filter": "enemy", "range": 8 },
       "effects": [
         { "kind": "attack", "roll": "ranged", "damage": { "die": "d8", "bonus": 1 } },
         { "kind": "apply_condition", "condition": "burning", "duration": 1 }
       ],
-      "resonanceScaling": { "flame": { "damagePerLevel": 2, "thresholdEffects": { "2": "ember", "3": "burning" } } }
+      "channeled": { "minPower": 3, "aspect": "flame",
+                     "effects": [ { "kind": "apply_condition", "condition": "burning", "duration": 2, "requiresHit": true } ] }
     },
     {
       "id": "battle_cry", "name": "Battle Cry",

@@ -1,5 +1,6 @@
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
 import { BattleGrid, blankGrid, findPath, gridFromTerrain, inBounds, NO_OBSTACLES, PathObstacles, pathCost } from '../../rules/pathfinder';
+import { LeyField, leyAt } from '../../rules/ley-field';
 import { Position } from '../map/map.state.model';
 
 /**
@@ -17,7 +18,9 @@ import { Position } from '../map/map.state.model';
  *  - a Disengage (3B.6) is a move in every way (budget, route, Rooted) that costs 2 AP and provokes
  *    no opportunity attacks;
  *  - a prepared reaction (3B.6 PR 2: Brace, Overwatch) takes no target and must be the last action
- *    in the queue: nothing can follow it.
+ *    in the queue: nothing can follow it;
+ *  - an ability that requires Channeling (3M.5: Ley Burst) needs the moves queued before it to end on a
+ *    ley cell (the budgets already include Channeling: the server sends the effective values).
  */
 
 /** A queue entry with every optional field empty, so callers only give what their action uses. */
@@ -128,8 +131,11 @@ export function abilityUnavailableReason(
   ability: AbilityDto, queue: readonly PlannedActionEntry[], maxAp: number,
   costs: Readonly<Record<string, number>>, abilities: readonly AbilityDto[], cooldowns: Readonly<Record<string, number>>,
   blocks: readonly PlanBlock[] = [],
+  onLeyPoint?: boolean,
 ): string | null {
   if (queuedPrepared(queue, abilities)) return 'A prepared reaction ends the queue';
+  // 3M.5: an ability that requires Channeling needs the queue so far to end on a ley cell (onLeyPoint: undefined = unknown).
+  if (ability.requiresChanneling && onLeyPoint === false) return 'Needs you on a ley point';
   const root = blockOf(blocks, 'move');
   if (root && ability.move) return `${root.conditionName}: can't move`;
   const block = cooldownBlock(ability, queue, cooldowns);
@@ -142,6 +148,11 @@ export function abilityUnavailableReason(
 /** A prepared reaction (3B.6): it ends its queue and watches for its trigger for the rest of the round. */
 export function isPrepared(ability: AbilityDto | undefined | null): boolean {
   return ability?.activation === 'prepared';
+}
+
+/** The server's message for an ability that requires Channeling, planned off a ley cell (SPRINT_3M M18 (e)). */
+export function needsLeyPointError(abilityName: string): string {
+  return `${abilityName} needs its user on a ley point`;
 }
 
 /** The server's message when anything follows a prepared reaction (SPRINT_3B6 X7). */
@@ -350,6 +361,8 @@ export interface PlanFacts {
   costs?: Readonly<Record<string, number>>;
   /** What the planner's conditions stop it doing this round (3B.4 PR 3). maxAp / movementRange are already the effective values. */
   blocks?: readonly PlanBlock[];
+  /** The map's compiled ley points (3M.5): an ability that requires Channeling needs the moves before it to end on one. */
+  ley?: LeyField;
 }
 
 /** Result of {@link validatePlan}: the server's PlanCheck. */
@@ -393,6 +406,8 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
       if (block?.reason === 'once_per_round') return fail(`${ability.name} can only be used once per round.`);
       const shape = targetShapeError(ability, action);
       if (shape) return fail(shape);
+      // SPRINT_3M M18 (e): where the moves queued before it end must be a ley cell.
+      if (ability.requiresChanneling && !leyAt(facts.ley, walked.position)) return fail(needsLeyPointError(ability.name));
     }
 
     if (root && (isMoveType(action.type) || ability?.move)) return fail(`This combatant is ${root.conditionName} and can't move.`);

@@ -17,18 +17,27 @@ public record Position(int X, int Y);
 /// <summary>The encounter's map in Redis (<c>encounter:map:{id}</c>).</summary>
 /// <param name="MapId">The map file it was copied from when the encounter started (3M.2), or null for a blank map.</param>
 /// <param name="Terrain">The terrain rows, snapshotted at the start (SPRINT_3M M6); null (encounters from before 3M.2) = blank.</param>
+/// <param name="LeyPoints">The map's ley points as authored (3M.5, SPRINT_3M M15); null (before 3M.5) = none.</param>
 public record MapEntry(
     int GridWidth,
     int GridHeight,
     Dictionary<string, Position> Positions,
     List<string> FogOfWar,
     string? MapId = null,
-    List<string>? Terrain = null)
+    List<string>? Terrain = null,
+    List<LeyPointEntry>? LeyPoints = null)
 {
-    /// <summary>The Rules map: the snapshotted terrain, or a blank map of the grid's size.</summary>
-    public RpgGame.Rules.BattleMap ToBattleMap() =>
-        Terrain is { Count: > 0 } rows ? RpgGame.Rules.BattleMap.Parse(rows) : RpgGame.Rules.BattleMap.Open(GridWidth, GridHeight);
+    /// <summary>The Rules map: the snapshotted terrain (or a blank map of the grid's size) with its ley points.</summary>
+    public RpgGame.Rules.BattleMap ToBattleMap()
+    {
+        var map = Terrain is { Count: > 0 } rows ? RpgGame.Rules.BattleMap.Parse(rows) : RpgGame.Rules.BattleMap.Open(GridWidth, GridHeight);
+        return LeyPoints is { Count: > 0 } ley ? map.WithLeyPoints(ley.Select(RpgGame.Api.Maps.LeyPointFile.ToSpec).ToList()) : map;
+    }
 }
+
+/// <summary>A ley point in the Redis map entry, as authored in its map file (3M.5).</summary>
+/// <param name="Shape">"point", "area", "line" or "all".</param>
+public record LeyPointEntry(string Id, string Shape, int Power, string? Aspect, Position? At, int? Radius, List<Position>? Path);
 
 /// <summary>
 /// A combatant's status beyond standing (3B.5): "downed" (with bleedout rounds left), "stable"

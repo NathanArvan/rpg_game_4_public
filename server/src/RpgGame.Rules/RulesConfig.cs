@@ -19,6 +19,37 @@ public sealed record RulesConfig
     /// <summary>Smallest map side, in cells (SPRINT_3M M1).</summary>
     public const int MinGridSize = 5;
 
+    /// <summary>
+    /// The twelve ley aspects (SPRINT_3M M15 (a), LEY_LINES.md §7.1), sent to the client on the map. A catalog file from
+    /// 3D.4, when aspects gain effects of their own.
+    /// </summary>
+    public static IReadOnlyList<string> Aspects { get; } =
+        ["flame", "stone", "water", "metal", "wood", "wind", "holy", "unholy", "death", "life", "order", "chaos"];
+
+    /// <summary>Opposed aspect pairs (LEY_LINES.md §7.1): they decide overlaps (the stronger wins, the other isn't there).</summary>
+    public static IReadOnlyList<(string A, string B)> OpposedAspects { get; } =
+        [("life", "death"), ("holy", "unholy"), ("order", "chaos"), ("flame", "water"), ("wood", "metal"), ("stone", "wind")];
+
+    /// <summary>The aspect opposed to <paramref name="aspect"/>, or null.</summary>
+    public static string? OppositeAspect(string aspect)
+    {
+        foreach (var (a, b) in OpposedAspects)
+        {
+            if (a == aspect) return b;
+            if (b == aspect) return a;
+        }
+        return null;
+    }
+
+    /// <summary>Most rounds Channeling can take off a cooldown, whatever its source (SPRINT_3M M17).</summary>
+    public const int MaxLeyCooldownReduction = 2;
+
+    /// <summary>Highest ley power an action can count (an aspect's power + 1 for a matching ability, L10).</summary>
+    public const int MaxLeyPower = 4;
+
+    /// <summary>Highest power a map's ley point may have.</summary>
+    public const int MaxLeyPointPower = 3;
+
     /// <summary>Max Chebyshev distance for a melee attack, checked after movement.</summary>
     public int MeleeReach { get; init; } = 1;
 

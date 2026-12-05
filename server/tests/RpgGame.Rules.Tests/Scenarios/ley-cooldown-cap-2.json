@@ -1,0 +1,92 @@
+{
+  "description": "Ley: cooldown reduction from two affinities on power 3 (9 rounds) is capped at 2: a cooldown of 5 becomes 3",
+  "affinities": [
+    {
+      "id": "archmage",
+      "name": "Archmage",
+      "description": "-2 cooldown per power.",
+      "perPower": {
+        "cooldownReduction": 2
+      }
+    }
+  ],
+  "abilities": [
+    {
+      "id": "big_spell",
+      "name": "Big Spell",
+      "ap": 2,
+      "cooldown": 5,
+      "tags": [
+        "spell"
+      ],
+      "target": {
+        "kind": "combatant",
+        "filter": "enemy",
+        "range": 8
+      },
+      "effects": [
+        {
+          "kind": "attack",
+          "roll": "none",
+          "damage": {
+            "die": "d6"
+          }
+        }
+      ]
+    }
+  ],
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 3
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Mage",
+      "side": "party",
+      "at": [
+        5,
+        5
+      ],
+      "abilities": [
+        "big_spell"
+      ],
+      "leyAffinities": [
+        "adept",
+        "archmage"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        9,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Mage": [
+      "ability big_spell Goblin"
+    ]
+  },
+  "dice": [
+    4
+  ],
+  "expect": {
+    "hp": {
+      "Goblin": 16
+    },
+    "cooldowns": {
+      "Mage": {
+        "big_spell": 3
+      }
+    }
+  }
+}

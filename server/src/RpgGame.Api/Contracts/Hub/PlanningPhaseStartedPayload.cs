@@ -40,4 +40,5 @@ public record PlanningCombatantDto(
     int BaseMovementRange = 6,
     int BaseMaxAp = 4,
     IReadOnlyList<ConditionBlockDto>? Blocks = null,
-    bool OpportunityAttacks = true);
+    bool OpportunityAttacks = true,
+    IReadOnlyList<LeyAffinityDto>? LeyAffinities = null);

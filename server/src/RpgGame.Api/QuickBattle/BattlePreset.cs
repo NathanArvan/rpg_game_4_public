@@ -16,7 +16,11 @@ public sealed record BattlePreset(
     IReadOnlyList<PresetCombatant> Combatants,
     string? MapId = null,
     string? MapName = null,
-    IReadOnlyList<string>? Terrain = null);
+    IReadOnlyList<string>? Terrain = null)
+{
+    /// <summary>The map's ley points as authored (3M.5); empty for none.</summary>
+    public IReadOnlyList<RpgGame.Rules.LeyPointSpec> LeyPoints { get; init; } = [];
+}
 
 /// <param name="Side">"party" (controlled by the player) or "enemy".</param>
 /// <param name="Profile">The combatant's combat profile with the preset's overrides applied.</param>

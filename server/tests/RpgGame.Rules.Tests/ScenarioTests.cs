@@ -117,6 +117,25 @@ public partial class ScenarioTests
         return (dto.Conditions ?? []).ToDictionary(c => c.Id, c => ToCondition(c, file));
     });
 
+    /// <summary>
+    /// Shared ley affinities (<c>Scenarios/library/affinities.json</c>, 3M.5), same shape as the server's
+    /// <c>Ley/affinities.json</c>. Owned by these tests, like the ability library.
+    /// </summary>
+    private static readonly Lazy<Dictionary<string, AffinityDefinition>> AffinityLibrary = new(() =>
+    {
+        const string file = "library/affinities.json";
+        var dto = JsonSerializer.Deserialize<LibraryDto>(File.ReadAllText(Path.Combine(ScenarioDir, file)), JsonOptions)
+            ?? throw new InvalidDataException($"{file}: empty");
+        return (dto.Affinities ?? []).ToDictionary(a => a.Id, ToAffinity);
+    });
+
+    private static AffinityDefinition ToAffinity(AffinityDto a)
+    {
+        var m = a.PerPower ?? new ModifiersDto();
+        return new AffinityDefinition(a.Id, a.Name ?? a.Id, a.Description ?? "", ToModifiers(m, $"affinity {a.Id}"),
+            m.CooldownReduction ?? 0, m.HealingDone ?? 0);
+    }
+
     /// <summary>The starting state and rule constants. Plans, dice and checks are per round.</summary>
     private static (EncounterState, RulesConfig) BuildStart(ScenarioDto s, string file)
     {
@@ -132,6 +151,9 @@ public partial class ScenarioTests
         var abilities = new Dictionary<string, AbilityDefinition>(Library.Value);
         foreach (var a in s.Abilities ?? [])
             abilities[a.Id] = ToAbility(a, file, conditions);
+        var affinities = new Dictionary<string, AffinityDefinition>(AffinityLibrary.Value);
+        foreach (var a in s.Affinities ?? [])
+            affinities[a.Id] = ToAffinity(a);
         var combatants = s.Combatants.Select(c =>
         {
             if (string.IsNullOrWhiteSpace(c.Id)) throw new InvalidDataException($"{file}: every combatant needs an 'id'");
@@ -152,6 +174,8 @@ public partial class ScenarioTests
                 OpportunityAttacks = c.OpportunityAttacks ?? true,
                 Abilities = (c.Abilities ?? []).Select(id => abilities.TryGetValue(id, out var a) ? a
                     : throw new InvalidDataException($"{file}: combatant {c.Id} lists ability '{id}', which is neither in 'abilities' nor in Scenarios/library/abilities.json")).ToList(),
+                Affinities = (c.LeyAffinities ?? []).Select(id => affinities.TryGetValue(id, out var a) ? a
+                    : throw new InvalidDataException($"{file}: combatant {c.Id} lists ley affinity '{id}', which is neither in 'affinities' nor in Scenarios/library/affinities.json")).ToList(),
             };
             // "status" sets a starting status (3B.5); the older "defeated": true means dead.
             var status = c.Status is { } st ? ParseStatus(st, $"{file}: combatant {c.Id} 'status'")
@@ -190,6 +214,8 @@ public partial class ScenarioTests
             catch (FormatException ex) { throw new InvalidDataException($"{file}: {ex.Message}"); }
         }
         else map = BattleMap.Open(grid[0], grid[1]);
+        if (s.LeyPoints is { Count: > 0 } ley)
+            map = map.WithLeyPoints(ley.Select(l => ToLeyPoint(l, file)).ToList());
         foreach (var c in combatants)
             if (c.Position is { } p && !map.IsPassable(p))
                 throw new InvalidDataException($"{file}: combatant {c.Id} stands at {p}, which is a wall or off the map");
@@ -317,7 +343,28 @@ public partial class ScenarioTests
             Enum.Parse<TargetKind>(a.Target.Kind ?? "combatant", ignoreCase: true),
             Enum.Parse<TargetFilter>((a.Target.Filter ?? "enemy").Replace("_", ""), ignoreCase: true),
             a.Target.Range ?? 1, a.Target.Count, a.Target.IncludeSelf ?? false);
-        var effects = (a.Effects ?? []).Select<EffectDto, AbilityEffect>(e => e.Kind switch
+        var effects = ToEffects(a.Effects ?? [], a.Effects ?? [], where, conditions);
+        var activation = Enum.Parse<AbilityActivation>(a.Activation ?? "active", ignoreCase: true);
+        var trigger = a.Trigger is null ? null : new ReactionTrigger(
+            Enum.Parse<TriggerKind>(a.Trigger.Kind.Replace("_", ""), ignoreCase: true),
+            a.Trigger.Range,
+            a.Trigger.AttackKind is null ? null : Enum.Parse<AttackKind>(a.Trigger.AttackKind, ignoreCase: true));
+        if ((activation == AbilityActivation.Prepared) != (trigger is not null))
+            throw new InvalidDataException($"{where}: a \"prepared\" ability needs a 'trigger', and only a prepared one takes one");
+        var channeled = a.Channeled is { } ch
+            ? new ChanneledEffects(ch.MinPower ?? 1, ch.Aspect,
+                ToEffects(ch.Effects ?? [], [.. a.Effects ?? [], .. ch.Effects ?? []], $"{where} channeled", conditions))
+            : null;
+        if (a.RequiresChanneling == true && channeled is null)
+            throw new InvalidDataException($"{where}: 'requiresChanneling' needs a 'channeled' block");
+        return new AbilityDefinition(a.Id, a.Name ?? a.Id, a.Ap ?? 2, a.Cooldown ?? 0, a.Tags ?? [], targeting, effects,
+            Activation: activation) { Trigger = trigger, Channeled = channeled, RequiresChanneling = a.RequiresChanneling ?? false };
+    }
+
+    /// <summary>Ability effects; <paramref name="all"/> is every effect of the ability (an apply_condition needs a hit when one attacks).</summary>
+    private static List<AbilityEffect> ToEffects(
+        List<EffectDto> list, List<EffectDto> all, string where, IReadOnlyDictionary<string, ConditionDefinition> conditions) =>
+        list.Select<EffectDto, AbilityEffect>(e => e.Kind switch
         {
             "attack" => new AttackEffect(
                 Enum.Parse<AttackKind>(e.Roll ?? "melee", ignoreCase: true),
@@ -341,28 +388,34 @@ public partial class ScenarioTests
                     : throw new InvalidDataException($"{where}: condition '{e.Condition}' is neither in 'conditions' nor in Scenarios/library/conditions.json"),
                 e.Duration ?? 0,
                 // Like the server's catalog: needs a hit when the ability also attacks.
-                e.RequiresHit ?? (a.Effects ?? []).Any(x => x.Kind == "attack")),
+                e.RequiresHit ?? all.Any(x => x.Kind == "attack")),
             "modify_incoming" => new ModifyIncomingEffect(e.Dodge ?? 0),
             "redirect" => new RedirectEffect(),
             _ => throw new InvalidDataException($"{where}: unknown effect kind '{e.Kind}'"),
         }).ToList();
-        var activation = Enum.Parse<AbilityActivation>(a.Activation ?? "active", ignoreCase: true);
-        var trigger = a.Trigger is null ? null : new ReactionTrigger(
-            Enum.Parse<TriggerKind>(a.Trigger.Kind.Replace("_", ""), ignoreCase: true),
-            a.Trigger.Range,
-            a.Trigger.AttackKind is null ? null : Enum.Parse<AttackKind>(a.Trigger.AttackKind, ignoreCase: true));
-        if ((activation == AbilityActivation.Prepared) != (trigger is not null))
-            throw new InvalidDataException($"{where}: a \"prepared\" ability needs a 'trigger', and only a prepared one takes one");
-        return new AbilityDefinition(a.Id, a.Name ?? a.Id, a.Ap ?? 2, a.Cooldown ?? 0, a.Tags ?? [], targeting, effects,
-            Activation: activation) { Trigger = trigger };
+
+    /// <summary>A ley point, in the same shape as a map file's <c>leyPoints</c> entry (3M.5).</summary>
+    private static LeyPointSpec ToLeyPoint(LeyPointDto l, string file)
+    {
+        var where = $"{file}: ley point {l.Id}";
+        if (!Enum.TryParse<LeyShape>(l.Shape ?? "point", ignoreCase: true, out var shape))
+            throw new InvalidDataException($"{where}: unknown shape '{l.Shape}'");
+        if (l.Aspect is { } aspect && !RulesConfig.Aspects.Contains(aspect))
+            throw new InvalidDataException($"{where}: unknown aspect '{aspect}'");
+        return new LeyPointSpec(l.Id, shape, l.Power ?? 1, l.Aspect,
+            l.At is { } at ? Cell(at, $"{where} 'at'") : null, l.Radius ?? 0,
+            l.Path?.Select(p => Cell(p, $"{where} 'path'")).ToList());
     }
 
     /// <summary>An inline condition definition, in the same shape as the server's conditions.json (3B.4).</summary>
     private static ConditionDefinition ToCondition(ConditionDto c, string file)
     {
         var where = $"{file}: condition {c.Id}";
-        var m = c.Modifiers ?? new ModifiersDto();
-        var modifiers = new Modifiers(
+        return new ConditionDefinition(c.Id, c.Name ?? c.Id, c.Harmful ?? false, c.Tags ?? [], ToModifiers(c.Modifiers ?? new ModifiersDto(), where));
+    }
+
+    private static Modifiers ToModifiers(ModifiersDto m, string where) =>
+        new(
             Accuracy: m.Accuracy ?? 0,
             Dodge: m.Dodge ?? 0,
             AttackKind: Enum.Parse<AttackKindFilter>(m.AttackKind ?? "any", ignoreCase: true),
@@ -376,8 +429,6 @@ public partial class ScenarioTests
                 : null,
             Blocks: (m.Blocks ?? []).Select(b => Enum.TryParse<BlockKind>(b, ignoreCase: true, out var k) ? k
                 : throw new InvalidDataException($"{where}: unknown block '{b}'")).ToList());
-        return new ConditionDefinition(c.Id, c.Name ?? c.Id, c.Harmful ?? false, c.Tags ?? [], modifiers);
-    }
 
     private static CombatantStatus ParseStatus(string text, string where) =>
         Enum.TryParse<CombatantStatus>(text, ignoreCase: true, out var status)
@@ -585,7 +636,7 @@ public partial class ScenarioTests
             {
                 var result = h.Wasted ? $"wasted {Snake(h.WastedReason)}"
                     : h.TargetStatus == CombatantStatus.Dead ? $"+{h.Amount}, too late"
-                    : $"+{h.Amount}{(h.Revived ? ", revived" : "")}";
+                    : $"+{h.Amount}{(h.ChannelingHealing != 0 ? $" ({h.ChannelingHealing:+#;-#} channeling)" : "")}{(h.Revived ? ", revived" : "")}";
                 log.Add($"{at} {h.HealerId} {h.AbilityId} {h.TargetId}: {result}");
             }
             foreach (var e in t.Effects)
@@ -620,6 +671,8 @@ public partial class ScenarioTests
             : $"hit {a.Damage}";
         if (a.Hit && a.ConditionDamage != 0)
             result += $" ({a.ConditionDamage:+#;-#} conditions)";
+        if (a.Hit && a.ChannelingDamage != 0)
+            result += $" ({a.ChannelingDamage:+#;-#} channeling)";
         return result;
     }
 
@@ -670,6 +723,36 @@ public partial class ScenarioTests
         public List<RoundDto>? Rounds { get; set; }
         /// <summary>Condition definitions (3B.4), same shape as conditions.json. They override the shared library.</summary>
         public List<ConditionDto>? Conditions { get; set; }
+        /// <summary>Ley points (3M.5), as in a map file.</summary>
+        public List<LeyPointDto>? LeyPoints { get; set; }
+        /// <summary>Ley affinity definitions (3M.5), same shape as Ley/affinities.json. They override the shared library.</summary>
+        public List<AffinityDto>? Affinities { get; set; }
+    }
+
+    private sealed class LeyPointDto
+    {
+        public string Id { get; set; } = "";
+        public string? Shape { get; set; }
+        public int[]? At { get; set; }
+        public int? Radius { get; set; }
+        public List<int[]>? Path { get; set; }
+        public int? Power { get; set; }
+        public string? Aspect { get; set; }
+    }
+
+    private sealed class AffinityDto
+    {
+        public string Id { get; set; } = "";
+        public string? Name { get; set; }
+        public string? Description { get; set; }
+        public ModifiersDto? PerPower { get; set; }
+    }
+
+    private sealed class ChanneledDto
+    {
+        public int? MinPower { get; set; }
+        public string? Aspect { get; set; }
+        public List<EffectDto>? Effects { get; set; }
     }
 
     private sealed class RoundDto
@@ -684,6 +767,7 @@ public partial class ScenarioTests
     {
         public List<AbilityDto>? Abilities { get; set; }
         public List<ConditionDto>? Conditions { get; set; }
+        public List<AffinityDto>? Affinities { get; set; }
     }
 
     private sealed class ConditionDto
@@ -706,6 +790,10 @@ public partial class ScenarioTests
         public int? Ap { get; set; }
         public PeriodicDto? Periodic { get; set; }
         public List<string>? Blocks { get; set; }
+        /// <summary>Affinities only (3M.5): rounds off a cooldown per power.</summary>
+        public int? CooldownReduction { get; set; }
+        /// <summary>Affinities only (3M.5): healing added to each heal effect per power.</summary>
+        public int? HealingDone { get; set; }
     }
 
     private sealed class DamageTakenDto
@@ -742,6 +830,10 @@ public partial class ScenarioTests
         public string? Activation { get; set; }
         /// <summary>A prepared ability's trigger (3B.6).</summary>
         public TriggerDto? Trigger { get; set; }
+        /// <summary>Effects it gains while Channeling (3M.5).</summary>
+        public ChanneledDto? Channeled { get; set; }
+        /// <summary>Only does anything while Channeling (3M.5).</summary>
+        public bool? RequiresChanneling { get; set; }
     }
 
     private sealed class TriggerDto
@@ -830,6 +922,8 @@ public partial class ScenarioTests
         public int? ConditionResist { get; set; }
         /// <summary>Makes passive opportunity attacks (3B.6; default true).</summary>
         public bool? OpportunityAttacks { get; set; }
+        /// <summary>Ley affinity ids (3M.5) from the scenario's 'affinities' block or the library.</summary>
+        public List<string>? LeyAffinities { get; set; }
     }
 
     private sealed class ConfigDto

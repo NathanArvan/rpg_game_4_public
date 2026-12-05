@@ -4,7 +4,7 @@ import { AbilityBarComponent } from './ability-bar.component';
 import { AbilityDto } from '../../../contracts/hub-contracts.generated';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import { entry } from '../../../state/encounter/plan-queue';
-import { makeAbility, makeAbilityCondition, makeCombatant, makePreparedAbility } from '../../../testing/builders';
+import { makeAbility, makeAbilityCondition, makeCombatant, makeLeyAffinity, makeLeyPoint, makePreparedAbility } from '../../../testing/builders';
 
 describe('AbilityBarComponent', () => {
   let component: AbilityBarComponent;
@@ -30,6 +30,24 @@ describe('AbilityBarComponent', () => {
     fixture = TestBed.createComponent(AbilityBarComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('disables an ability that requires Channeling off a ley point, and previews Channeling on one (3M.5)', () => {
+    const burst = makeAbility({ id: 'ley_burst', name: 'Ley Burst', apCost: 2, cooldown: 3, requiresChanneling: true, targeting: { kind: 'auto' } });
+    component.combatant = makeCombatant({ id: 'm', abilities: [burst, powerStrike], leyAffinities: [makeLeyAffinity()] });
+    component.leyKnown = true;
+    component.leyCell = null;
+    fixture.detectChanges();
+    const [burstButton] = buttons();
+    expect(burstButton.disabled).toBeTrue();
+    expect(burstButton.title).toContain('Needs you on a ley point');
+    expect(burstButton.title).toContain('Only works on a ley point');
+
+    component.leyCell = { power: 3, aspects: [], points: [makeLeyPoint()] };
+    fixture.detectChanges();
+    const [burstOn, strikeOn] = buttons();
+    expect(burstOn.disabled).toBeFalse();
+    expect(strikeOn.title).toContain('⚡ Channeling Heart: +3 melee damage');
   });
 
   it('shows nothing without a combatant', () => {

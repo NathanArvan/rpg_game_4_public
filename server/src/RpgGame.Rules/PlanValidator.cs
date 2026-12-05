@@ -21,6 +21,8 @@ public sealed record PlanCheck(string? Error, int ApSpent, int MoveCellsUsed)
 /// takes no target and must be the last action of the queue.
 /// Conditions (3B.4 PR 3, SPRINT_3B4 C6, C8) change the AP and movement budgets, reject any plan while
 /// they block every action (Stunned), and reject moves and abilities that move while they block moves (Rooted).
+/// Channeling where the combatant starts (SPRINT_3M M16) changes the budgets too, and an ability that requires Channeling
+/// needs the moves queued before it to end on a ley cell (M18 (e)).
 /// </summary>
 /// <remarks>
 /// Checks only budgets, the loadout and the grid. Whether attack targets exist, are already
@@ -66,7 +68,8 @@ public static class PlanValidator
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(queue);
         config ??= RulesConfig.Default;
-        conditions ??= [];
+        // Budgets also count Channeling where the combatant starts the round (SPRINT_3M M16): only standing combatants plan.
+        conditions = Channeling.WithBudget(conditions ?? [], profile, start, map);
         profile = ConditionMath.EffectiveProfile(profile, conditions);
 
         if (queue.Count > 0 && ConditionMath.BlockingCondition(conditions, BlockKind.All) is { } stun)
@@ -86,6 +89,12 @@ public static class PlanValidator
             if (action.Type == ActionType.Ability
                 && CheckAbility(action, profile, cooldowns, abilitiesQueued) is { } abilityError)
                 return new PlanCheck(abilityError, ap, cells);
+
+            // SPRINT_3M M18 (e): an ability that needs Channeling needs its user on a ley cell where the moves queued
+            // before it end.
+            if (action.Type == ActionType.Ability && profile.FindAbility(action.AbilityId) is { RequiresChanneling: true } needsLey
+                && (position is not { } here || map.LeyAt(here) is null))
+                return new PlanCheck(NeedsLeyPoint(needsLey.Name), ap, cells);
 
             if (root is not null
                 && (action.Type is ActionType.Move or ActionType.Disengage || profile.FindAbility(action.AbilityId) is { Move: not null }))
@@ -129,6 +138,9 @@ public static class PlanValidator
 
     /// <summary>SPRINT_3M M10: a wall, or a cell the map walls off from where the move starts.</summary>
     public static string CantReach(GridPosition cell) => $"Can't reach ({cell.X}, {cell.Y}) from here.";
+
+    /// <summary>SPRINT_3M M18: an ability that requires Channeling, planned where its user wouldn't be on a ley cell.</summary>
+    public static string NeedsLeyPoint(string abilityName) => $"{abilityName} needs its user on a ley point";
 
     /// <summary>The X7 rule's message (SPRINT_3B6): nothing can follow a prepared reaction.</summary>
     public const string PreparedNotLast = "A prepared reaction must be the last action in the queue.";

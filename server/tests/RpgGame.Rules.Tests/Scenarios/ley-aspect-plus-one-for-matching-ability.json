@@ -1,0 +1,87 @@
+{
+  // M16, L10: an aspected ley point counts one power higher for an ability tagged with its aspect; basic attacks have no aspect.
+  "description": "Ley: a Marksman on flame 2 hits with a flame shot on a 7 (+3), but its basic arrow on a 7 misses (+2)",
+  "abilities": [
+    {
+      "id": "flame_shot",
+      "name": "Flame Shot",
+      "ap": 2,
+      "cooldown": 0,
+      "tags": [
+        "flame",
+        "ranged"
+      ],
+      "target": {
+        "kind": "combatant",
+        "filter": "enemy",
+        "range": 8
+      },
+      "effects": [
+        {
+          "kind": "attack",
+          "roll": "ranged",
+          "damage": {
+            "die": "d6"
+          }
+        }
+      ]
+    }
+  ],
+  "leyPoints": [
+    {
+      "id": "forge",
+      "shape": "area",
+      "at": [
+        1,
+        1
+      ],
+      "radius": 1,
+      "power": 2,
+      "aspect": "flame"
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Scout",
+      "side": "party",
+      "at": [
+        1,
+        1
+      ],
+      "abilities": [
+        "flame_shot"
+      ],
+      "leyAffinities": [
+        "marksman"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "at": [
+        8,
+        1
+      ]
+    }
+  ],
+  "plans": {
+    "Scout": [
+      "ability flame_shot Goblin",
+      "ranged Goblin"
+    ]
+  },
+  "dice": [
+    7,
+    4,
+    7
+  ],
+  "expect": {
+    "hp": {
+      "Goblin": 16
+    },
+    "events": [
+      "t1 Scout flame_shot Goblin: hit 4",
+      "t2 Scout ranged Goblin: miss"
+    ]
+  }
+}

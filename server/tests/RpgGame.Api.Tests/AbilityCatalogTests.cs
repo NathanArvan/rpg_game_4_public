@@ -26,6 +26,28 @@ public class AbilityCatalogTests : IDisposable
         """;
 
     [Fact]
+    public void ShippedLeyAbilities_MapTheirChanneledEffects()
+    {
+        // 3M.5 (SPRINT_3M M19): Firebolt burns longer on flame 3, Mend leaves Regenerating on life 3, Ley Burst needs Channeling.
+        var catalog = TestProfiles.Catalog.Abilities;
+        var firebolt = AbilityMapping.ToRules(catalog.Find("firebolt")!);
+        Assert.Equal((3, "flame"), (firebolt.Channeled!.MinPower, firebolt.Channeled.Aspect));
+        var burn = Assert.IsType<ApplyConditionEffect>(Assert.Single(firebolt.Channeled.Effects));
+        Assert.Equal(("burning", 2, true), (burn.Condition.Id, burn.Duration, burn.RequiresHit));
+        Assert.False(firebolt.RequiresChanneling);
+
+        var mend = AbilityMapping.ToRules(catalog.Find("mend")!);
+        Assert.Contains("life", mend.Tags);
+        var regen = Assert.IsType<ApplyConditionEffect>(Assert.Single(mend.Channeled!.Effects));
+        Assert.Equal(("regenerating", false), (regen.Condition.Id, regen.RequiresHit));
+
+        var burst = AbilityMapping.ToRules(catalog.Find("ley_burst")!);
+        Assert.True(burst.RequiresChanneling);
+        Assert.Empty(burst.Effects);
+        Assert.Equal(new AttackEffect(AttackKind.None, new DamageSpec(DamageDie.D6, 2)), Assert.Single(burst.Channeled!.Effects));
+    }
+
+    [Fact]
     public void ShippedAbilities_Load_AndMapToTheRulesEngine()
     {
         var catalog = TestProfiles.Catalog.Abilities;
@@ -186,7 +208,15 @@ public class AbilityCatalogTests : IDisposable
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "trigger" }, "effects": [ { "kind": "attack", "roll": "melee" } ] }""", "only for prepared abilities")]
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "activation": "prepared", "trigger": { "kind": "enemy_enters_reach" }, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ] }""", "targets \"trigger\"")]
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "activation": "prepared", "trigger": { "kind": "enemy_enters_reach" }, "target": { "kind": "trigger" }, "effects": [ { "kind": "move", "to": "target", "maxCells": 1 } ] }""", "can only be \"attack\"")]
-    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "resonanceScaling": { "lava": {} } }""", "'lava'")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "resonanceScaling": { "flame": {} } }""", "'resonanceScaling' is gone")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 2, "aspect": "shadow", "effects": [ { "kind": "attack", "roll": "melee" } ] } }""", "'shadow' isn't an aspect")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 5, "effects": [ { "kind": "attack", "roll": "melee" } ] } }""", "'minPower' must be between 1 and 4")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 1, "effects": [] } }""", "channeled 'effects' must list at least one")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "enemy", "range": 1 }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 1, "effects": [ { "kind": "move", "to": "target", "maxCells": 2 } ] } }""", "can't be channeled")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "auto", "filter": "enemy", "range": 1 }, "effects": [], "requiresChanneling": true }""", "'requiresChanneling' needs a \"channeled\" block")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "auto", "filter": "enemy", "range": 1 }, "effects": [] }""", "'effects' must list at least one")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "self" }, "effects": [ { "kind": "heal", "amount": { "bonus": 1 } } ], "channeled": { "minPower": 1, "effects": [ { "kind": "attack", "roll": "none" } ] } }""", "can't attack")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "activation": "prepared", "trigger": { "kind": "enemy_enters_reach" }, "target": { "kind": "trigger" }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 1, "effects": [ { "kind": "attack", "roll": "melee" } ] } }""", "a prepared ability can't have a \"channeled\" block")]
     public void BrokenAbility_FailsWithTheFileAndAbility(string ability, string expected)
     {
         var path = Write("abilities.json", $$"""{ "abilities": [ {{ability}} ] }""");

@@ -13,6 +13,7 @@ import {
   lerpCamera, startCamera, zoomAround,
 } from './camera';
 import { DEFAULT_PALETTE, MapPalette, drawMap, readPalette } from './map-render';
+import { EMPTY_LEY_FIELD, LeyField, LeyPointSpec } from '../../../rules/ley-field';
 
 /** `localStorage` key for the 🎥 follow toggle (SPRINT_3M M4). */
 export const FOLLOW_STORAGE_KEY = 'rpg.map.followPlayback';
@@ -56,6 +57,9 @@ export class MapViewportComponent implements AfterViewInit {
   readonly gridHeight = input.required<number>();
   /** The map's terrain rows (3M.2); empty for a blank map. The canvas draws its walls. */
   readonly terrain = input<readonly string[]>([]);
+  /** The ley points compiled per cell, and as authored (3M.5): the canvas draws their glow. */
+  readonly ley = input<LeyField>(EMPTY_LEY_FIELD);
+  readonly leyPoints = input<readonly LeyPointSpec[]>([]);
   /** Where the user's combatants stand: framed at the start when the whole map doesn't fit. */
   readonly partyCells = input<Position[]>([]);
   /** Where the character being planned for stands: C and ◎ centre on it. */
@@ -114,6 +118,7 @@ export class MapViewportComponent implements AfterViewInit {
       this.viewSize();
       this.board();
       this.terrain();
+      this.ley();
       untracked(() => this.scheduleDraw());
     });
 
@@ -345,7 +350,9 @@ export class MapViewportComponent implements AfterViewInit {
     if (canvas.height !== height) canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawMap(ctx, { width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain() }, this.camera(), view, this.palette, ratio);
+    drawMap(ctx, {
+      width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain(), ley: this.ley(), leyPoints: this.leyPoints(),
+    }, this.camera(), view, this.palette, ratio);
   }
 }
 

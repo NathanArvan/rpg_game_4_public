@@ -130,6 +130,12 @@ public sealed class BattlePresetCatalog
             if (c.Abilities is not null) // replaces the profile's loadout (3B.3)
                 profile.Abilities = profiles.Abilities.Resolve(c.Abilities.Select(id => id.Trim()),
                     message => new InvalidDataException($"Battle preset {file}: {who}: 'abilities': {message}"));
+            if (c.LeyAffinities is not null) // replaces the profile's ley affinities (3M.5); [] = none
+            {
+                var affinities = profiles.Affinities.Resolve(c.LeyAffinities.Select(id => id.Trim()),
+                    message => new InvalidDataException($"Battle preset {file}: {who}: 'leyAffinities': {message}"));
+                profile.LeyAffinities = affinities.Count == 0 ? null : affinities;
+            }
 
             if (c.StartHp > profile.MaxHp) Fail($"{who}: 'startHp' ({c.StartHp}) can't be more than max HP ({profile.MaxHp})");
 
@@ -144,7 +150,10 @@ public sealed class BattlePresetCatalog
 
         return new BattlePreset(dto.Id!.Trim(), dto.Name!.Trim(), dto.Description?.Trim() ?? "",
             dto.Order ?? 100, grid[0], grid[1], combatants,
-            MapId: mapFile?.Id, MapName: mapFile?.Name, Terrain: battleMap.Terrain);
+            MapId: mapFile?.Id, MapName: mapFile?.Name, Terrain: battleMap.Terrain)
+        {
+            LeyPoints = battleMap.LeySpecs,
+        };
     }
 
     private sealed class PresetDto
@@ -182,6 +191,8 @@ public sealed class BattlePresetCatalog
         public bool? Downs { get; set; }
         /// <summary>Ability ids replacing the profile's loadout (3B.3).</summary>
         public List<string>? Abilities { get; set; }
+        /// <summary>Ley affinity ids replacing the profile's (3M.5); an empty list means none.</summary>
+        public List<string>? LeyAffinities { get; set; }
         public int[]? At { get; set; }
         public bool? Ai { get; set; }
     }

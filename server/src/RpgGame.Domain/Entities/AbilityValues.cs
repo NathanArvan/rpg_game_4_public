@@ -21,11 +21,17 @@ public class AbilityValues
     public string Activation { get; set; } = "active";
     /// <summary>What sets off a prepared ability (3B.6); null for an active one.</summary>
     public AbilityTriggerValues? Trigger { get; set; }
+    /// <summary>Effects it gains while its user Channels strong enough ley energy (3M.5, SPRINT_3M M18); null for none.</summary>
+    public AbilityChanneledValues? Channeled { get; set; }
+    /// <summary>It only does anything while its user is Channeling (3M.5): its effects are in <see cref="Channeled"/>.</summary>
+    public bool RequiresChanneling { get; set; }
 
     public AbilityValues Copy() => new()
     {
         Activation = Activation,
         Trigger = Trigger?.Copy(),
+        Channeled = Channeled?.Copy(),
+        RequiresChanneling = RequiresChanneling,
         Id = Id,
         Name = Name,
         Description = Description,
@@ -35,6 +41,20 @@ public class AbilityValues
         Target = Target.Copy(),
         Effects = Effects.Select(e => e.Copy()).ToList(),
     };
+}
+
+/// <summary>
+/// An ability's channeled effects (3M.5, SPRINT_3M M18): they resolve too when its user is Channeling a power for it of at
+/// least <see cref="MinPower"/> (an aspect it's tagged with counts one higher), in a cell with <see cref="Aspect"/> if set.
+/// </summary>
+public class AbilityChanneledValues
+{
+    public int MinPower { get; set; } = 1;
+    /// <summary>An aspect the cell must carry, or null for any ley energy.</summary>
+    public string? Aspect { get; set; }
+    public List<AbilityEffectValues> Effects { get; set; } = [];
+
+    public AbilityChanneledValues Copy() => new() { MinPower = MinPower, Aspect = Aspect, Effects = Effects.Select(e => e.Copy()).ToList() };
 }
 
 /// <summary>The trigger of a prepared ability (3B.6, SPRINT_3B6 X6).</summary>

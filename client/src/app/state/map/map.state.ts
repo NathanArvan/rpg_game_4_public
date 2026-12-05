@@ -3,6 +3,8 @@ import { Action, Selector, State, StateContext } from '@ngxs/store';
 import { ApplyResolutionPositions, MapInitialized } from './map.actions';
 import { MapStateModel, Position } from './map.state.model';
 import { MonsterAdded } from '../encounter/encounter.actions';
+import { DEFAULT_ASPECTS, EMPTY_LEY_FIELD, LeyField, compileLeyField } from '../../rules/ley-field';
+import { blankGrid, gridFromTerrain } from '../../rules/pathfinder';
 
 @State<MapStateModel>({
   name: 'map',
@@ -15,6 +17,7 @@ import { MonsterAdded } from '../encounter/encounter.actions';
     terrain: [],
     terrainTypes: [],
     leyPoints: [],
+    aspects: null,
     heights: null,
   },
 })
@@ -46,6 +49,23 @@ export class MapState {
     return state.mapName;
   }
 
+  /** The map's ley points as authored (3M.5). */
+  @Selector()
+  static leyPoints(state: MapStateModel) {
+    return state.leyPoints;
+  }
+
+  /**
+   * The ley points compiled per cell (3M.5, rules/ley-field.ts) with the server's aspect table: what each cell carries.
+   * Worked out once per map (the selector is memoized on the map slice).
+   */
+  @Selector()
+  static leyField(state: MapStateModel): LeyField {
+    if (state.leyPoints.length === 0) return EMPTY_LEY_FIELD;
+    const grid = state.terrain.length > 0 ? gridFromTerrain(state.terrain) : blankGrid(state.gridWidth, state.gridHeight);
+    return compileLeyField(state.leyPoints, grid, state.aspects ?? DEFAULT_ASPECTS);
+  }
+
   @Action(MapInitialized)
   mapInitialized(ctx: StateContext<MapStateModel>, { gridWidth, gridHeight, positions, details }: MapInitialized) {
     ctx.patchState({
@@ -56,6 +76,7 @@ export class MapState {
       terrain: (details.terrain ?? []).some(row => /[^.]/.test(row)) ? [...details.terrain!] : [],
       terrainTypes: details.terrainTypes ?? [],
       leyPoints: details.leyPoints ?? [],
+      aspects: details.aspects ?? null,
       heights: details.heights ?? null,
     });
   }

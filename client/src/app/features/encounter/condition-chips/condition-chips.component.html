@@ -4,10 +4,14 @@
       <span
         class="chip"
         [class.harmful]="c.condition.harmful"
-        [class.helpful]="!c.condition.harmful"
+        [class.helpful]="!c.condition.harmful && c.condition.id !== channelingId"
+        [class.channeling]="c.condition.id === channelingId"
         [attr.data-condition]="c.condition.id"
         [title]="tooltip(c)">
-        @if (compact) {
+        @if (c.condition.id === channelingId) {
+          <!-- Channeling (3M.5): derived from where the combatant stands, so it has no duration. -->
+          @if (compact) { ⚡ } @else { ⚡ {{ c.condition.name }} }
+        } @else if (compact) {
           {{ c.condition.name[0] }}
         } @else {
           {{ c.condition.name }} <span class="left">· {{ duration(c.roundsLeft) }}</span>

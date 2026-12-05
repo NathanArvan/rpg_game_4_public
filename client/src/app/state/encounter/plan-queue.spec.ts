@@ -190,6 +190,13 @@ describe('conditions at planning (3B.4 PR 3)', () => {
     expect(blockOf([rooted], 'all')).toBeUndefined();
   });
 
+  it('marks an ability that requires Channeling as unavailable off a ley point (3M.5)', () => {
+    const burst = makeAbility({ id: 'ley_burst', name: 'Ley Burst', apCost: 2, cooldown: 3, requiresChanneling: true });
+    expect(abilityUnavailableReason(burst, [], 4, DEFAULT_AP_COSTS, [burst], {}, [], false)).toBe('Needs you on a ley point');
+    expect(abilityUnavailableReason(burst, [], 4, DEFAULT_AP_COSTS, [burst], {}, [], true)).toBeNull();
+    expect(abilityUnavailableReason(burst, [], 4, DEFAULT_AP_COSTS, [burst], {}, [])).toBeNull(); // unknown: the server checks
+  });
+
   it('marks an ability that moves as unavailable while Rooted', () => {
     expect(abilityUnavailableReason(dash, [], 4, DEFAULT_AP_COSTS, [dash], {}, [rooted])).toBe("Rooted: can't move");
     expect(abilityUnavailableReason(powerStrike, [], 4, DEFAULT_AP_COSTS, [powerStrike], {}, [rooted])).toBeNull();

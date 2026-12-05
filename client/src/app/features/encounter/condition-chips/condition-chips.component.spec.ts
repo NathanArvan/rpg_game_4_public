@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { makeActiveCondition, makeCondition } from '../../../testing/builders';
+import { makeActiveCondition, makeCondition, makeLeyAffinity, makeLeyPoint } from '../../../testing/builders';
+import { channelingChip } from '../../../rules/channeling-preview';
 import { ConditionChipsComponent } from './condition-chips.component';
 import { describeDuration, describeModifiers, conditionTooltip } from './condition-format';
 
@@ -12,6 +13,20 @@ describe('ConditionChipsComponent', () => {
   });
 
   const chips = () => Array.from(fixture.nativeElement.querySelectorAll('.chip')) as HTMLElement[];
+
+  it('shows Channeling (3M.5) as a gold ⚡ chip with no duration', () => {
+    const cell = { power: 3, aspects: [], points: [makeLeyPoint()] };
+    fixture.componentInstance.conditions = [channelingChip(cell, [makeLeyAffinity()])!];
+    fixture.detectChanges();
+
+    const [chip] = chips();
+    expect(chip.classList).toContain('channeling');
+    expect(chip.classList).not.toContain('helpful');
+    expect(chip.textContent).toContain('⚡ Channeling: Ravager');
+    expect(chip.textContent).not.toContain('round');
+    expect(chip.title).toContain('Heart — raw ley energy, power 3');
+    expect(chip.title).toContain('+3 melee damage');
+  });
 
   it('renders nothing without conditions', () => {
     fixture.detectChanges();

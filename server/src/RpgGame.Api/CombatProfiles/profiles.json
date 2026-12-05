@@ -16,6 +16,8 @@
   //   conditionResist optional percent chance (0-100, default 0) to shrug off a harmful condition an
   //                   enemy puts on it (3B.4): a d100 at or under it resists
   //   opportunityAttacks optional (default true): strikes enemies that step out of its reach (3B.6)
+  //   leyAffinities   optional list of ley affinity ids from Ley/affinities.json (3M.5): what standing on a ley
+  //                   point does for it (none = nothing)
   //
   // Keep values on a consistent scale: if core stats are adopted later, a stats → profile
   // function will be calibrated against these.
@@ -24,19 +26,22 @@
       "id": "bruiser", "name": "Bruiser", "side": "party",
       "description": "Tough and hard-hitting up close, but slow and easy to hit.",
       "hp": 24, "move": 4, "speed": 8, "meleeAccuracy": 2, "rangedAccuracy": -2, "dodge": 9, "damage": "d8", "ap": 4,
-      "abilities": ["power_strike", "cleave"]
+      "abilities": ["power_strike", "cleave"],
+      "leyAffinities": ["ravager"]
     },
     {
       "id": "skirmisher", "name": "Skirmisher", "side": "party",
       "description": "Quick all-rounder that wins races for contested cells.",
       "hp": 16, "move": 6, "speed": 14, "meleeAccuracy": 1, "rangedAccuracy": 1, "dodge": 12, "damage": "d6", "ap": 5,
-      "abilities": ["mend", "dash", "charge"]
+      "abilities": ["mend", "dash", "charge"],
+      "leyAffinities": ["mender"]
     },
     {
       "id": "scout", "name": "Scout", "side": "party",
       "description": "Fragile, far-moving and hard to pin down; best at range.",
       "hp": 12, "move": 8, "speed": 12, "meleeAccuracy": 0, "rangedAccuracy": 2, "dodge": 13, "damage": "d4", "ap": 5,
-      "abilities": ["twin_shot", "dash"]
+      "abilities": ["twin_shot", "dash"],
+      "leyAffinities": ["marksman"]
     },
     {
       "id": "grunt", "name": "Grunt", "side": "enemy",
@@ -48,7 +53,8 @@
       "description": "Big, slow and dangerous in melee.",
       "hp": 28, "move": 4, "speed": 6, "meleeAccuracy": 1, "rangedAccuracy": -2, "dodge": 8, "damage": "d10", "ap": 4,
       "abilities": ["power_strike", "charge"],
-      "conditionResist": 25
+      "conditionResist": 25,
+      "leyAffinities": ["ravager"]
     }
   ]
 }

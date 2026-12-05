@@ -1,0 +1,27 @@
+{
+  // 3M PR 4 (SPRINT_3M M19): ley points on the Wellspring map. Stand on a ley point to Channel it: the Bruiser (Ravager)
+  // hits harder on the heart, the Scout (Marksman) hits more often, the Skirmisher (Mender and Strider) heals more in the
+  // grove, where Mend also leaves Regenerating, and Ley Burst only works on a ley point. Firebolt burns longer from the
+  // forge (flame counts one power higher for it). The goblin Shaman and Firestarter are Adepts (shorter cooldowns on a ley
+  // point); the Brute is a Ravager too. Grunts have no affinities: ley points do nothing for them.
+  // The Firestarter starts on the forge (19,3) with the Bruiser in Firebolt's range, so it shoots from there; the Shaman
+  // walks toward the Bruiser and, among the cells as close, takes the forge (17,5) (MapCatalogTests pins both).
+  // E2E: the Bruiser starts on the heart (12,9) next to the Thrall (13,9), whose Dodge 1 means the Bruiser's melee always
+  // hits: the feed shows "(+3 channeling)". Keep those cells as they are.
+  "id": "ley-points",
+  "name": "Ley Points",
+  "description": "Ley points: stand on the glowing cells to Channel them. What you get depends on your affinities.",
+  "order": 12,
+  "map": "wellspring",
+  "combatants": [
+    { "name": "Bruiser",     "side": "party", "profile": "bruiser",    "at": [12, 9] },
+    { "name": "Scout",       "side": "party", "profile": "scout",      "at": [8, 6],   "abilities": ["firebolt", "twin_shot", "dash"] },
+    { "name": "Skirmisher",  "side": "party", "profile": "skirmisher", "at": [5, 13],  "abilities": ["mend", "ley_burst", "dash"], "leyAffinities": ["mender", "strider"] },
+    { "name": "Thrall",      "side": "enemy", "profile": "grunt",      "at": [13, 9],  "hp": 12, "dodge": 1 },
+    { "name": "Shaman",      "side": "enemy", "profile": "grunt",      "at": [22, 4],  "abilities": ["mend"], "leyAffinities": ["adept"] },
+    { "name": "Firestarter", "side": "enemy", "profile": "grunt",      "at": [19, 3],  "rangedAccuracy": 1, "abilities": ["firebolt"], "leyAffinities": ["adept"] },
+    { "name": "Brute",       "side": "enemy", "profile": "brute",      "at": [20, 13] },
+    { "name": "Grunt 1",     "side": "enemy", "profile": "grunt",      "at": [19, 9] },
+    { "name": "Grunt 2",     "side": "enemy", "profile": "grunt",      "at": [21, 11] }
+  ]
+}

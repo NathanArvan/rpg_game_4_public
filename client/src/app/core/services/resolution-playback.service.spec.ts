@@ -8,7 +8,7 @@ import { FeedState } from '../../state/feed/feed.state';
 import { ClearEncounter, PlanningPhaseStarted } from '../../state/encounter/encounter.actions';
 import { MapInitialized } from '../../state/map/map.actions';
 import { PlanningCombatantDto, ResolutionPayload } from '../../contracts/hub-contracts.generated';
-import { makeAttack, makeMove, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
+import { makeAttack, makeLeyAffinity, makeLeyPoint, makeMove, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
 
 describe('ResolutionPlaybackService', () => {
   let playback: ResolutionPlaybackService;
@@ -54,6 +54,20 @@ describe('ResolutionPlaybackService', () => {
     expect(playback.playing()).toBeTrue();
     expect(playback.hpOf(heroOf())).toBe(10);
     expect(playback.isDefeated(goblinOf())).toBeFalse();
+    playback.reset();
+  }));
+
+  it('shows Channeling (3M.5) for a combatant with affinities on a ley cell, live as playback moves it off', fakeAsync(() => {
+    store.dispatch(new PlanningPhaseStarted(1, 0, [makePlanningCombatant({ id: 'hero', leyAffinities: [makeLeyAffinity()] }), row('goblin')]));
+    store.dispatch(new MapInitialized('enc', 20, 20, { hero: { x: 0, y: 0 }, goblin: { x: 2, y: 0 } },
+      { leyPoints: [makeLeyPoint({ id: 'heart', at: { x: 0, y: 0 } })] }));
+    const names = (id: string) => playback.conditionsOf(store.selectSnapshot(EncounterState.combatants).find(c => c.id === id)!)
+      .map(c => c.condition.name);
+    expect(names('hero')).toEqual(['Channeling: Ravager']);
+    expect(names('goblin')).toEqual([]);                                         // no affinities, not on a ley cell
+
+    playback.receiveResolution(resolution);                                      // tick 1: the Hero steps off the heart
+    expect(names('hero')).toEqual([]);
     playback.reset();
   }));
 

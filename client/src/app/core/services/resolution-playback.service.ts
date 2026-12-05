@@ -8,6 +8,8 @@ import { ApplyResolutionPositions } from '../../state/map/map.actions';
 import { MapState } from '../../state/map/map.state';
 import { Position } from '../../state/map/map.state.model';
 import { AddFeedBatch } from '../../state/feed/feed.actions';
+import { leyAt } from '../../rules/ley-field';
+import { channelingChip } from '../../rules/channeling-preview';
 import {
   AuraKind, FloatCue, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
   buildTimeline, positionsAfterResolution, positionsBeforeResolution,
@@ -67,12 +69,17 @@ export class ResolutionPlaybackService {
 
   timing: PlaybackTiming = PLAYBACK_TIMING;
 
+  private readonly leyField;
+  private readonly storePositions;
+
   private deferred: Array<() => void> = [];
   /** Bumped by every start and reset; a running playback stops when it no longer matches. */
   private generation = 0;
   private nextKey = 0;
 
   constructor(private store: Store, actions$: Actions) {
+    this.leyField = this.store.selectSignal(MapState.leyField);
+    this.storePositions = this.store.selectSignal(MapState.positions);
     // Leaving or restarting an encounter abandons its playback and anything waiting on it.
     actions$.pipe(ofActionDispatched(ClearEncounter, EncounterStarted)).subscribe(() => this.reset());
   }
@@ -100,10 +107,18 @@ export class ResolutionPlaybackService {
     return shown ?? { status: c.status, bleedoutRoundsLeft: c.bleedoutRoundsLeft };
   }
 
-  /** Conditions to show (3B.4): what playback has revealed so far, else the store's. */
+  /**
+   * Conditions to show (3B.4): what playback has revealed so far, else the store's. Ends with the derived Channeling chip
+   * (3M.5) when the combatant stands on a ley cell (where playback shows it, so it comes and goes as tokens step on and
+   * off) with ley affinities, worked out from the map as the server does.
+   */
   conditionsOf(c: Combatant): ActiveConditionDto[] {
-    const shown = this.playing() ? this.conditions()[c.id] : undefined;
-    return shown ?? c.conditions ?? [];
+    const shown = (this.playing() ? this.conditions()[c.id] : undefined) ?? c.conditions ?? [];
+    const field = this.leyField();
+    if (field.size === 0 || c.leyAffinities.length === 0 || this.isDefeated(c)) return shown;
+    const at = this.playing() ? this.positions()[c.id] ?? this.storePositions()[c.id] : this.storePositions()[c.id];
+    const chip = channelingChip(leyAt(field, at), c.leyAffinities);
+    return chip ? [...shown, chip] : shown;
   }
 
   /**

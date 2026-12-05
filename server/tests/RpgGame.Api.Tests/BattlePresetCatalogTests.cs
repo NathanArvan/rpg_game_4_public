@@ -30,6 +30,7 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "open-field");
         Assert.Contains(catalog.All, p => p.Id == "farmstead");
         Assert.Contains(catalog.All, p => p.Id == "ruins");
+        Assert.Contains(catalog.All, p => p.Id == "ley-points");
         Assert.Equal("skirmish", catalog.All[0].Id); // default in the menu
     }
 
@@ -128,6 +129,46 @@ public class BattlePresetCatalogTests : IDisposable
         var a = new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0].Combatants[0].Profile;
         Assert.Equal((3, "d12", 1, 2, 5, -4, 17, (int?)7, (int?)40),
             (a.MaxHp, a.BaseDamage, a.Speed, a.MovementRange, a.MeleeAccuracy, a.RangedAccuracy, a.Dodge, a.MaxAp, a.ConditionResist));
+    }
+
+    [Fact]
+    public void LeyAffinities_Override_ReplacesTheProfiles()
+    {
+        // 3M.5: a preset can give a combatant other ley affinities, or none with an empty list.
+        Write("la.json", """
+            { "id": "la", "name": "LA", "combatants": [
+                { "name": "Hero",  "side": "party", "profile": "skirmisher", "leyAffinities": ["mender", "strider"], "at": [0, 0] },
+                { "name": "Plain", "side": "party", "profile": "bruiser", "leyAffinities": [], "at": [1, 0] },
+                { "name": "Brute", "side": "enemy", "profile": "brute", "at": [0, 1] } ] }
+            """);
+        var combatants = new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0].Combatants;
+        Assert.Equal(["mender", "strider"], combatants[0].Profile.LeyAffinities!.Select(a => a.Id));
+        Assert.Null(combatants[1].Profile.LeyAffinities);
+        Assert.Equal(["ravager"], combatants[2].Profile.LeyAffinities!.Select(a => a.Id)); // the profile's own
+    }
+
+    [Fact]
+    public void LeyAffinities_Override_RejectsUnknownIds()
+    {
+        Write("la.json", """
+            { "id": "la", "name": "LA", "combatants": [
+                { "name": "Hero", "side": "party", "profile": "scout", "leyAffinities": ["brawler"], "at": [0, 0] },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [0, 1] } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog));
+        Assert.Contains("'leyAffinities'", ex.Message);
+        Assert.Contains("brawler", ex.Message);
+    }
+
+    [Fact]
+    public void ShippedLeyPoints_IsOnTheWellspring_WithItsLeyPoints()
+    {
+        var preset = BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog).All.Single(p => p.Id == "ley-points");
+        Assert.Equal("wellspring", preset.MapId);
+        Assert.Equal(["heart", "forge", "grove", "stream", "barrow"], preset.LeyPoints.Select(l => l.Id));
+        var skirmisher = preset.Combatants.Single(c => c.Name == "Skirmisher");
+        Assert.Equal(["mender", "strider"], skirmisher.Profile.LeyAffinities!.Select(a => a.Id));
+        Assert.Contains(skirmisher.Profile.Abilities!, a => a.Id == "ley_burst");
     }
 
     [Fact]

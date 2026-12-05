@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RpgGame.Domain.Entities;
 using RpgGame.Infrastructure.Identity;
 
@@ -72,18 +73,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 {
                     a.OwnsOne(x => x.Target);
                     a.OwnsOne(x => x.Trigger); // prepared reactions (3B.6)
-                    a.OwnsMany(x => x.Effects, ef =>
-                    {
-                        ef.OwnsOne(d => d.Damage, dm => dm.OwnsOne(x => x.BonusIfMoved));
-                        ef.OwnsOne(d => d.Amount);
-                        // apply_condition (3B.4): the condition definition, copied into the effect.
-                        ef.OwnsOne(d => d.Condition, c => c.OwnsOne(x => x.Modifiers, m =>
-                        {
-                            m.OwnsOne(x => x.DamageTaken);
-                            m.OwnsOne(x => x.Periodic);
-                        }));
-                    });
+                    a.OwnsMany(x => x.Effects, ConfigureEffect);
+                    // Channeled effects (3M.5): extra effects while Channeling, the same shape as the ability's own.
+                    a.OwnsOne(x => x.Channeled, ch => ch.OwnsMany(x => x.Effects, ConfigureEffect));
                 });
+                // Ley affinities (3M.5), copied in like the loadout.
+                p.OwnsMany(v => v.LeyAffinities, la => la.OwnsOne(x => x.PerPower, ConfigureModifiers));
             });
         });
 
@@ -93,5 +88,20 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .HasForeignKey(ge => ge.EncounterId).OnDelete(DeleteBehavior.Cascade);
             e.Property(ge => ge.Payload).HasColumnType("jsonb");
         });
+    }
+
+    /// <summary>One ability effect in the profile JSON (3B.3+): damage, heal amount, and an apply_condition's condition copy.</summary>
+    private static void ConfigureEffect<TOwner>(OwnedNavigationBuilder<TOwner, AbilityEffectValues> ef) where TOwner : class
+    {
+        ef.OwnsOne(d => d.Damage, dm => dm.OwnsOne(x => x.BonusIfMoved));
+        ef.OwnsOne(d => d.Amount);
+        // apply_condition (3B.4): the condition definition, copied into the effect.
+        ef.OwnsOne(d => d.Condition, c => c.OwnsOne(x => x.Modifiers, ConfigureModifiers));
+    }
+
+    private static void ConfigureModifiers<TOwner>(OwnedNavigationBuilder<TOwner, ModifierValues> m) where TOwner : class
+    {
+        m.OwnsOne(x => x.DamageTaken);
+        m.OwnsOne(x => x.Periodic);
     }
 }

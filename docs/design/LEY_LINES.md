@@ -1,6 +1,6 @@
 # Ley Points — Design Spike (Slice 3M.5)
 
-> **Status:** 🔒 **Locked (2026-12-05)**, started 2026-11-27. §13 records every decision; 3M.5 (PR 4 of `SPRINT_3M.md`) is rewritten from this doc. Numbers are placeholders, tuned over time.
+> **Status:** ✅ **Built (2026-12-05, `SPRINT_3M.md` PR 4)**; locked 2026-12-05, started 2026-11-27. §13 records every decision. Numbers are placeholders, tuned over time. Implementation notes: Channeling is one derived condition entry **per affinity** (same id and name), because one modifier set has one attack-kind filter; a modifier's attack kind now filters damage dealt too (Ravager's "melee damage"); a `requiresChanneling` ability is wasted whenever its channeled effects don't trigger; aspects are a code list in Rules sent on every map.
 >
 > **Decided:**
 > - **One concept, not two.** Ley points and resonance merge into a single idea: places on the map where ley energy surfaces and affects characters and abilities. 3M.5 builds **ley points** only.

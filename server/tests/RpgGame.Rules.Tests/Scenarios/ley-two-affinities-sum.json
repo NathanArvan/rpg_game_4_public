@@ -1,0 +1,72 @@
+{
+  // M17: each affinity × power, then added up; two affinities changing the same thing add together.
+  "description": "Ley: Ravager + Warden + a second damage affinity on power 2: +4 melee damage and +2 Dodge",
+  "affinities": [
+    {
+      "id": "bloodlust",
+      "name": "Bloodlust",
+      "description": "+1 damage per power.",
+      "perPower": {
+        "damageDealt": 1
+      }
+    }
+  ],
+  "leyPoints": [
+    {
+      "id": "heart",
+      "shape": "point",
+      "at": [
+        5,
+        5
+      ],
+      "power": 2
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Bruiser",
+      "side": "party",
+      "at": [
+        5,
+        5
+      ],
+      "leyAffinities": [
+        "ravager",
+        "warden",
+        "bloodlust"
+      ]
+    },
+    {
+      "id": "Goblin",
+      "side": "enemy",
+      "hp": 30,
+      "at": [
+        6,
+        5
+      ]
+    }
+  ],
+  "plans": {
+    "Bruiser": [
+      "melee Goblin"
+    ],
+    "Goblin": [
+      "melee Bruiser"
+    ]
+  },
+  "dice": [
+    14,
+    5,
+    11
+  ],
+  "expect": {
+    "hp": {
+      "Goblin": 21,
+      "Bruiser": 20
+    },
+    "events": [
+      "t1 Bruiser melee Goblin: hit 9 (+4 channeling)",
+      "t1 Goblin melee Bruiser: miss"
+    ]
+  }
+}

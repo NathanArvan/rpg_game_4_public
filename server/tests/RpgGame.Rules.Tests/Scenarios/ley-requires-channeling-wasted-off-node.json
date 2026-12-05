@@ -1,0 +1,85 @@
+{
+  // M18: an ability that requires Channeling does nothing off a ley cell (wasted not_channeling), and its cooldown still starts.
+  "description": "Ley: Ley Burst hits every adjacent enemy from a ley point, and is wasted off one",
+  "leyPoints": [
+    {
+      "id": "spark",
+      "shape": "point",
+      "at": [
+        2,
+        2
+      ],
+      "power": 1
+    }
+  ],
+  "combatants": [
+    {
+      "id": "Adept",
+      "side": "party",
+      "at": [
+        2,
+        2
+      ],
+      "abilities": [
+        "ley_burst"
+      ]
+    },
+    {
+      "id": "Novice",
+      "side": "party",
+      "at": [
+        8,
+        8
+      ],
+      "abilities": [
+        "ley_burst"
+      ]
+    },
+    {
+      "id": "G1",
+      "side": "enemy",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "id": "G2",
+      "side": "enemy",
+      "at": [
+        8,
+        9
+      ]
+    }
+  ],
+  "plans": {
+    "Adept": [
+      "ability ley_burst"
+    ],
+    "Novice": [
+      "ability ley_burst"
+    ]
+  },
+  "dice": [
+    3
+  ],
+  "expect": {
+    "hp": {
+      "G1": 15,
+      "G2": 20
+    },
+    "cooldowns": {
+      "Adept": {
+        "ley_burst": 3
+      },
+      "Novice": {
+        "ley_burst": 3
+      }
+    },
+    "events": [
+      "t1 Adept uses ley_burst on G1",
+      "t1 Novice uses ley_burst (not_channeling)",
+      "t1 Adept ley_burst G1: hit 5"
+    ]
+  }
+}

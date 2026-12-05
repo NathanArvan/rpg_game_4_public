@@ -47,6 +47,84 @@ public class MapCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Wellspring_CompilesItsLeyPoints_WithBothOverlaps()
+    {
+        // 3M.5 (SPRINT_3M M19): the grove (life 2) meets the stream (water 1, not opposed: both stay) and the barrow
+        // (death 1, opposed: life, the stronger, wins).
+        var map = MapCatalog.FromAppDirectory().Find("wellspring")!.Map;
+        Assert.Equal((24, 18), (map.Width, map.Height));
+        Assert.Equal(new LeyCell(3, []), map.LeyAt(new GridPosition(12, 9)));
+        Assert.Equal(new LeyCell(2, [new LeyAspect("flame", 2)]), map.LeyAt(new GridPosition(18, 4)));
+        Assert.Equal(new LeyCell(2, [new LeyAspect("life", 2), new LeyAspect("water", 1)]), map.LeyAt(new GridPosition(5, 13)));
+        Assert.Equal(new LeyCell(2, [new LeyAspect("life", 2), new LeyAspect("water", 1)]), map.LeyAt(new GridPosition(6, 13)));
+        Assert.Equal(new LeyCell(2, [new LeyAspect("life", 2)]), map.LeyAt(new GridPosition(6, 12)));
+        Assert.Equal(new LeyCell(1, [new LeyAspect("death", 1)]), map.LeyAt(new GridPosition(6, 10)));
+        Assert.Null(map.LeyAt(new GridPosition(0, 0)));
+    }
+
+    [Fact]
+    public void LeyPointsPreset_ShamanTakesTheForge_FirestarterShootsFromIt()
+    {
+        // 3M PR 4 "done when": the goblin Shaman takes the forge when it's free (ley tie-break, M23), and the Firestarter,
+        // standing on it with the Bruiser in Firebolt's range, fires from there.
+        var catalog = MapCatalog.FromAppDirectory();
+        var preset = RpgGame.Api.QuickBattle.BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog, catalog)
+            .All.Single(p => p.Id == "ley-points");
+        var map = catalog.Find("wellspring")!.Map;
+        var combatants = preset.Combatants.Select(c => new CombatantState(
+            c.Name, c.Name, c.Profile.MaxHp,
+            RpgGame.Api.CombatProfiles.CombatProfileMapping.ToRules(c.Profile, c.Side == "party" ? "player" : "monster"),
+            new GridPosition(c.X, c.Y)) { Team = c.Side }).ToList();
+        var ai = preset.Combatants.Where(c => c.Side == "enemy").Select(c => c.Name).ToList();
+        var plans = EnemyAi.PlanRound(new EncounterState(map, combatants), new Dictionary<string, string>(), ai);
+
+        var shamanMove = plans["Shaman"].Single(a => a.Type == ActionType.Move).TargetCell!.Value;
+        Assert.NotNull(map.LeyAt(shamanMove));
+        Assert.Contains("flame", map.LeyAt(shamanMove)!.Aspects.Select(a => a.Name));
+        Assert.Equal(PlannedAction.Ability("firebolt", "Bruiser"), plans["Firestarter"][0]);
+        Assert.DoesNotContain(plans["Firestarter"], a => a.Type == ActionType.Move);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "", "shape": "point", "at": [0, 0], "power": 1 }""", "'id' is required")]
+    [InlineData("""{ "id": "a", "shape": "blob", "at": [0, 0], "power": 1 }""", "'shape' must be")]
+    [InlineData("""{ "id": "a", "shape": "point", "at": [0, 0], "power": 4 }""", "'power' must be between 1 and 3")]
+    [InlineData("""{ "id": "a", "shape": "point", "at": [0, 0], "power": 1, "aspect": "shadow" }""", "'shadow' isn't an aspect")]
+    [InlineData("""{ "id": "a", "shape": "point", "at": [9, 0], "power": 1 }""", "off the map")]
+    [InlineData("""{ "id": "a", "shape": "point", "at": [2, 1], "power": 1 }""", "covers no floor cell")]
+    [InlineData("""{ "id": "a", "shape": "area", "at": [0, 0], "power": 1 }""", "needs a 'radius' between 1 and 3")]
+    [InlineData("""{ "id": "a", "shape": "area", "at": [0, 0], "radius": 4, "power": 1 }""", "needs a 'radius' between 1 and 3")]
+    [InlineData("""{ "id": "a", "shape": "point", "at": [0, 0], "radius": 1, "power": 1 }""", "only an \"area\" takes a 'radius'")]
+    [InlineData("""{ "id": "a", "shape": "line", "path": [[0, 0]], "power": 1 }""", "at least two waypoints")]
+    [InlineData("""{ "id": "a", "shape": "point", "power": 1 }""", "'at' must be [x, y]")]
+    public void BrokenLeyPoint_FailsNamingTheFileAndLeyPoint(string leyPoint, string expected)
+    {
+        Write("broken.json", $$"""{ "id": "x", "name": "X", "terrain": {{Rows}}, "leyPoints": [ {{leyPoint}} ] }""");
+        var ex = Assert.Throws<InvalidDataException>(() => new MapCatalog(_dir));
+        Assert.Contains("broken.json", ex.Message);
+        Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void LeyPoints_MayOverlap_ButNotShareAnId()
+    {
+        Write("ok.json", $$"""
+            { "id": "ok", "name": "Ok", "terrain": {{Rows}}, "leyPoints": [
+              { "id": "a", "shape": "area", "at": [1, 1], "radius": 1, "power": 1, "aspect": "life" },
+              { "id": "b", "shape": "line", "path": [[0, 0], [5, 0]], "power": 2, "aspect": "death" } ] }
+            """);
+        var map = Assert.Single(new MapCatalog(_dir).All).Map;
+        Assert.Equal(new LeyCell(2, [new LeyAspect("death", 2)]), map.LeyAt(new GridPosition(1, 0)));
+        Assert.Equal(["a", "b"], map.LeySpecs.Select(s => s.Id));
+
+        Write("ok.json", $$"""
+            { "id": "ok", "name": "Ok", "terrain": {{Rows}}, "leyPoints": [
+              { "id": "a", "shape": "point", "at": [0, 0], "power": 1 }, { "id": "a", "shape": "point", "at": [1, 0], "power": 1 } ] }
+            """);
+        Assert.Contains("two ley points use this id", Assert.Throws<InvalidDataException>(() => new MapCatalog(_dir)).Message);
+    }
+
+    [Fact]
     public void ValidMap_Loads()
     {
         Write("yard.json", $$"""{ "id": "yard", "name": "Yard", "terrain": {{Rows}}, "spawns": { "party": [[0, 0]], "enemy": [[5, 4]] } }""");
