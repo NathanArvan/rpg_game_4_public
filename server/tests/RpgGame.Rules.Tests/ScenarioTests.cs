@@ -543,8 +543,14 @@ public partial class ScenarioTests
                 var fell = a is { TargetDefeated: true } ? $", {a.TargetId} {a.TargetStatus.ToString().ToLowerInvariant()}" : "";
                 log.Add($"{at} s{r.Step} {r.ReactorId} {what} {r.TriggerId}: {result}{fell}");
             }
+            // The step a mover fell on is the reaction that dropped it: its path stops on the last free cell it passed
+            // if it fell on an ally's cell (SPRINT_3M B2).
             foreach (var m in t.Movements.Where(m => m.StopReason == StopReason.Fell))
-                log.Add($"{at} s{m.Path.Count - 1} {m.CombatantId} falls");
+            {
+                var step = t.Reactions.Where(r => r.Step > 0 && r.Attack is { TargetDefeated: true } a && a.TargetId == m.CombatantId)
+                    .Select(r => r.Step).DefaultIfEmpty(m.Path.Count - 1).Max();
+                log.Add($"{at} s{step} {m.CombatantId} falls");
+            }
             foreach (var a in t.Attacks)
             {
                 var what = a.AbilityId ?? (a.AttackType == ActionType.RangedAttack ? "ranged" : "melee");

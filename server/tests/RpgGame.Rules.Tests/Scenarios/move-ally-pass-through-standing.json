@@ -1,0 +1,14 @@
+{
+  // SPRINT_3M B1: a mover steps through a cell held by a standing ally and ends beyond it.
+  "description": "Movement: a hero walks straight through a friend standing in the way",
+  "combatants": [
+    { "id": "Hero",  "side": "party", "at": [0, 5] },
+    { "id": "Friend", "side": "party", "at": [1, 5] }
+  ],
+  "plans": { "Hero": ["move 3,5"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [3, 5], "Friend": [1, 5] },
+    "events": ["t1 Hero moves to 3,5"]
+  }
+}

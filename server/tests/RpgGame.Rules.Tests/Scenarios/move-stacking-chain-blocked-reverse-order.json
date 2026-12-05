@@ -1,0 +1,15 @@
+{
+  // SPRINT_3M B3: the same chain as move-stacking-chain-blocked with B planned first. Plan order no longer matters.
+  "description": "Movement: the blocked enemy chain, other plan order, same result",
+  "combatants": [
+    { "id": "A", "at": [0, 0] },
+    { "id": "B", "at": [1, 0] },
+    { "id": "C", "at": [2, 0] }
+  ],
+  "plans": { "B": ["move 2,0"], "A": ["move 1,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "A": [0, 0], "B": [1, 0], "C": [2, 0] },
+    "events": ["t1 B moves to 1,0 (blocked by C)", "t1 A moves to 0,0 (blocked by B)"]
+  }
+}

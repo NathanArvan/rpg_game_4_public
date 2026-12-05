@@ -333,6 +333,14 @@ This means a combatant moving 3 cells and a combatant moving 1 cell take their f
 
 Movement conflicts (two combatants claiming the same cell at the same step) are resolved by Speed tiebreaker, same as the Design Spike decision.
 
+### Blocking (3M PR 0, `SPRINT_3M.md` B1–B4)
+
+- **Allies pass through each other.** A mover may step into a cell an ally holds (standing, moving or blocked), but can't end its move there.
+- **Enemies block**, unless the enemy leaves that cell in the same step to a cell other than the mover's (following it down a line). Enemies can't swap head-on; allies can. Combatants with no team are everyone's enemy.
+- **Bodies** (Downed, Stable, Dead) block everyone for now; passable at a movement cost from 3M PR 5.
+- **Each step is settled as a whole**, to a fixed point, so plan order never decides who is blocked (this fixed a bug where a chain of movers could stack two on one cell).
+- **Nobody ends on a shared cell.** After the Movement phase, whoever reached a shared cell first keeps it (start cells count as step 0); the others back up along the path they walked, which can cascade. Steps backed off don't use the movement budget, the reported path ends where the mover ends, and reactions already rolled at those steps still happened.
+
 ---
 
 ## What Changes from DESIGN_SPIKE.md

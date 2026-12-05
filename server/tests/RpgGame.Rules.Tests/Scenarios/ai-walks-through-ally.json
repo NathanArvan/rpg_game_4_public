@@ -1,0 +1,16 @@
+{
+  // SPRINT_3M B5: the AI's clear-path check no longer treats allies as obstacles, so the goblin walks straight down
+  // through the orc standing in its way (before, it went round to 1,4).
+  "description": "AI: a goblin walks through an ally standing in its path",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0] },
+    { "id": "Orc",    "side": "enemy", "at": [0, 9] },
+    { "id": "Goblin", "side": "enemy", "at": [0, 10] }
+  ],
+  "plans": { "Goblin": ["ai"] },
+  "dice": [],
+  "expect": {
+    "plans": { "Goblin": "move 0,4" },
+    "positions": { "Goblin": [0, 4], "Orc": [0, 9] }
+  }
+}

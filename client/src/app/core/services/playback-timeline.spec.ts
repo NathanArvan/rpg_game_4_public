@@ -443,6 +443,26 @@ describe('playback timeline: conditions (3B.4)', () => {
       expect(beats[1].positions).toEqual({ b: { x: 2, y: 0 } }); // the fallen mover takes no more steps
     });
 
+    it('plays the step a mover fell on even when its body went back to the last free cell (SPRINT_3M B2)', () => {
+      // Dropped stepping onto an ally's cell: the path stops at the start, but the reaction fired at step 1.
+      const fell = makeMove({ combatantId: 'a', path: [{ x: 5, y: 5 }], stopReason: 'fell' });
+      const beats = buildTimeline(makePayload({
+        ticks: [tick(0, {
+          movements: [fell],
+          reactions: [makeReaction({
+            reactorId: 'g', triggerId: 'a', step: 1, feedText: 'g hits a — goes down!',
+            attack: makeAttack({ attackerId: 'g', targetId: 'a', hit: true, damage: 5, targetNewHp: 0, targetDefeated: true, targetStatus: 'downed' }),
+          })],
+        })],
+        updatedCombatants: [makePlanningCombatant({ id: 'a', status: 'downed', bleedoutRoundsLeft: 2, isDefeated: true })],
+      }));
+
+      expect(beats[0].phase).toBe('movement');
+      expect(beats[0].positions).toEqual({});
+      expect(beats[0].floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
+      expect(beats[0].feed).toEqual(['— Round 1 Resolution —', 'g hits a — goes down!', 'a falls at (5, 5)']);
+    });
+
     it('says "disengages to" for a Disengage', () => {
       const [beat] = buildTimeline(payload(tick(0, {
         movements: [makeMove({ combatantId: 'a', path: [{ x: 5, y: 5 }, { x: 4, y: 5 }], disengaging: true })],

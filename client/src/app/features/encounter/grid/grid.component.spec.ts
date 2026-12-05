@@ -281,6 +281,20 @@ describe('GridComponent', () => {
     }));
   });
 
+  describe('tokens sharing a cell (SPRINT_3M B5)', () => {
+    it('nudges a token passing through an ally so both stay visible', () => {
+      store.dispatch(new PlanningPhaseStarted(1, 0, [row('bruiser', 'Bruiser', 'player'), row('scout', 'Scout', 'player')]));
+      store.dispatch(new MapInitialized('enc', 20, 20, { bruiser: { x: 2, y: 2 }, scout: { x: 2, y: 2 } }));
+      fixture.detectChanges();
+
+      const [first, second] = grid.tokens;
+      expect(first.overlap).toBeUndefined();
+      expect(second.overlap).toBe(1);
+      expect(grid.tokenTransform(first)).toBe('translate(65px, 65px)');
+      expect(grid.tokenTransform(second)).toBe('translate(73px, 57px)');
+    });
+  });
+
   describe('abilities (3B.3)', () => {
     beforeEach(() => {
       store.dispatch(new PlanningPhaseStarted(1, 0, [

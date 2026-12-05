@@ -1,0 +1,15 @@
+{
+  // SPRINT_3M B2: the 2-cell movement budget runs out on an ally's cell, so the mover backs up to the last free cell
+  // and is reported as blocked by the friend. (RoundResolverTests.BackUp_StopOnAlly_* checks the refunded cell.)
+  "description": "Movement: a budget that runs out on an ally's cell ends a cell short",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "move": 2, "at": [0, 0] },
+    { "id": "Friend", "side": "party", "at": [2, 0] }
+  ],
+  "plans": { "Hero": ["move 5,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [1, 0], "Friend": [2, 0] },
+    "events": ["t1 Hero moves to 1,0 (blocked by Friend)"]
+  }
+}

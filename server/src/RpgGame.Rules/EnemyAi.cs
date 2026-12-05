@@ -57,13 +57,14 @@ public static class EnemyAi
         var byId = state.Combatants.ToDictionary(c => c.Id);
         var aiSet = aiCombatantIds.ToHashSet();
 
-        // Cells held by anyone who won't be walking away this round: everyone except AI combatants.
-        // (AI combatants are added back below if they end up not moving.) Defeated bodies block too,
-        // as in the resolver. Players might move away, but the AI doesn't try to predict that.
-        var blockers = state.Combatants
-            .Where(c => c.Position.HasValue && (!aiSet.Contains(c.Id) || c.IsDefeated))
-            .Select(c => c.Position!.Value)
-            .ToHashSet();
+        // Cells held by anyone who won't be walking away this round, with the holder's team: everyone except AI
+        // combatants. (AI combatants are added back below if they end up not moving.) A walk may pass through an
+        // ally's cell but not end there (SPRINT_3M B5). Defeated bodies block everyone (team ""), as in the
+        // resolver. Players might move away, but the AI doesn't try to predict that.
+        // (Not ToDictionary: a state saved before the stacking fix can still have two combatants on one cell.)
+        var blockers = new Dictionary<GridPosition, string>();
+        foreach (var c in state.Combatants.Where(c => c.Position.HasValue && (!aiSet.Contains(c.Id) || c.IsDefeated)))
+            blockers[c.Position!.Value] = c.IsDefeated || blockers.ContainsKey(c.Position!.Value) ? "" : c.Team;
         var occupied = state.Combatants
             .Where(c => c.Position.HasValue)
             .Select(c => c.Position!.Value)
@@ -77,7 +78,7 @@ public static class EnemyAi
             if (self.Team.Length == 0) continue;
             if (ConditionMath.CannotAct(self.Profile, self.Conditions))
             {
-                if (self.Position is { } stuck) blockers.Add(stuck);
+                if (self.Position is { } stuck) blockers[stuck] = self.Team;
                 continue; // skips the round (SPRINT_3B4 C8)
             }
             // Plan within this round's budgets (C6).
@@ -112,7 +113,7 @@ public static class EnemyAi
             if (target is null)
             {
                 plans[id] = Finish(queue, state, self, from, config);
-                blockers.Add(from);
+                blockers[from] = self.Team;
                 continue;
             }
 
@@ -121,14 +122,14 @@ public static class EnemyAi
             {
                 AddAttacks(queue, state, self, from, target, apLeft, config);
                 plans[id] = Finish(queue, state, self, from, config);
-                blockers.Add(from);
+                blockers[from] = self.Team;
                 continue;
             }
 
             if (rooted)
             {
                 plans[id] = Finish(queue, state, self, from, config); // can't close the distance
-                blockers.Add(from);
+                blockers[from] = self.Team;
                 continue;
             }
 
@@ -140,7 +141,7 @@ public static class EnemyAi
                 var end = charge.Path[^1];
                 reservedPaths.Add(charge.Path);
                 occupied.Add(end);
-                blockers.Add(end);
+                blockers[end] = self.Team;
                 queue.Add(PlannedAction.Ability(charge.Ability.Id, target.Id));
                 AddAttacks(queue, state, self, end, target, apLeft - charge.Ability.ApCost, config);
                 plans[id] = Finish(queue, state, self, end, config);
@@ -148,12 +149,12 @@ public static class EnemyAi
             }
 
             var path = apLeft >= config.MoveApCost
-                ? ChooseMove(state, from, targetPos, self.Profile.MovementRange, occupied, blockers, reservedPaths)
+                ? ChooseMove(state, self.Team, from, targetPos, self.Profile.MovementRange, occupied, blockers, reservedPaths)
                 : null;
             if (path is null)
             {
                 plans[id] = Finish(queue, state, self, from, config); // boxed in (or out of AP)
-                blockers.Add(from);
+                blockers[from] = self.Team;
                 continue;
             }
 
@@ -168,7 +169,7 @@ public static class EnemyAi
                 {
                     AddAttacks(queue, state, self, from, adjacent, apLeft, config);
                     plans[id] = Finish(queue, state, self, from, config);
-                    blockers.Add(from);
+                    blockers[from] = self.Team;
                     continue;
                 }
             }
@@ -176,7 +177,7 @@ public static class EnemyAi
             var destination = path[^1];
             reservedPaths.Add(path);
             occupied.Add(destination);
-            blockers.Add(destination);
+            blockers[destination] = self.Team;
             queue.Add(disengage
                 ? PlannedAction.Disengage(destination.X, destination.Y)
                 : PlannedAction.Move(destination.X, destination.Y));
@@ -275,7 +276,7 @@ public static class EnemyAi
     /// </summary>
     private static (AbilityDefinition Ability, List<GridPosition> Path)? ChooseCharge(
         EncounterState state, CombatantState self, GridPosition from, CombatantState target, int apLeft, RulesConfig config,
-        HashSet<GridPosition> occupied, HashSet<GridPosition> blockers, List<List<GridPosition>> reservedPaths)
+        HashSet<GridPosition> occupied, Dictionary<GridPosition, string> blockers, List<List<GridPosition>> reservedPaths)
     {
         var targetPos = target.Position!.Value;
         foreach (var ability in self.Profile.Abilities)
@@ -294,7 +295,7 @@ public static class EnemyAi
             if (from.ChebyshevDistanceTo(end) > cap) continue;
 
             var path = RoundResolver.ComputeChebyshevPath(from, end);
-            if (PathIsClear(path, blockers, reservedPaths)) return (ability, path);
+            if (PathIsClear(path, self.Team, blockers, reservedPaths)) return (ability, path);
         }
         return null;
     }
@@ -484,11 +485,12 @@ public static class EnemyAi
     /// <returns>The full path including the start cell, or null if no free cell is in range.</returns>
     private static List<GridPosition>? ChooseMove(
         EncounterState state,
+        string team,
         GridPosition from,
         GridPosition target,
         int range,
         HashSet<GridPosition> occupied,
-        HashSet<GridPosition> blockers,
+        Dictionary<GridPosition, string> blockers,
         List<List<GridPosition>> reservedPaths)
     {
         var candidates = new List<GridPosition>();
@@ -514,18 +516,25 @@ public static class EnemyAi
         foreach (var cell in ordered)
         {
             var path = RoundResolver.ComputeChebyshevPath(from, cell);
-            if (PathIsClear(path, blockers, reservedPaths)) return path;
+            if (PathIsClear(path, team, blockers, reservedPaths)) return path;
         }
 
         // Nothing clear: take the best cell anyway and let the movement rules sort it out.
         return ordered.Count > 0 ? RoundResolver.ComputeChebyshevPath(from, ordered[0]) : null;
     }
 
-    private static bool PathIsClear(List<GridPosition> path, HashSet<GridPosition> blockers, List<List<GridPosition>> reservedPaths)
+    /// <summary>
+    /// Whether a walk gets through: no cell on it is held by an enemy or a body (an ally's cell can be passed through,
+    /// SPRINT_3M B1, but not ended on), and it never steps onto the cell another AI walker is on at that moment.
+    /// </summary>
+    private static bool PathIsClear(
+        List<GridPosition> path, string team, Dictionary<GridPosition, string> blockers, List<List<GridPosition>> reservedPaths)
     {
         for (int step = 1; step < path.Count; step++)
         {
-            if (blockers.Contains(path[step])) return false;
+            if (blockers.TryGetValue(path[step], out var holderTeam)
+                && (step == path.Count - 1 || team.Length == 0 || holderTeam != team))
+                return false;
             foreach (var other in reservedPaths)
             {
                 // Where the other walker stands at this step (it waits at its destination once done).

@@ -1,0 +1,16 @@
+{
+  // SPRINT_3M B1: bodies keep blocking everyone until 3M PR 5 (quirk 9), an ally's body as much as an enemy's.
+  "description": "Movement: an ally's body and an enemy's body both still block",
+  "combatants": [
+    { "id": "Hero1",   "side": "party", "at": [0, 0] },
+    { "id": "Fallen",  "side": "party", "hp": 0, "status": "dead", "at": [1, 0] },
+    { "id": "Hero2",   "side": "party", "at": [0, 4] },
+    { "id": "Corpse",  "side": "enemy", "hp": 0, "status": "dead", "at": [1, 4] }
+  ],
+  "plans": { "Hero1": ["move 3,0"], "Hero2": ["move 3,4"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero1": [0, 0], "Hero2": [0, 4] },
+    "events": ["t1 Hero1 moves to 0,0 (blocked by Fallen)", "t1 Hero2 moves to 0,4 (blocked by Corpse)"]
+  }
+}

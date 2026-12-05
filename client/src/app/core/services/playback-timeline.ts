@@ -345,7 +345,13 @@ export function buildTimeline(
     // A mover a reaction dropped gets its line ("falls at") at the step it fell on, after the reaction's.
     pendingFeed.push(...tick.movements.filter(m => m.stopReason !== 'fell').map(m => movementFeedText(m, abilityNameOf(m))));
     const reactions = tick.reactions ?? [];
-    const steps = Math.max(0, ...tick.movements.map(m => m.path.length - 1));
+    // The step a mover fell on: the reaction that dropped it. Not its path's length, which stops on the last free cell
+    // it passed if it fell on an ally's cell (SPRINT_3M B2).
+    const fallStep = (m: MovementResult) => Math.max(m.path.length - 1, ...reactions
+      .filter(r => r.step > 0 && r.attack?.targetId === m.combatantId && r.attack.targetDefeated)
+      .map(r => r.step));
+    const steps = Math.max(0, ...tick.movements.map(m => m.stopReason === 'fell' ? fallStep(m) : m.path.length - 1),
+      ...reactions.map(r => r.step));
     // An ability that moves its user (Dash, Charge) shows its name as the move starts.
     const movedByAbility = new Set(tick.movements.filter(m => m.abilityId && m.path.length > 1).map(m => m.combatantId));
     if (steps > 0) {
@@ -355,7 +361,7 @@ export function buildTimeline(
         for (const m of tick.movements)
           if (step < m.path.length) positions[m.combatantId] = m.path[step];
         const stepReactions = reactions.filter(r => r.step === step);
-        const fellHere = tick.movements.filter(m => m.stopReason === 'fell' && m.path.length - 1 === step);
+        const fellHere = tick.movements.filter(m => m.stopReason === 'fell' && fallStep(m) === step);
         pendingFeed.push(...stepReactions.map(r => r.feedText), ...fellHere.map(m => movementFeedText(m)));
         const beat: PlaybackBeat = { tick: t, phase: 'movement', durationMs: stepMs, moveMs: stepMs, positions, feed: takeFeed() };
         if (step === 1 && movedByAbility.size > 0)

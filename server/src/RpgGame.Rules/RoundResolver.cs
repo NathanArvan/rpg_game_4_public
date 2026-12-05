@@ -12,7 +12,8 @@ namespace RpgGame.Rules;
 /// the order dice are rolled, the order of results within a tick, and who is reported as the
 /// blocker when tied-speed movers contest a cell. Pass an insertion-ordered dictionary such as <see cref="Dictionary{TKey,TValue}"/>.</para>
 /// <para>Comments tagged "Quirk N" mark current behavior that is preserved deliberately but may
-/// not match the design docs; see the refactor/extract-rules-engine PR for the list.</para>
+/// not match the design docs; see the refactor/extract-rules-engine PR for the list. Quirk 2 (movers swap or pass
+/// through each other) now holds for allies only (SPRINT_3M B1); quirk 9 (bodies block) holds until 3M PR 5.</para>
 /// </remarks>
 public static class RoundResolver
 {
@@ -309,7 +310,6 @@ public static class RoundResolver
             if (active.Count == 0) break;
 
             var desired = active.ToDictionary(m => m.CombatantId, m => m.FullPath[m.CurrentStep + 1]);
-            var activeIds = active.Select(m => m.CombatantId).ToHashSet();
             var blocked = new HashSet<string>();
 
             // Mover-vs-mover: several movers claim the same cell this step.
@@ -341,25 +341,20 @@ public static class RoundResolver
                 }
             }
 
-            // Mover-vs-occupant: a cell is blocked by anyone standing in it (including
-            // defeated combatants — quirk 9) unless that occupant is an active mover that
-            // isn't blocked, so movers can swap or pass through each other (quirk 2).
-            // `blocked` grows during this loop, so later movers see earlier blocks.
-            foreach (var (moverId, nextCell) in desired)
+            // Mover-vs-occupant (SPRINT_3M B1, B3): settled for the whole step at once, so plan order doesn't
+            // matter. A block can block whoever wanted to follow the blocked mover, so repeat until nothing changes.
+            // Blocks only ever grow, so the result is the same whichever order the movers are looked at.
+            var stepPlan = new StepPlan(desired, blocked);
+            bool changed = true;
+            while (changed)
             {
-                if (blocked.Contains(moverId)) continue;
-
-                foreach (var (occupantId, pos) in round.Positions)
+                changed = false;
+                foreach (var (moverId, nextCell) in desired)
                 {
-                    if (occupantId == moverId || pos != nextCell) continue;
-
-                    bool isActiveUnblockedMover = activeIds.Contains(occupantId) && !blocked.Contains(occupantId);
-                    if (!isActiveUnblockedMover)
-                    {
-                        blocked.Add(moverId);
-                        byId[moverId].BlockedBy = occupantId;
-                        break;
-                    }
+                    if (blocked.Contains(moverId) || CanEnter(round, moverId, nextCell, stepPlan, out var holder)) continue;
+                    blocked.Add(moverId);
+                    byId[moverId].BlockedBy = holder;
+                    changed = true;
                 }
             }
 
@@ -384,7 +379,11 @@ public static class RoundResolver
 
             // The reaction hook (SPRINT_3B6 X1, X3): everything this step provoked resolves now, as one batch.
             ResolveStepReactions(round, step + 1, stepped, moving);
+            AssertOccupancy(round, moving);
         }
+
+        BackUpOffSharedCells(round, byId);
+        AssertOccupancy(round, moving: null);
 
         foreach (var m in movers.Where(m => m.AbilityId is not null))
             round.AbilityCellsMoved[m.CombatantId] = m.CurrentStep;
@@ -398,6 +397,113 @@ public static class RoundResolver
             m.AbilityId,
             m.Fell ? StopReason.Fell : m.Stopped ? StopReason.Blocked : StopReason.None,
             m.Disengaging)).ToList();
+    }
+
+    /// <summary>One lockstep step's proposals: each active mover's next cell, and who is blocked so far.</summary>
+    private sealed record StepPlan(IReadOnlyDictionary<string, GridPosition> Desired, IReadOnlySet<string> Blocked);
+
+    /// <summary>
+    /// Whether a mover may step into <paramref name="cell"/> this step (SPRINT_3M B1), judged against everyone
+    /// standing in it now. <paramref name="blockedBy"/> names whoever stops it.
+    /// <list type="bullet">
+    /// <item>A body (Downed, Stable or Dead, ally or enemy) blocks (quirk 9; passable at a cost from 3M PR 5).</item>
+    /// <item>An ally never blocks: the mover passes through, but can't end its move there (B2,
+    /// <see cref="BackUpOffSharedCells"/>).</item>
+    /// <item>An enemy (or anyone with no team) blocks unless it leaves the cell this same step, and not onto the
+    /// mover's cell: one combatant may follow another down a line, but enemies can't swap head-on (quirk 2 now
+    /// applies to allies only).</item>
+    /// </list>
+    /// Contested cells (two movers entering one cell) are settled by Speed before this, and are team-blind.
+    /// Later, a pass-through-enemies effect would lift the enemy rule here.
+    /// </summary>
+    private static bool CanEnter(RoundContext round, string moverId, GridPosition cell, StepPlan step, out string? blockedBy)
+    {
+        var mover = round.Combatants[moverId];
+        var moverAt = round.Positions[moverId];
+        foreach (var (occupantId, pos) in round.Positions)
+        {
+            if (occupantId == moverId || pos != cell) continue;
+            if (!round.IsOut(occupantId))
+            {
+                var relation = Relations.Between(mover, round.Combatants[occupantId]);
+                if (relation == Relation.Ally) continue;
+                bool leaves = step.Desired.TryGetValue(occupantId, out var theirNext)
+                    && !step.Blocked.Contains(occupantId)
+                    && theirNext != moverAt;
+                if (leaves) continue;
+            }
+            blockedBy = occupantId;
+            return false;
+        }
+        blockedBy = null;
+        return true;
+    }
+
+    /// <summary>
+    /// SPRINT_3M B2: nobody ends a move on someone else's cell. Whoever reached a shared cell first keeps it (a start
+    /// cell counts as reached at step 0, so someone who didn't move is never displaced); everyone else there backs up
+    /// along the path it walked, one cell at a time, which can push a later arrival off its cell in turn. It always
+    /// ends: at worst everyone is back on their start cells, which were all different. A mover a reaction dropped
+    /// backs up the same way (its body lands on the last free cell it passed). Cells backed off don't count toward
+    /// the movement budget; the reported path ends where the mover ends, and it's reported as blocked by the keeper.
+    /// Reactions already resolved at steps it backs up from still happened.
+    /// </summary>
+    private static void BackUpOffSharedCells(RoundContext round, Dictionary<string, Mover> movers)
+    {
+        // Steps are taken every step until a mover stops, so path index = the step a cell was reached.
+        int ReachedAt(string id) => movers.TryGetValue(id, out var m) ? m.CurrentStep : 0;
+        var order = round.State.Combatants.Select((c, i) => (c.Id, i)).ToDictionary(t => t.Id, t => t.i);
+
+        // Cells two combatants already shared when the tick started (a state saved before the stacking fix): left as
+        // they are rather than failing the round. The debug assertion still flags them in tests.
+        var stuck = new HashSet<GridPosition>();
+        while (round.Positions.GroupBy(kv => kv.Value).FirstOrDefault(g => g.Count() > 1 && !stuck.Contains(g.Key)) is { } shared)
+        {
+            var here = shared.Select(kv => kv.Key)
+                .OrderBy(ReachedAt)
+                .ThenBy(id => order.GetValueOrDefault(id, int.MaxValue))
+                .ToList();
+            var keeper = here[0];
+            bool backedUp = false;
+            foreach (var id in here.Skip(1))
+            {
+                if (!movers.TryGetValue(id, out var mover) || mover.CurrentStep == 0) continue;
+                backedUp = true;
+                mover.CurrentStep--;
+                round.Positions[id] = mover.FullPath[mover.CurrentStep];
+                if (mover.UsesBudget) round.CellsMoved[id]--;
+                if (!mover.Fell)
+                {
+                    mover.Stopped = true;
+                    mover.BlockedBy = keeper;
+                }
+            }
+            if (!backedUp) stuck.Add(shared.Key);
+        }
+    }
+
+    /// <summary>
+    /// SPRINT_3M B4, checked in debug builds (tests): after a movement step, two combatants share a cell only if
+    /// they're allies and at least one of them is moving this tick; after the phase (<paramref name="moving"/> null),
+    /// nobody shares a cell.
+    /// </summary>
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void AssertOccupancy(RoundContext round, HashSet<string>? moving)
+    {
+        foreach (var shared in round.Positions.GroupBy(kv => kv.Value).Where(g => g.Count() > 1))
+        {
+            var ids = shared.Select(kv => kv.Key).ToList();
+            for (int i = 0; i < ids.Count; i++)
+                for (int j = i + 1; j < ids.Count; j++)
+                {
+                    bool allowed = moving is not null
+                        && Relations.Between(round.Combatants[ids[i]], round.Combatants[ids[j]]) == Relation.Ally
+                        && (moving.Contains(ids[i]) || moving.Contains(ids[j]));
+                    if (!allowed)
+                        throw new InvalidOperationException(
+                            $"Combatants {ids[i]} and {ids[j]} share cell {shared.Key} {(moving is null ? "after the movement phase" : "after a step")}.");
+                }
+        }
     }
 
     // ----- Reactions at a movement step (3B.6) -----

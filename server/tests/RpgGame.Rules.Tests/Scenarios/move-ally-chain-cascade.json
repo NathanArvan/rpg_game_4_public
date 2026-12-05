@@ -1,0 +1,17 @@
+{
+  // SPRINT_3M B2 cascade: the stacking chain, all allies. A steps into B's old cell and B onto C's cell (allowed
+  // mid-move). B can't stay on C's cell, so it backs up to its start; that cell is now A's, but B reached it first
+  // (step 0), so A backs up to its own start. Everyone ends where they began.
+  "description": "Movement: an ally chain onto a friend who stays put backs up all the way",
+  "combatants": [
+    { "id": "A", "side": "party", "at": [0, 0] },
+    { "id": "B", "side": "party", "at": [1, 0] },
+    { "id": "C", "side": "party", "at": [2, 0] }
+  ],
+  "plans": { "A": ["move 1,0"], "B": ["move 2,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "A": [0, 0], "B": [1, 0], "C": [2, 0] },
+    "events": ["t1 A moves to 0,0 (blocked by B)", "t1 B moves to 1,0 (blocked by C)"]
+  }
+}

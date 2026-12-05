@@ -135,6 +135,13 @@ a tick loses the rest of their queue. At 0 HP a combatant with `downs` goes **Do
 (bleeding out); anyone else dies. At the end of the round, everyone who was already Downed
 when it started loses a bleedout round, and dies at 0.
 
+**Blocking (3M PR 0).** A mover passes through a cell an **ally** (same `side`) holds but can't end its move there;
+an **enemy** (any other side, or no side) blocks unless it leaves that cell in the same step to somewhere other than
+the mover's cell, so enemies can't swap head-on. Bodies block everyone. After the tick's movement, anyone left sharing a
+cell backs up along the path it walked until it reaches a cell nobody got to before it (a start cell counts as reached
+first); cells backed off don't count toward `move`, and it's logged as blocked by whoever kept the cell. A mover a
+reaction dropped on an ally's cell lands on the last free cell it passed (logged at the reaction's step).
+
 **Plan order matters.** The order of keys in `plans` decides the order dice are consumed.
 It does **not** decide who wins a contested cell: the fastest claimant always gets it,
 and the others are blocked by it. If the top two claimants tie on speed, every claimant

@@ -84,6 +84,23 @@ test('Skirmish: command three heroes in one round with Lock In All, queueing two
   await expect(timeline.locator('.details li', { hasText: 'Bruiser moves 2 cells to (8, 4)' })).toHaveCount(1);
 });
 
+test('Skirmish: the Bruiser walks straight through the Skirmisher standing in the way (3M PR 0)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Skirmish');
+
+  // Bruiser (8,2) → (11,2) passes over the Skirmisher (10,2), who stays put (defends).
+  await expect(page.locator('.action-bar')).toContainText('Planning for Bruiser');
+  await expect(cell(page, 11, 2)).toHaveClass(/in-range/);
+  await cell(page, 11, 2).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Move to (11, 2)');
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser moves to (11, 2)' })).toHaveCount(1);
+  await expectPlanningRound(page, 2, 15_000);
+  await expect(tokenAt(page, 11, 2)).toBeVisible();
+  await expect(tokenAt(page, 10, 2)).toBeVisible(); // the Skirmisher didn't move
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');
