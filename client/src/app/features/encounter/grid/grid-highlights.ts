@@ -1,10 +1,11 @@
 import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import {
-  abilityCellError, abilityTakesCell, blockOf, canAfford, canTargetWithAbility, chebyshev, chebyshevPath,
+  abilityCellError, abilityTakesCell, blockOf, canAfford, canTargetWithAbility, chebyshev,
   estimateMoveToTarget, isMoveType, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
 } from '../../../state/encounter/plan-queue';
 import { Position } from '../../../state/map/map.state.model';
+import { BattleGrid, blankGrid, gridFromTerrain, isPassable, PathObstacles, pathToward, reachable } from '../../../rules/pathfinder';
 
 /**
  * Every highlight the grid shows on its cells, worked out once whenever what they depend on changes (SPRINT_3M M2),
@@ -20,6 +21,8 @@ export function cellKey(x: number, y: number): string {
 export interface HighlightInput {
   width: number;
   height: number;
+  /** The map's terrain rows (3M.2); empty for a blank map. Walls take no highlights. */
+  terrain?: readonly string[];
   /** In combatant order: the first one on a cell is the one there (as the grid's tokenAt finds it). */
   combatants: readonly Combatant[];
   /** Planning positions: where moves are measured from and threats stand. */
@@ -38,6 +41,8 @@ export interface HighlightInput {
   armed: { ability: AbilityDto; user: Combatant; queue: readonly PlannedActionEntry[] } | null;
   /** The token under the pointer, for the Charge path preview. */
   hoveredId: string | null;
+  /** The cell under the pointer, for the move path preview (3M.2). */
+  hoveredCell?: Position | null;
   /** This user's queues (blue ghost cells) and the GM's monster queues (red ghost cells). */
   myPlans: Readonly<Record<string, readonly PlannedActionEntry[]>>;
   enemyPlans: Readonly<Record<string, readonly PlannedActionEntry[]>>;
@@ -56,6 +61,13 @@ export interface GridHighlights {
   chargePath: Set<string>;
   /** Move cells that provoke opportunity attacks, with the tooltip naming who from. */
   threatened: Map<string, string>;
+  /**
+   * The path a move to the hovered cell would walk (3M.2, SPRINT_3M M8), from where the queued moves end, origin
+   * included; empty when the hovered cell isn't in range. `forecast` when the move isn't the queue's first action (it
+   * resolves in a later tick, when others may have moved).
+   */
+  movePath: Position[];
+  movePathForecast: boolean;
   ghost: Set<string>;
   enemyGhost: Set<string>;
   /** Queue step (1-based) of the selected character's move to a free cell, when it has more than one action. */
@@ -68,6 +80,7 @@ export interface GridHighlights {
 
 export const NO_HIGHLIGHTS: GridHighlights = {
   inRange: new Set(), abilityRange: new Set(), abilityMove: new Set(), chargePath: new Set(), threatened: new Map(),
+  movePath: [], movePathForecast: false,
   ghost: new Set(), enemyGhost: new Set(), ghostSteps: {}, classes: {}, titles: {},
 };
 
@@ -90,25 +103,59 @@ export function threatText(names: readonly string[]): string {
   return `Provokes ${attacks} from ${who} (if they stay put). Disengage avoids it.`;
 }
 
+/**
+ * What `self`'s paths go around (SPRINT_3M M8), from planning positions: standing enemies and bodies block, standing
+ * allies can be passed through but not ended on. Sides by combatant type, as on the server for now.
+ */
+export function obstaclesFor(self: Combatant, combatants: readonly Combatant[], positions: Readonly<Record<string, Position>>): PathObstacles {
+  const blocked = new Set<string>();
+  const noEnd = new Set<string>();
+  for (const c of combatants) {
+    const p = positions[c.id];
+    if (!p || c.id === self.id) continue;
+    if (c.status === 'standing' && c.combatantType === self.combatantType) noEnd.add(cellKey(p.x, p.y));
+    else blocked.add(cellKey(p.x, p.y));
+  }
+  for (const key of blocked) noEnd.delete(key);
+  return { blocked, noEnd };
+}
+
+/** The map as the pathfinder sees it. */
+export function gridOf(width: number, height: number, terrain: readonly string[] | undefined): BattleGrid {
+  return terrain?.length ? gridFromTerrain(terrain) : blankGrid(width, height);
+}
+
 export function computeHighlights(input: HighlightInput): GridHighlights {
   const { width, height, combatants, positions } = input;
+  const grid = gridOf(width, height, input.terrain);
   const occupants = occupantsByCell(combatants, input.shownPositions);
   const walk = (c: Combatant, queue: readonly PlannedActionEntry[]) =>
-    walkQueue(positions[c.id], queue, c.abilities, c.movementRange, positions);
+    walkQueue(positions[c.id], queue, c.abilities, c.movementRange, positions, grid);
   const free = (key: string, self: Combatant) => {
     const occupant = occupants.get(key);
     return !occupant || occupant.id === self.id;
   };
-  /** Every cell on the grid within `radius` of `from` (Chebyshev), except `from` itself. */
+  /** Every floor cell within `radius` of `from` (Chebyshev), except `from` itself. */
   const around = (from: Position, radius: number, visit: (x: number, y: number, key: string) => void) => {
     if (radius <= 0) return;
     for (let y = Math.max(0, from.y - radius); y <= Math.min(height - 1, from.y + radius); y++)
       for (let x = Math.max(0, from.x - radius); x <= Math.min(width - 1, from.x + radius); x++)
-        if (x !== from.x || y !== from.y) visit(x, y, cellKey(x, y));
+        if ((x !== from.x || y !== from.y) && isPassable(grid, { x, y })) visit(x, y, cellKey(x, y));
+  };
+  /** Cells reachable from `from` by path within `budget` (3M.2), around walls and `obstacles`, except `from` itself. */
+  const byPath = (from: Position, budget: number, obstacles: PathObstacles, visit: (x: number, y: number, key: string) => void) => {
+    if (budget <= 0) return;
+    for (const key of reachable(grid, from, budget, obstacles).keys()) {
+      if (key === cellKey(from.x, from.y) || obstacles.noEnd.has(key)) continue;
+      const [x, y] = key.split(',').map(Number);
+      visit(x, y, key);
+    }
   };
 
   const inRange = new Set<string>();
   const threatened = new Map<string, string>();
+  let movePath: Position[] = [];
+  let movePathForecast = false;
   const mover = input.armed ? null : input.mover; // an armed ability shows its own reach instead
   if (mover) {
     const { combatant, queue, moveType } = mover;
@@ -118,7 +165,16 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
         && canAfford(queue, moveType, combatant.maxAp, input.apCosts, combatant.abilities)) {
       const { position, cells } = walk(combatant, queue);
       const from = position!;
-      around(from, combatant.movementRange - cells, (_x, _y, key) => { if (free(key, combatant)) inRange.add(key); });
+      // Reachable cells within the movement left, by path (SPRINT_3M M10), routed from planning positions (M8).
+      const obstacles = obstaclesFor(combatant, combatants, positions);
+      byPath(from, combatant.movementRange - cells, obstacles, (_x, _y, key) => { if (free(key, combatant)) inRange.add(key); });
+      const pathTo = (cell: Position) => pathToward(grid, from, cell, obstacles);
+
+      const hovered = input.hoveredCell;
+      if (hovered && inRange.has(cellKey(hovered.x, hovered.y))) {
+        movePath = pathTo(hovered);
+        movePathForecast = queue.length > 0;
+      }
 
       // Threat preview (3B.6, SPRINT_3B6 X2): enemies standing at planning time whose reach a plain move leaves.
       if (input.showThreats) {
@@ -129,7 +185,7 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
         if (threats.length > 0) {
           for (const key of inRange) {
             const [x, y] = key.split(',').map(Number);
-            const names = provokedBy(chebyshevPath(from, { x, y }), threats).map(t => t.name);
+            const names = provokedBy(pathTo({ x, y }), threats).map(t => t.name);
             if (names.length > 0) threatened.set(key, threatText(names));
           }
         }
@@ -145,8 +201,8 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
     const { position, cells } = walk(user, queue);
     if (position && abilityTakesCell(ability)) {
       // Dash: shown in its own colour, since its cells come on top of the normal movement range.
-      around(position, ability.move?.maxCells ?? 0, (x, y, key) => {
-        if (free(key, user) && abilityCellError(ability, position, { x, y }, cells, user.movementRange, width, height) === null)
+      byPath(position, ability.move?.maxCells ?? 0, obstaclesFor(user, combatants, positions), (x, y, key) => {
+        if (free(key, user) && abilityCellError(ability, position, { x, y }, cells, user.movementRange, grid) === null)
           abilityMove.add(key);
       });
     } else if (position) {
@@ -160,8 +216,8 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
     if (position && target && targetPos && move?.to === 'target' && canTargetWithAbility(user, target, ability)
         && chebyshev(position, targetPos) <= ability.targeting.range) {
       const cap = move.usesMovementBudget ? Math.min(move.maxCells, Math.max(0, user.movementRange - cells)) : move.maxCells;
-      const { cells: steps } = estimateMoveToTarget(position, targetPos, cap);
-      for (const p of chebyshevPath(position, targetPos).slice(1, steps + 1)) chargePath.add(cellKey(p.x, p.y));
+      const { path } = estimateMoveToTarget(position, targetPos, cap, grid, obstaclesFor(user, combatants, positions));
+      for (const p of path.slice(1)) chargePath.add(cellKey(p.x, p.y));
     }
   }
 
@@ -195,11 +251,21 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
   add(abilityMove, 'ability-move-range');
   add(chargePath, 'charge-path');
   add(threatened.keys(), 'threatened');
+  add(movePath.slice(1).map(p => cellKey(p.x, p.y)), 'path-preview');
   add(ghost, 'ghost');
   add(enemyGhost, 'enemy-ghost');
 
+  const titles: Record<string, string> = Object.fromEntries(threatened);
+  if (movePath.length > 1) {
+    const end = movePath[movePath.length - 1];
+    const key = cellKey(end.x, end.y);
+    const what = `${movePathForecast ? 'Forecast path' : 'Path'}: ${movePath.length - 1} ${movePath.length === 2 ? 'cell' : 'cells'}`
+      + (movePathForecast ? ' (others may have moved by then)' : '');
+    titles[key] = titles[key] ? `${what}. ${titles[key]}` : what;
+  }
+
   return {
-    inRange, abilityRange, abilityMove, chargePath, threatened, ghost, enemyGhost, ghostSteps, classes,
-    titles: Object.fromEntries(threatened),
+    inRange, abilityRange, abilityMove, chargePath, threatened, movePath, movePathForecast, ghost, enemyGhost, ghostSteps,
+    classes, titles,
   };
 }

@@ -37,9 +37,10 @@ public class GameHub(
         await Clients.Group(groupName).SendAsync(HubEvents.Events.PlayerPresenceChanged, r.NewPlayerPayload);
     }
 
-    public async Task StartEncounter(string joinCode)
+    /// <param name="mapId">The map to fight on (3M.2): a map file's id, or null for a blank 20×20 map.</param>
+    public async Task StartEncounter(string joinCode, string? mapId)
     {
-        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!);
+        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId);
         var groupName = $"session:{r.SessionId}";
 
         await Clients.Group(groupName).SendAsync(HubEvents.Events.EncounterStarted, r.Payload);

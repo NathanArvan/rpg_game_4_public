@@ -97,3 +97,14 @@ button {
   background: #ccc;
   cursor: not-allowed;
 }
+
+.map-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+
+  .map-select {
+    flex: 1;
+  }
+}

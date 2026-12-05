@@ -37,6 +37,8 @@
   <ItemGroup>
     <!-- Battle presets owned by these tests, so retuning the shipped presets doesn't move them -->
     <None Update="Presets/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Map files the presets above can name (3M.2) -->
+    <None Update="Maps/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

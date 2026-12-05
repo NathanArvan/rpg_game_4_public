@@ -1,0 +1,17 @@
+{
+  // SPRINT_3M M8 + SPRINT_3B6 X2: the hero walks around the goblin next to it (an enemy is an obstacle, and its corner
+  // can't be cut), staying in its reach for three steps; the step that leaves its reach (step 4) provokes.
+  "description": "Map: an opportunity attack lands on the step of the path that leaves reach",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [1, 1] },
+    { "id": "Goblin", "side": "enemy", "at": [2, 1] }
+  ],
+  "plans": { "Hero": ["move 4,1"] },
+  "dice": [12, 3],
+  "expect": {
+    "positions": { "Hero": [4, 1] },
+    "paths": { "Hero": [[1, 1], [1, 0], [2, 0], [3, 0], [4, 1]] },
+    "hp": { "Hero": 17 },
+    "events": ["t1 Hero moves to 4,1", "t1 s4 Goblin opportunity Hero: hit 3"]
+  }
+}

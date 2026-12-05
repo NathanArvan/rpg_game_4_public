@@ -64,10 +64,10 @@ describe('grid highlights (SPRINT_3M M2)', () => {
   it("highlights where Dash can go, and Charge's expected run to the hovered target", () => {
     const dash = makeAbility({ id: 'dash', move: { to: 'cell', maxCells: 2, usesMovementBudget: false }, targeting: { kind: 'self' } });
     const dashHl = computeHighlights(input({
-      positions: { hero: { x: 0, y: 0 }, goblin: { x: 1, y: 1 } }, armed: { ability: dash, user: hero, queue: [] },
+      positions: { hero: { x: 0, y: 0 }, goblin: { x: 2, y: 0 } }, armed: { ability: dash, user: hero, queue: [] },
     }));
     expect(dashHl.abilityMove.has('2,2')).toBeTrue();
-    expect(dashHl.abilityMove.has('1,1')).toBeFalse();               // the goblin is there
+    expect(dashHl.abilityMove.has('2,0')).toBeFalse();               // the goblin is there
     expect(dashHl.abilityMove.has('3,0')).toBeFalse();               // too far
 
     const charge = makeAbility({ id: 'charge', move: { to: 'target', maxCells: 4, usesMovementBudget: false }, targeting: { range: 5 } });
@@ -97,4 +97,44 @@ describe('grid highlights (SPRINT_3M M2)', () => {
   it('names several provokers in one sentence', () => {
     expect(threatText(['A', 'B', 'C'])).toBe('Provokes opportunity attacks from A, B and C (if they stay put). Disengage avoids it.');
   });
+
+  describe('on a map with walls (3M.2)', () => {
+    // A wall at x = 2, rows 0–1: the hero (move 2) at (1, 1) can only just get round its end.
+    const terrain = ['..#.......', '..#.......', '..........', '..........', '..........', '..........', '..........', '..........', '..........', '..........'];
+    const positions = { hero: { x: 1, y: 1 }, goblin: { x: 9, y: 9 } };
+
+    it('shows only cells reachable by path, never a wall', () => {
+      const hl = computeHighlights(input({ positions, terrain }));
+      expect(hl.inRange.has('2,1')).toBeFalse();   // wall
+      expect(hl.inRange.has('3,1')).toBeFalse();   // 2 cells away in a line, but the path round the wall is longer
+      expect(hl.inRange.has('2,2')).toBeTrue();    // round the end of the wall, not cutting its corner: (1,2) → (2,2)
+      expect(hl.inRange.has('3,2')).toBeFalse();   // (1,2) → (2,2) → (3,2) is 3 cells
+    });
+
+    it('previews the path to the hovered cell, labelled as a forecast after earlier actions', () => {
+      const hl = computeHighlights(input({ positions, terrain, hoveredCell: { x: 2, y: 2 } }));
+      expect(hl.movePath).toEqual([{ x: 1, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
+      expect(hl.movePathForecast).toBeFalse();
+      expect(hl.classes['1,2']).toContain('path-preview');
+      expect(hl.titles['2,2']).toBe('Path: 2 cells');
+
+      const later = computeHighlights(input({
+        positions, terrain, hoveredCell: { x: 1, y: 3 },
+        mover: { combatant: hero, queue: [entry('defend')], moveType: 'move' },
+      }));
+      expect(later.movePathForecast).toBeTrue();
+      expect(later.titles['1,3']).toContain('Forecast path');
+    });
+
+    it('previews no path to a cell out of range', () => {
+      expect(computeHighlights(input({ positions, terrain, hoveredCell: { x: 9, y: 0 } })).movePath).toEqual([]);
+    });
+
+    it('walks around a standing enemy, and its corner can\'t be cut', () => {
+      const hl = computeHighlights(input({ positions: { hero: { x: 0, y: 0 }, goblin: { x: 1, y: 0 } }, hoveredCell: { x: 1, y: 1 } }));
+      expect(hl.movePath).toEqual([{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]);
+      expect(hl.inRange.has('2,0')).toBeFalse(); // round the goblin is 3 cells
+    });
+  });
 });
+

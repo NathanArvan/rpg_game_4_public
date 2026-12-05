@@ -94,12 +94,12 @@ public class MovementAbilityTests
     public void DestinationNear_PicksTheClosestFreeCellInLineWithTheTarget()
     {
         var target = new GridPosition(5, 5);
-        Assert.Equal(new GridPosition(5, 6), RoundResolver.DestinationNear(new(5, 9), target, 1, 20, 20, _ => true));
+        Assert.Equal(new GridPosition(5, 6), RoundResolver.DestinationNear(new(5, 9), target, 1, BattleMap.Open(20, 20), _ => true));
         // Taken: the next best, top-to-bottom then left-to-right among equals.
-        Assert.Equal(new GridPosition(4, 6), RoundResolver.DestinationNear(new(5, 9), target, 1, 20, 20, c => c != new GridPosition(5, 6)));
+        Assert.Equal(new GridPosition(4, 6), RoundResolver.DestinationNear(new(5, 9), target, 1, BattleMap.Open(20, 20), c => c != new GridPosition(5, 6)));
         // Already in reach: stay.
-        Assert.Equal(new GridPosition(6, 6), RoundResolver.DestinationNear(new(6, 6), target, 1, 20, 20, _ => true));
+        Assert.Equal(new GridPosition(6, 6), RoundResolver.DestinationNear(new(6, 6), target, 1, BattleMap.Open(20, 20), _ => true));
         // Surrounded.
-        Assert.Null(RoundResolver.DestinationNear(new(5, 9), target, 1, 20, 20, _ => false));
+        Assert.Null(RoundResolver.DestinationNear(new(5, 9), target, 1, BattleMap.Open(20, 20), _ => false));
     }
 }

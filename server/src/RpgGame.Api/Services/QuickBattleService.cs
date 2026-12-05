@@ -51,6 +51,7 @@ public class QuickBattleService(
             Status = EncounterStatus.Active,
             RoundNumber = 1,
             StartedAt = now,
+            MapId = preset.MapId,
             Combatants = placed.Select(x => x.Combatant).ToList(),
         };
 
@@ -64,11 +65,13 @@ public class QuickBattleService(
             preset.GridWidth,
             preset.GridHeight,
             placed.ToDictionary(x => x.Combatant.Id.ToString(), x => new Position(x.Preset.X, x.Preset.Y)),
-            new List<string>());
+            new List<string>(),
+            MapId: preset.MapId,
+            Terrain: preset.MapId is null ? null : preset.Terrain?.ToList());
 
         var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp)).ToList();
         var encounterResult = await EncounterLaunch.PublishAsync(
-            redisState, session.Id, encounter, starts, map, planningTimerEnabled: false);
+            redisState, session.Id, encounter, starts, map, planningTimerEnabled: false, mapName: preset.MapName);
 
         logger.LogInformation("QuickBattle: user={UserId} started preset={PresetId} session={SessionId} encounter={EncounterId}",
             userId, preset.Id, session.Id, encounter.Id);

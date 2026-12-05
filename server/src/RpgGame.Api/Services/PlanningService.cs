@@ -204,7 +204,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
             : [];
         var positions = map?.Positions.ToDictionary(kv => kv.Key, kv => new GridPosition(kv.Value.X, kv.Value.Y));
         var check = PlanValidator.Validate(start, rulesProfile, queue,
-            map?.GridWidth ?? 0, map?.GridHeight ?? 0, cooldowns: cooldowns, positions: positions, conditions: budget.Conditions);
+            map?.ToBattleMap() ?? BattleMap.Open(1, 1), cooldowns: cooldowns, positions: positions, conditions: budget.Conditions);
         if (!check.IsValid)
             throw new GameActionException(check.Error!, isActionRejected: true);
 

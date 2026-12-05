@@ -20,7 +20,8 @@ internal static class EncounterLaunch
         Encounter encounter,
         IReadOnlyList<CombatantStart> starts,
         MapEntry map,
-        bool planningTimerEnabled)
+        bool planningTimerEnabled,
+        string? mapName = null)
     {
         var sessionIdStr = sessionId.ToString();
         var timerSeconds = planningTimerEnabled ? GameConstants.PlanningTimerSeconds : 0;
@@ -42,11 +43,7 @@ internal static class EncounterLaunch
 
         var combatantDtos = starts.Select(s => CombatantDtos.Combatant(s.Combatant, s.CurrentHp)).ToList();
 
-        var mapDto = new MapDto(
-            map.GridWidth,
-            map.GridHeight,
-            map.Positions.ToDictionary(kv => kv.Key, kv => new PositionDto(kv.Value.X, kv.Value.Y)),
-            new List<string>());
+        var mapDto = MapDtoFor(map, mapName);
 
         var planningCombatantDtos = starts.Select(s => CombatantDtos.Planning(s.Combatant, s.CurrentHp)).ToList();
 
@@ -55,4 +52,18 @@ internal static class EncounterLaunch
             new EncounterStartedPayload(encounter.Id.ToString(), combatantDtos, mapDto),
             new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts()));
     }
+
+    /// <summary>The wire map (SPRINT_3M M6): size, positions, the terrain snapshot and the terrain table.</summary>
+    public static MapDto MapDtoFor(MapEntry map, string? mapName) =>
+        new(map.GridWidth,
+            map.GridHeight,
+            map.Positions.ToDictionary(kv => kv.Key, kv => new PositionDto(kv.Value.X, kv.Value.Y)),
+            new List<string>(),
+            map.MapId,
+            mapName,
+            map.ToBattleMap().Terrain.ToList(),
+            RpgGame.Rules.TerrainType.All.Select(t => new TerrainTypeDto(t.Code.ToString(), t.Name, t.MoveCost, t.BlocksMovement, t.BlocksSight)).ToList(),
+            Heights: null,
+            LeyPoints: [],
+            Aspects: null);
 }

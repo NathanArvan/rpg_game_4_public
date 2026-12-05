@@ -16,6 +16,10 @@ public class RoundResolverTests
 
     private static EncounterState State(params CombatantState[] combatants) => new(20, 20, combatants);
 
+    /// <summary>A one-cell-high corridor 20 cells long (y = 0): nobody can step around anyone (SPRINT_3M M8).</summary>
+    private static EncounterState Corridor(params CombatantState[] combatants) =>
+        new(BattleMap.Parse([new string('.', 20)]), combatants);
+
     private sealed class Plans : Dictionary<string, IReadOnlyList<PlannedAction>>
     {
         public Plans Add(string id, params PlannedAction[] queue) { this[id] = queue; return this; }
@@ -36,9 +40,9 @@ public class RoundResolverTests
     [Fact]
     public void Path_IsShortestChebyshev_DiagonalFirst()
     {
-        Assert.Equal([P(0, 0), P(1, 1), P(2, 2), P(3, 2), P(4, 2)], RoundResolver.ComputeChebyshevPath(P(0, 0), P(4, 2)));
-        Assert.Equal([P(5, 5), P(4, 4), P(4, 3)], RoundResolver.ComputeChebyshevPath(P(5, 5), P(4, 3)));
-        Assert.Equal([P(2, 2)], RoundResolver.ComputeChebyshevPath(P(2, 2), P(2, 2)));
+        Assert.Equal([P(0, 0), P(1, 1), P(2, 2), P(3, 2), P(4, 2)], Pathfinder.Path(BattleMap.Open(20, 20), P(0, 0), P(4, 2)));
+        Assert.Equal([P(5, 5), P(4, 4), P(4, 3)], Pathfinder.Path(BattleMap.Open(20, 20), P(5, 5), P(4, 3)));
+        Assert.Equal([P(2, 2)], Pathfinder.Path(BattleMap.Open(20, 20), P(2, 2), P(2, 2)));
     }
 
     [Fact]
@@ -163,7 +167,8 @@ public class RoundResolverTests
     [Fact]
     public void Move_BlockedByStationaryOccupant()
     {
-        var o = Resolve(State(C("A", 0, 0), C("Wall", 3, 0)),
+        // In a corridor (on an open map the path goes around, SPRINT_3M M8).
+        var o = Resolve(Corridor(C("A", 0, 0), C("Wall", 3, 0)),
             new Plans().Add("A", PlannedAction.Move(5, 0)),
             new ScriptedDice());
 
@@ -176,11 +181,26 @@ public class RoundResolverTests
     [Fact]
     public void Quirk9_DefeatedCombatantBlocksCell()
     {
-        var o = Resolve(State(C("A", 0, 0), C("Corpse", 1, 0, hp: 0, defeated: true)),
+        // In a corridor a body can't be walked around: the move is blocked by it.
+        var o = Resolve(Corridor(C("A", 0, 0), C("Corpse", 1, 0, hp: 0, defeated: true)),
             new Plans().Add("A", PlannedAction.Move(2, 0)),
             new ScriptedDice());
 
         Assert.Equal("Corpse", Assert.Single(Assert.Single(o.Ticks).Movements).BlockedById);
+        Assert.Equal(P(0, 0), Final(o, "A").Position);
+    }
+
+    [Fact]
+    public void Body_OnAnOpenMap_IsWalkedAround()
+    {
+        // SPRINT_3M M8: a body is an obstacle the path goes around, without cutting its corner.
+        var o = Resolve(State(C("A", 0, 0), C("Corpse", 1, 0, hp: 0, defeated: true)),
+            new Plans().Add("A", PlannedAction.Move(2, 0)),
+            new ScriptedDice());
+
+        var mv = Assert.Single(Assert.Single(o.Ticks).Movements);
+        Assert.Equal([P(0, 0), P(0, 1), P(1, 1), P(2, 1), P(2, 0)], mv.Path);
+        Assert.False(mv.WasBlocked);
     }
 
     [Fact]
@@ -224,7 +244,7 @@ public class RoundResolverTests
     [Fact]
     public void CanEnter_StandingEnemy_Blocks()
     {
-        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("G", 1, 0), "enemy")),
+        var o = Resolve(Corridor(Team(C("A", 0, 0), "party"), Team(C("G", 1, 0), "enemy")),
             new Plans().Add("A", PlannedAction.Move(3, 0)),
             new ScriptedDice());
 
@@ -247,7 +267,7 @@ public class RoundResolverTests
     [Fact]
     public void CanEnter_AllyBody_StillBlocks()
     {
-        var o = Resolve(State(Team(C("A", 0, 0), "party"), Team(C("B", 1, 0, hp: 0, defeated: true), "party")),
+        var o = Resolve(Corridor(Team(C("A", 0, 0), "party"), Team(C("B", 1, 0, hp: 0, defeated: true), "party")),
             new Plans().Add("A", PlannedAction.Move(3, 0)),
             new ScriptedDice());
 
@@ -352,14 +372,15 @@ public class RoundResolverTests
     }
 
     [Fact]
-    public void Move_OffGrid_StopsAtGridEdge()
+    public void Move_OffGrid_StaysPut()
     {
+        // SPRINT_3M M10: a target the map gives no path to (here: off the map; planning rejects it) is a stay-put move.
+        // Before 3M PR 2 the straight path walked to the edge.
         var o = Resolve(State(C("A", 17, 1)), new Plans().Add("A", PlannedAction.Move(22, -4)), new ScriptedDice());
 
-        // Diagonal-first path (18,0) → (19,-1) leaves the grid at the second step.
         var mv = Assert.Single(Assert.Single(o.Ticks).Movements);
-        Assert.Equal([P(17, 1), P(18, 0)], mv.Path);
-        Assert.Equal(P(18, 0), Final(o, "A").Position);
+        Assert.Equal([P(17, 1)], mv.Path);
+        Assert.Equal(P(17, 1), Final(o, "A").Position);
     }
 
     [Fact]
@@ -405,14 +426,15 @@ public class RoundResolverTests
     [Fact]
     public void MoveToOwnCell_StillBlocksOtherMovers()
     {
-        var o = Resolve(State(C("A", 4, 4), C("B", 2, 4)),
-            new Plans().Add("A", PlannedAction.Move(4, 4)).Add("B", PlannedAction.Move(5, 4)),
+        // In a corridor (on an open map B would walk around A, SPRINT_3M M8).
+        var o = Resolve(Corridor(C("A", 4, 0), C("B", 2, 0)),
+            new Plans().Add("A", PlannedAction.Move(4, 0)).Add("B", PlannedAction.Move(5, 0)),
             new ScriptedDice());
 
         var b = o.Ticks[0].Movements.Single(m => m.CombatantId == "B");
         Assert.True(b.WasBlocked);
         Assert.Equal("A", b.BlockedById);
-        Assert.Equal(P(3, 4), b.FinalPosition);
+        Assert.Equal(P(3, 0), b.FinalPosition);
     }
 
     // ----- Attacks -----
@@ -685,10 +707,11 @@ public class RoundResolverTests
     [Fact]
     public void BlockedSteps_DoNotUseUpTheMovementBudget()
     {
-        // A's first move is blocked by W after 1 step, so 3 of A's 4 cells are left for the second move
-        // (a Disengage, so stepping out of W's reach provokes nothing, 3B.6).
-        var o = Resolve(State(C("A", 0, 0, move: 4), C("W", 2, 0)),
-            new Plans().Add("A", PlannedAction.Move(3, 0), PlannedAction.Disengage(1, 3)),
+        // W steps into A's path in the same tick, so A's first move is blocked after 1 step and 3 of A's 4 cells are
+        // left for the second move (a Disengage, so stepping out of W's reach provokes nothing, 3B.6). (Since 3M PR 2 a
+        // W already standing there would be walked around.)
+        var o = Resolve(State(C("A", 0, 0, move: 4), C("W", 2, 1)),
+            new Plans().Add("A", PlannedAction.Move(3, 0), PlannedAction.Disengage(1, 3)).Add("W", PlannedAction.Move(2, 0)),
             new ScriptedDice());
 
         Assert.True(o.Ticks[0].Movements[0].WasBlocked);

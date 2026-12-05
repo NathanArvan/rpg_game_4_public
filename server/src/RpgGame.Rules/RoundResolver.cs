@@ -283,17 +283,21 @@ public static class RoundResolver
             // A combatant with no map position isn't on the map, so it can't move.
             if (!round.Positions.TryGetValue(combatantId, out var start)) continue;
 
-            // Re-check the move against the rules (PlanningService also validates it): the path
-            // stops when the mover's movement budget for the round runs out (all moves share
-            // MovementRange cells, roadmap 3B.2, changed by conditions at the start of the round, C6)
-            // or at the grid edge, whichever comes first.
+            // Re-check the move against the rules (PlanningService also validates it): the path (SPRINT_3M M8,
+            // routed from where everyone stands as the tick starts) stops when the mover's movement budget for the
+            // round runs out (all moves share MovementRange cells, roadmap 3B.2, changed by conditions at the start
+            // of the round, C6).
             var mover = round.Combatants[combatantId];
             int cellsLeft = round.MovementRange[combatantId] - round.CellsMoved.GetValueOrDefault(combatantId);
-            var path = LegalPrefix(ComputeChebyshevPath(start, target), round.State, Math.Max(0, cellsLeft));
+            var (route, routeBlockedBy) = RoutePath(round, combatantId, start, target, startPositions);
+            var path = LegalPrefix(route, round.State, Math.Max(0, cellsLeft));
 
             // A move to the combatant's own cell is a mover with a one-cell path: it never steps,
             // blocks like any stationary occupant, and still reports a (stay-put) result.
-            movers.Add(new Mover(combatantId, path, mover.Speed) { Disengaging = action.Type == ActionType.Disengage });
+            movers.Add(new Mover(combatantId, path, mover.Speed)
+            {
+                Disengaging = action.Type == ActionType.Disengage, RouteBlockedBy = routeBlockedBy,
+            });
         }
 
         if (movers.Count == 0) return [];
@@ -388,15 +392,22 @@ public static class RoundResolver
         foreach (var m in movers.Where(m => m.AbilityId is not null))
             round.AbilityCellsMoved[m.CombatantId] = m.CurrentStep;
 
-        return movers.Select(m => new MovementOutcome(
-            m.CombatantId,
-            m.FullPath.Take(m.CurrentStep + 1).ToList(),
-            m.FullPath[m.CurrentStep],
-            m.Stopped && !m.Fell,
-            m.Fell ? null : m.BlockedBy,
-            m.AbilityId,
-            m.Fell ? StopReason.Fell : m.Stopped ? StopReason.Blocked : StopReason.None,
-            m.Disengaging)).ToList();
+        return movers.Select(m =>
+        {
+            // A route cut short by combatants in the way at the start of the tick (M8) counts as blocked by the first of
+            // them, like a move stopped mid-walk.
+            bool routeShort = !m.Fell && !m.Stopped && m.RouteBlockedBy is not null;
+            bool blocked = (m.Stopped && !m.Fell) || routeShort;
+            return new MovementOutcome(
+                m.CombatantId,
+                m.FullPath.Take(m.CurrentStep + 1).ToList(),
+                m.FullPath[m.CurrentStep],
+                blocked,
+                m.Fell ? null : m.Stopped ? m.BlockedBy : m.RouteBlockedBy,
+                m.AbilityId,
+                m.Fell ? StopReason.Fell : blocked ? StopReason.Blocked : StopReason.None,
+                m.Disengaging);
+        }).ToList();
     }
 
     /// <summary>One lockstep step's proposals: each active mover's next cell, and who is blocked so far.</summary>
@@ -653,44 +664,80 @@ public static class RoundResolver
                  && startPositions.TryGetValue(targetId, out var targetAt)
                  && start.ChebyshevDistanceTo(targetAt) <= active.Ability.Targeting.Range)
         {
-            destination = DestinationNear(start, targetAt, round.Config.MeleeReach, round.State.GridWidth, round.State.GridHeight,
-                c => !startPositions.Values.Contains(c)) ?? start;
+            destination = DestinationNear(start, targetAt, round.Config.MeleeReach, round.State.Map,
+                c => !startPositions.Values.Contains(c), ObstaclesFor(round, casterId, startPositions)) ?? start;
         }
 
         var caster = round.Combatants[casterId];
         int cells = move.MaxCells;
         if (move.UsesMovementBudget)
             cells = Math.Min(cells, round.MovementRange[casterId] - round.CellsMoved.GetValueOrDefault(casterId));
-        var path = LegalPrefix(ComputeChebyshevPath(start, destination), round.State, Math.Max(0, cells));
+        var (route, routeBlockedBy) = RoutePath(round, casterId, start, destination, startPositions);
+        var path = LegalPrefix(route, round.State, Math.Max(0, cells));
         return new Mover(casterId, path, caster.Speed)
         {
             AbilityId = active.Ability.Id, UsesBudget = move.UsesMovementBudget, Disengaging = move.Disengage,
+            RouteBlockedBy = routeBlockedBy,
         };
     }
 
     /// <summary>
-    /// Where a move to a target ends (ABILITIES.md A5): <paramref name="from"/> if it is already within
-    /// <paramref name="reach"/> of <paramref name="target"/>; otherwise the free on-grid cell within reach
-    /// of the target that is closest to <paramref name="from"/>, ties to the cell most in line with the
-    /// target (smallest |dx| + |dy|), then top-to-bottom, left-to-right. Null when no such cell is free.
-    /// Shared by the resolver, <see cref="PlanValidator"/> (estimates) and <see cref="EnemyAi"/>.
+    /// Where a move to a target ends (ABILITIES.md A5, SPRINT_3M M11): <paramref name="from"/> if it is already within
+    /// <paramref name="reach"/> of <paramref name="target"/>; otherwise the free floor cell within reach of the target
+    /// that is cheapest to walk to from <paramref name="from"/> (around walls and <paramref name="obstacles"/>; cells
+    /// with no path are skipped), ties to the cell most in line with the target (smallest |dx| + |dy|), then
+    /// top-to-bottom, left-to-right. On an open map the path cost is the Chebyshev distance, as before 3M.
+    /// Null when no such cell is free and reachable. Shared by the resolver, <see cref="PlanValidator"/> (estimates)
+    /// and <see cref="EnemyAi"/>.
     /// </summary>
     public static GridPosition? DestinationNear(
-        GridPosition from, GridPosition target, int reach, int gridWidth, int gridHeight, Func<GridPosition, bool> isFree)
+        GridPosition from, GridPosition target, int reach, BattleMap map, Func<GridPosition, bool> isFree,
+        PathObstacles? obstacles = null)
     {
         if (from.ChebyshevDistanceTo(target) <= reach) return from;
+        Dictionary<GridPosition, int>? costs = null;
         GridPosition? best = null;
         (int, int, int, int) bestKey = default;
         for (int y = target.Y - reach; y <= target.Y + reach; y++)
             for (int x = target.X - reach; x <= target.X + reach; x++)
             {
                 var cell = new GridPosition(x, y);
-                if (cell == target || x < 0 || y < 0 || x >= gridWidth || y >= gridHeight || !isFree(cell)) continue;
-                var key = (from.ChebyshevDistanceTo(cell), Math.Abs(x - target.X) + Math.Abs(y - target.Y), y, x);
+                if (cell == target || !map.IsPassable(cell) || !isFree(cell)) continue;
+                costs ??= Pathfinder.Reachable(map, from, int.MaxValue, obstacles);
+                if (!costs.TryGetValue(cell, out var cost)) continue;
+                var key = (cost, Math.Abs(x - target.X) + Math.Abs(y - target.Y), y, x);
                 if (best is null || key.CompareTo(bestKey) < 0) (best, bestKey) = (cell, key);
             }
         return best;
     }
+
+    /// <summary>
+    /// The path a move walks (SPRINT_3M M8): around walls, standing enemies and bodies, through allies, routed from
+    /// <paramref name="positions"/> (where everyone stands as the tick starts; nobody re-routes mid-tick). If combatants
+    /// wall the target off it goes to the reachable cell closest to it, and <c>BlockedBy</c> names the first of them on
+    /// the map's own path to the target (so the move is still reported as blocked by someone); if the map does, it stays
+    /// put.
+    /// </summary>
+    private static (List<GridPosition> Path, string? BlockedBy) RoutePath(
+        RoundContext round, string moverId, GridPosition start, GridPosition target, IReadOnlyDictionary<string, GridPosition> positions)
+    {
+        var map = round.State.Map;
+        if (Pathfinder.Path(map, start, target) is not { } open) return ([start], null);
+        var obstacles = ObstaclesFor(round, moverId, positions);
+        var path = Pathfinder.PathToward(map, start, target, obstacles);
+        if (path[^1] == target) return (path, null);
+        int at = open.FindIndex(1, obstacles.Blocked.Contains);
+        if (at < 0) return (path, null);
+        var blocker = positions.Where(kv => kv.Key != moverId && kv.Value == open[at])
+            .Select(kv => kv.Key).OrderBy(id => round.IsOut(id) ? 1 : 0).FirstOrDefault();
+        return (path, blocker);
+    }
+
+    /// <summary>What a mover's path has to respect: everyone else at <paramref name="positions"/> (SPRINT_3M M8).</summary>
+    private static PathObstacles ObstaclesFor(RoundContext round, string moverId, IReadOnlyDictionary<string, GridPosition> positions) =>
+        PathObstacles.For(round.Combatants[moverId],
+            positions.Where(kv => kv.Key != moverId && round.Combatants.ContainsKey(kv.Key))
+                .Select(kv => (round.Combatants[kv.Key], kv.Value, round.IsOut(kv.Key))));
 
     // ----- Phase 2: Attacks -----
 
@@ -1357,43 +1404,22 @@ public static class RoundResolver
 
     /// <summary>
     /// The part of <paramref name="path"/> a move may legally walk: at most
-    /// <paramref name="movementRange"/> steps, and never off the grid.
+    /// <paramref name="movementRange"/> steps, and never onto a wall or off the map.
     /// </summary>
     private static List<GridPosition> LegalPrefix(List<GridPosition> path, EncounterState state, int movementRange)
     {
         int length = 1; // the start cell
         while (length < path.Count
                && length <= movementRange
-               && IsOnGrid(path[length], state))
+               && state.Map.IsPassable(path[length]))
         {
             length++;
         }
         return length == path.Count ? path : path.GetRange(0, length);
     }
 
-    private static bool IsOnGrid(GridPosition p, EncounterState state) =>
-        p.X >= 0 && p.Y >= 0 && p.X < state.GridWidth && p.Y < state.GridHeight;
-
     private static PlannedAction? ActionAt(IReadOnlyList<PlannedAction> queue, int tick) =>
         tick < queue.Count ? queue[tick] : null; // exhausted queue → idle
-
-    /// <summary>
-    /// Shortest Chebyshev path, origin included. Steps diagonally while both axes differ,
-    /// then straight (quirk 8 — TICK_RESOLUTION Decision 6 suggests preferring cardinal steps).
-    /// </summary>
-    internal static List<GridPosition> ComputeChebyshevPath(GridPosition start, GridPosition target)
-    {
-        var path = new List<GridPosition> { start };
-        var current = start;
-        while (current != target)
-        {
-            current = new GridPosition(
-                current.X + Math.Sign(target.X - current.X),
-                current.Y + Math.Sign(target.Y - current.Y));
-            path.Add(current);
-        }
-        return path;
-    }
 
     /// <summary>An ability going ahead this tick: its definition, the queued action, and its entry in <see cref="RoundContext.TickUses"/>.</summary>
     private sealed record ActiveAbility(AbilityDefinition Ability, PlannedAction Action, int UseIndex);
@@ -1414,6 +1440,8 @@ public static class RoundResolver
         /// <summary>A reaction dropped it mid-path (it also has <see cref="Stopped"/>).</summary>
         public bool Fell { get; set; }
         public string? BlockedBy { get; set; }
+        /// <summary>Combatants walled the target off when the route was planned (SPRINT_3M M8): the first of them.</summary>
+        public string? RouteBlockedBy { get; init; }
     }
 
     /// <summary>Private working copy of the round's mutable state; the caller's inputs are never touched.</summary>

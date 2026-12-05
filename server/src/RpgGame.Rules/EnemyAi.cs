@@ -149,7 +149,7 @@ public static class EnemyAi
             }
 
             var path = apLeft >= config.MoveApCost
-                ? ChooseMove(state, self.Team, from, targetPos, self.Profile.MovementRange, occupied, blockers, reservedPaths)
+                ? ChooseMove(state, self, from, targetPos, self.Profile.MovementRange, occupied, blockers, reservedPaths)
                 : null;
             if (path is null)
             {
@@ -288,13 +288,12 @@ public static class EnemyAi
                 || from.ChebyshevDistanceTo(targetPos) > ability.Targeting.Range)
                 continue;
 
-            if (RoundResolver.DestinationNear(from, targetPos, config.MeleeReach, state.GridWidth, state.GridHeight,
-                    c => !occupied.Contains(c)) is not { } end || end == from)
+            var obstacles = ObstaclesFor(state, self);
+            if (RoundResolver.DestinationNear(from, targetPos, config.MeleeReach, state.Map,
+                    c => !occupied.Contains(c), obstacles) is not { } end || end == from)
                 continue;
             int cap = move.UsesMovementBudget ? Math.Min(move.MaxCells, self.Profile.MovementRange) : move.MaxCells;
-            if (from.ChebyshevDistanceTo(end) > cap) continue;
-
-            var path = RoundResolver.ComputeChebyshevPath(from, end);
+            if (Pathfinder.Path(state.Map, from, end, obstacles) is not { } path || path.Count - 1 > cap) continue;
             if (PathIsClear(path, self.Team, blockers, reservedPaths)) return (ability, path);
         }
         return null;
@@ -458,34 +457,47 @@ public static class EnemyAi
             queue.Add(PlannedAction.Melee(targetId));
     }
 
-    /// <summary>Nearest living enemy on the map; ties go to the lowest HP, then to state order.</summary>
+    /// <summary>
+    /// Nearest living enemy on the map by path cost around walls (SPRINT_3M M23; on an open map, the Chebyshev
+    /// distance); ties go to the lowest HP, then to state order. An enemy the map walls off entirely is ignored.
+    /// </summary>
     private static CombatantState? FindTarget(EncounterState state, CombatantState self, GridPosition from)
     {
+        var costs = state.Map.HasWalls ? Pathfinder.Reachable(state.Map, from, int.MaxValue) : null;
+        int? Cost(GridPosition p) => costs is null ? from.ChebyshevDistanceTo(p) : costs.TryGetValue(p, out var c) ? c : null;
         return state.Combatants
             .Select((c, index) => (c, index))
-            .Where(x => IsLivingEnemy(self, x.c))
-            .OrderBy(x => from.ChebyshevDistanceTo(x.c.Position!.Value))
+            .Where(x => IsLivingEnemy(self, x.c) && Cost(x.c.Position!.Value) is not null)
+            .OrderBy(x => Cost(x.c.Position!.Value))
             .ThenBy(x => x.c.Hp)
             .ThenBy(x => x.index)
             .Select(x => x.c)
             .FirstOrDefault();
     }
 
+    /// <summary>
+    /// What the AI's paths respect, as the resolver will see it in tick 1 (SPRINT_3M M8): everyone else on the map
+    /// where they stand now (standing enemies and bodies block, allies can be passed through).
+    /// </summary>
+    private static PathObstacles ObstaclesFor(EncounterState state, CombatantState self) =>
+        PathObstacles.For(self, state.Combatants.Where(c => c.Position.HasValue).Select(c => (c, c.Position!.Value, c.IsDefeated)));
+
     /// <summary>A standing enemy on the map with a known team (the AI never goes after someone already down).</summary>
     private static bool IsLivingEnemy(CombatantState self, CombatantState c) =>
         !c.IsDefeated && c.Position.HasValue && c.Team.Length > 0 && Relations.Between(self, c) == Relation.Enemy;
 
     /// <summary>
-    /// Picks where to walk: the free cell within the walker's movement range that is closest to the target
-    /// (an adjacent cell when one is reachable). Ties prefer cells straight in line with the target,
-    /// then a shorter walk, then top-to-bottom, left-to-right. A cell is skipped if the walk there
-    /// would pass through a blocked cell, or step onto the same cell at the same moment as another
-    /// AI's walk (equal Speed would stop both).
+    /// Picks where to walk (SPRINT_3M M23): among the free cells the walker can reach within its movement range (by path,
+    /// around walls and standing enemies, through allies), the one closest to the target by path cost around walls (an
+    /// adjacent cell when one is reachable). Ties prefer cells straight in line with the target, then a shorter walk,
+    /// then top-to-bottom, left-to-right. A cell is skipped if its path would end on a held cell or step onto the same
+    /// cell at the same moment as another AI's walk (equal Speed would stop both). On an open map with nobody in the way
+    /// this is the pre-3M choice.
     /// </summary>
     /// <returns>The full path including the start cell, or null if no free cell is in range.</returns>
     private static List<GridPosition>? ChooseMove(
         EncounterState state,
-        string team,
+        CombatantState self,
         GridPosition from,
         GridPosition target,
         int range,
@@ -493,34 +505,32 @@ public static class EnemyAi
         Dictionary<GridPosition, string> blockers,
         List<List<GridPosition>> reservedPaths)
     {
-        var candidates = new List<GridPosition>();
-        for (int y = Math.Max(0, from.Y - range); y <= Math.Min(state.GridHeight - 1, from.Y + range); y++)
-            for (int x = Math.Max(0, from.X - range); x <= Math.Min(state.GridWidth - 1, from.X + range); x++)
-            {
-                var cell = new GridPosition(x, y);
-                if (cell != from && !occupied.Contains(cell)) candidates.Add(cell);
-            }
+        var map = state.Map;
+        var obstacles = ObstaclesFor(state, self);
+        var reachable = Pathfinder.Reachable(map, from, range, obstacles);
+        var field = Pathfinder.DistanceField(map, target);
+        int? ToTarget(GridPosition c) => Pathfinder.FieldAt(map, field, c);
 
-        var ordered = candidates
-            .OrderBy(c => c.ChebyshevDistanceTo(target))
+        // Never walk away from the target: only cells that get closer than standing still.
+        int standingDistance = ToTarget(from) ?? from.ChebyshevDistanceTo(target);
+        var ordered = reachable
+            .Where(kv => kv.Key != from && !occupied.Contains(kv.Key) && ToTarget(kv.Key) is { } d && d < standingDistance)
+            .Select(kv => kv.Key)
+            .OrderBy(c => ToTarget(c))
             .ThenBy(c => Math.Abs(c.X - target.X) + Math.Abs(c.Y - target.Y))
-            .ThenBy(c => from.ChebyshevDistanceTo(c))
+            .ThenBy(c => reachable[c])
             .ThenBy(c => c.Y)
             .ThenBy(c => c.X)
             .ToList();
 
-        // Never walk away from the target: only cells that get closer than standing still.
-        int standingDistance = from.ChebyshevDistanceTo(target);
-        ordered = ordered.Where(c => c.ChebyshevDistanceTo(target) < standingDistance).ToList();
-
         foreach (var cell in ordered)
         {
-            var path = RoundResolver.ComputeChebyshevPath(from, cell);
-            if (PathIsClear(path, team, blockers, reservedPaths)) return path;
+            var path = Pathfinder.Path(map, from, cell, obstacles);
+            if (path is not null && PathIsClear(path, self.Team, blockers, reservedPaths)) return path;
         }
 
         // Nothing clear: take the best cell anyway and let the movement rules sort it out.
-        return ordered.Count > 0 ? RoundResolver.ComputeChebyshevPath(from, ordered[0]) : null;
+        return ordered.Count > 0 ? Pathfinder.Path(map, from, ordered[0], obstacles) : null;
     }
 
     /// <summary>

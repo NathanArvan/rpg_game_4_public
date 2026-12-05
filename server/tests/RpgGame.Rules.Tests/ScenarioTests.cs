@@ -182,7 +182,19 @@ public partial class ScenarioTests
                 BleedoutRounds = s.Config.BleedoutRounds ?? RulesConfig.Default.BleedoutRounds,
             };
 
-        return (new EncounterState(grid[0], grid[1], combatants), config);
+        BattleMap map;
+        if (s.Terrain is { } terrain)
+        {
+            if (s.Grid is not null) throw new InvalidDataException($"{file}: give 'terrain' or 'grid', not both");
+            try { map = BattleMap.Parse(terrain); }
+            catch (FormatException ex) { throw new InvalidDataException($"{file}: {ex.Message}"); }
+        }
+        else map = BattleMap.Open(grid[0], grid[1]);
+        foreach (var c in combatants)
+            if (c.Position is { } p && !map.IsPassable(p))
+                throw new InvalidDataException($"{file}: combatant {c.Id} stands at {p}, which is a wall or off the map");
+
+        return (new EncounterState(map, combatants), config);
     }
 
     /// <summary>
@@ -392,6 +404,16 @@ public partial class ScenarioTests
             var actual = final.TryGetValue(id, out var c) ? c.Position : null;
             if (actual != expected)
                 failures.Add($"position of {id}: expected {expected}, got {actual?.ToString() ?? "none"}");
+        }
+
+        foreach (var (id, cells) in e.Paths ?? [])
+        {
+            var expected = cells.Select(xy => Cell(xy, $"expect.paths.{id}")).ToList();
+            var walked = new List<GridPosition>();
+            foreach (var m in o.Ticks.SelectMany(t => t.Movements).Where(m => m.CombatantId == id))
+                walked.AddRange(walked.Count > 0 && m.Path.Count > 0 && m.Path[0] == walked[^1] ? m.Path.Skip(1) : m.Path);
+            if (!walked.SequenceEqual(expected))
+                failures.Add($"path of {id}: expected {string.Join(" ", expected)}, got {(walked.Count == 0 ? "no move" : string.Join(" ", walked))}");
         }
 
         foreach (var (id, hp) in e.Hp ?? [])
@@ -635,6 +657,8 @@ public partial class ScenarioTests
     {
         public string? Description { get; set; }
         public int[]? Grid { get; set; }
+        /// <summary>The map's terrain rows (SPRINT_3M M24), as in a map file: '.' floor, '#' wall. Replaces 'grid'.</summary>
+        public List<string>? Terrain { get; set; }
         public List<CombatantDto>? Combatants { get; set; }
         public Dictionary<string, List<string>>? Plans { get; set; }
         public int[]? Dice { get; set; }
@@ -818,6 +842,8 @@ public partial class ScenarioTests
     {
         public int? Ticks { get; set; }
         public Dictionary<string, int[]>? Positions { get; set; }
+        /// <summary>The cells each mover walked this round, start first, all its moves joined (SPRINT_3M M24).</summary>
+        public Dictionary<string, List<int[]>>? Paths { get; set; }
         public Dictionary<string, int>? Hp { get; set; }
         public List<string>? Defeated { get; set; }
         /// <summary>Status at the end of the round, per combatant (3B.5).</summary>

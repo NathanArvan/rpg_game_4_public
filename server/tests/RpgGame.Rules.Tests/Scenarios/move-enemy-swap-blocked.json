@@ -1,5 +1,7 @@
 {
   // SPRINT_3M B1: a head-on swap between enemies is blocked for both (quirk 2 no longer applies to enemies).
+  // 3M PR 2: each routes around the other (M8; no cutting the other's corner), so they step north together and then
+  // try to swap cells there: both are blocked at that step.
   "description": "Movement: two enemies can't walk through each other",
   "combatants": [
     { "id": "Hero",   "side": "party", "at": [4, 4] },
@@ -8,7 +10,8 @@
   "plans": { "Hero": ["move 6,4"], "Goblin": ["move 3,4"] },
   "dice": [],
   "expect": {
-    "positions": { "Hero": [4, 4], "Goblin": [5, 4] },
-    "events": ["t1 Hero moves to 4,4 (blocked by Goblin)", "t1 Goblin moves to 5,4 (blocked by Hero)"]
+    "positions": { "Hero": [4, 3], "Goblin": [5, 3] },
+    "paths": { "Hero": [[4, 4], [4, 3]], "Goblin": [[5, 4], [5, 3]] },
+    "events": ["t1 Hero moves to 4,3 (blocked by Goblin)", "t1 Goblin moves to 5,3 (blocked by Hero)"]
   }
 }

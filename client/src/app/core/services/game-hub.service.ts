@@ -94,7 +94,11 @@ export class GameHubService {
           payload.encounterId,
           payload.map.gridWidth,
           payload.map.gridHeight,
-          payload.map.positions
+          payload.map.positions,
+          {
+            mapId: payload.map.mapId, mapName: payload.map.mapName, terrain: payload.map.terrain,
+            terrainTypes: payload.map.terrainTypes, leyPoints: payload.map.leyPoints, heights: payload.map.heights,
+          },
         ));
       }
     });
@@ -166,8 +170,9 @@ export class GameHubService {
     await this.connection.invoke(HubEvents.Methods.JoinSession, joinCode, displayName, characterId);
   }
 
-  async startEncounter(joinCode: string): Promise<void> {
-    await this.connection.invoke(HubEvents.Methods.StartEncounter, joinCode);
+  /** `mapId`: a map file's id (3M.2), or null for a blank 20×20 map. */
+  async startEncounter(joinCode: string, mapId: string | null = null): Promise<void> {
+    await this.connection.invoke(HubEvents.Methods.StartEncounter, joinCode, mapId);
   }
 
   /** @param combatantId which of your characters this is for (null if you control only one) */

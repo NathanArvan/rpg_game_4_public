@@ -195,6 +195,36 @@ public class QuickBattleServiceTests
     }
 
     [Fact]
+    public async Task Start_FarmsteadPreset_SnapshotsTheMapFile()
+    {
+        // 3M.2: a preset on a map file copies its id and terrain into Redis, the encounter row and EncounterStarted.
+        var r = await Service().StartAsync("user-1", "farmstead");
+
+        Assert.Equal(("farmstead", 24, 20), (_map!.MapId, _map.GridWidth, _map.GridHeight));
+        Assert.Equal(20, _map.Terrain!.Count);
+        Assert.Contains(_map.Terrain, row => row.Contains('#'));
+        Assert.Equal("farmstead", (await _db.Encounters.SingleAsync()).MapId);
+
+        var map = r.Encounter.Payload.Map;
+        Assert.Equal(("farmstead", "Farmstead"), (map.MapId, map.MapName));
+        Assert.Equal(_map.Terrain, map.Terrain);
+        Assert.Equal(["Floor", "Wall"], map.TerrainTypes.Select(t => t.Name));
+        Assert.Empty(map.LeyPoints);
+        Assert.Null(map.Heights);
+    }
+
+    [Fact]
+    public async Task Start_BlankPreset_SendsAllFloorTerrain()
+    {
+        var r = await Service().StartAsync("user-1", "skirmish");
+
+        Assert.Null(_map!.MapId);
+        Assert.Null(_map.Terrain);
+        Assert.Null(r.Encounter.Payload.Map.MapId);
+        Assert.All(r.Encounter.Payload.Map.Terrain, row => Assert.Equal(new string('.', 20), row));
+    }
+
+    [Fact]
     public async Task Start_UnknownPreset_IsRejected()
     {
         var ex = await Assert.ThrowsAsync<GameActionException>(() => Service().StartAsync("user-1", "nope"));

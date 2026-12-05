@@ -54,6 +54,8 @@ interface Press {
 export class MapViewportComponent implements AfterViewInit {
   readonly gridWidth = input.required<number>();
   readonly gridHeight = input.required<number>();
+  /** The map's terrain rows (3M.2); empty for a blank map. The canvas draws its walls. */
+  readonly terrain = input<readonly string[]>([]);
   /** Where the user's combatants stand: framed at the start when the whole map doesn't fit. */
   readonly partyCells = input<Position[]>([]);
   /** Where the character being planned for stands: C and ◎ centre on it. */
@@ -111,6 +113,7 @@ export class MapViewportComponent implements AfterViewInit {
       this.camera();
       this.viewSize();
       this.board();
+      this.terrain();
       untracked(() => this.scheduleDraw());
     });
 
@@ -342,7 +345,7 @@ export class MapViewportComponent implements AfterViewInit {
     if (canvas.height !== height) canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    drawMap(ctx, { width: this.gridWidth(), height: this.gridHeight() }, this.camera(), view, this.palette, ratio);
+    drawMap(ctx, { width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain() }, this.camera(), view, this.palette, ratio);
   }
 }
 

@@ -12,7 +12,9 @@
     "planning. The server sums them into the budgets; the client receives the effective maxAp / movementRange and blocks",
     "from the server (the client harness works them out the same way before calling validatePlan).",
     "Library abilities may carry 'activation': 'prepared' (3B.6 PR 2: a prepared reaction, targeting kind 'trigger').",
-    "The abilities are test versions (only what validation reads); they don't follow the shipped abilities.json."
+    "The abilities are test versions (only what validation reads); they don't follow the shipped abilities.json.",
+    "Maps (3M PR 2): optional 'terrain' (rows, '.' floor, '#' wall) replaces the blank grid. Moves are measured along their",
+    "path around walls; a wall or walled-off target can't be reached. Other combatants are ignored, as before."
   ],
   "grid": { "width": 20, "height": 20 },
   "defaults": { "maxAp": 4, "movementRange": 6, "start": [0, 0] },
@@ -182,6 +184,26 @@
     { "name": "a prepared reaction on cooldown is refused", "abilities": ["brace"], "cooldowns": { "brace": 1 }, "queue": ["ability brace"],
       "expect": { "error": "Brace is on cooldown for 1 more round." } },
     { "name": "a prepared reaction still has to fit the AP", "abilities": ["brace"], "queue": ["melee g", "defend", "ability brace"],
-      "expect": { "error": "Not enough AP: this plan costs 5 AP but only 4 AP are available." } }
+      "expect": { "error": "Not enough AP: this plan costs 5 AP but only 4 AP are available." } },
+    { "name": "map: a move costs its path around a wall", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "queue": ["move 3,2"],
+      "expect": { "ap": 1, "cells": 6 } },
+    { "name": "map: a path around a wall can go over the budget", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "movementRange": 5,
+      "queue": ["move 3,2"], "expect": { "error": "Moves this round exceed maximum range (5 squares)." } },
+    { "name": "map: moves after a detour measure from where it ends", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "movementRange": 7,
+      "queue": ["move 3,2", "move 4,2"], "expect": { "ap": 2, "cells": 7 } },
+    { "name": "map: a wall can't be a move's target", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "queue": ["move 2,2"],
+      "expect": { "error": "Can't reach (2, 2) from here." } },
+    { "name": "map: a walled-off cell can't be a move's target", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "queue": ["move 2,6"],
+      "expect": { "error": "Can't reach (2, 6) from here." } },
+    { "name": "map: a disengage into a wall is refused too", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "queue": ["disengage 2,1"],
+      "expect": { "error": "Can't reach (2, 1) from here." } },
+    { "name": "map: off the map is still out of bounds", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "queue": ["move 6,2"],
+      "expect": { "error": "Target cell is out of bounds (0–5, 0–7)." } },
+    { "name": "map: Dash can't land on a wall", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "abilities": ["dash"], "queue": ["ability dash @2,3"],
+      "expect": { "error": "Can't reach (2, 3) from here." } },
+    { "name": "map: Dash counts the path around a wall", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "abilities": ["dash"], "queue": ["ability dash @3,2"],
+      "expect": { "error": "Dash moves at most 3 squares." } },
+    { "name": "map: a Charge estimate follows the path around a wall (5 cells to reach, not 2)", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "abilities": ["charge"],
+      "positions": { "g": [4, 2] }, "queue": ["ability charge g", "move 4,2"], "expect": { "ap": 4, "cells": 6 } }
   ]
 }

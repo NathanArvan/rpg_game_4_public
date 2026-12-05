@@ -1,3 +1,5 @@
+using RpgGame.Api.Contracts.Hub;
+using RpgGame.Api.Maps;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -320,6 +322,96 @@ public class EncounterServiceTests
         Assert.Equal((24, 24, "Bruiser", 4), (heroDto.CurrentHp, heroDto.MaxHp, heroDto.ProfileName, heroDto.MovementRange));
         var ogreDto = result.PlanningPayload.Combatants.Single(c => c.CharacterName == "Ogre");
         Assert.Equal(("brute", 28, 4), (ogreDto.ProfileId, ogreDto.MaxHp, ogreDto.MovementRange));
+    }
+
+    // ----- Maps (3M.2, SPRINT_3M M7) -----
+
+    private static MapCatalog Yard()
+    {
+        var dir = Directory.CreateTempSubdirectory("maps-").FullName;
+        File.WriteAllText(Path.Combine(dir, "yard.json"), """
+            { "id": "yard", "name": "Yard", "terrain": ["......", "..##..", "......", "......", "......", "......"],
+              "spawns": { "party": [[1, 5]], "enemy": [[4, 0], [5, 0]] } }
+            """);
+        return new MapCatalog(dir);
+    }
+
+    private static async Task<(EncounterStartedResult Result, MapEntry Map, AppDbContext Db)> StartOnMap(string? mapId, int players, int monsters)
+    {
+        var db = CreateDb();
+        var (sessionId, _) = await SetupGmSession(db, "MAP01", "gm");
+        var entries = new Dictionary<string, PlayerEntry>();
+        for (int i = 0; i < players; i++)
+        {
+            var c = new Character { Id = Guid.NewGuid(), UserId = $"p{i}", Name = $"Hero {i}", CombatProfile = "bruiser" };
+            db.Characters.Add(c);
+            entries[$"p{i}"] = new PlayerEntry(c.Name, c.Id.ToString());
+        }
+        await db.SaveChangesAsync();
+
+        MapEntry? stored = null;
+        var redis = new Mock<IRedisGameState>();
+        redis.Setup(r => r.GetPlayersAsync(sessionId.ToString())).ReturnsAsync(entries);
+        redis.Setup(r => r.GetPendingMonstersAsync(sessionId.ToString()))
+            .ReturnsAsync(Enumerable.Range(0, monsters).Select(i => new PendingMonster($"Goblin {i}", true)).ToList());
+        redis.Setup(r => r.SetMapAsync(It.IsAny<string>(), It.IsAny<MapEntry>()))
+            .Callback<string, MapEntry>((_, m) => stored = m).Returns(Task.CompletedTask);
+
+        var service = new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance, Yard());
+        var result = await service.StartEncounterAsync("MAP01", "gm", mapId);
+        return (result, stored!, db);
+    }
+
+    [Fact]
+    public async Task StartEncounter_OnAMap_UsesItsSpawnsAndSnapshotsIt()
+    {
+        var (result, map, db) = await StartOnMap("yard", players: 1, monsters: 2);
+        await using var _ = db;
+
+        Assert.Equal(("yard", 6, 6), (map.MapId, map.GridWidth, map.GridHeight));
+        Assert.Equal("..##..", map.Terrain![1]);
+        Assert.Equal("yard", (await db.Encounters.SingleAsync()).MapId);
+        var rows = await db.EncounterCombatants.ToDictionaryAsync(c => c.Id.ToString(), c => c.CharacterName);
+        var at = map.Positions.ToDictionary(kv => rows[kv.Key], kv => (kv.Value.X, kv.Value.Y));
+        Assert.Equal((1, 5), at["Hero 0"]);
+        Assert.Equal((4, 0), at["Goblin 0"]);
+        Assert.Equal((5, 0), at["Goblin 1"]);
+        Assert.Equal(("yard", "Yard"), (result.Payload.Map.MapId, result.Payload.Map.MapName));
+    }
+
+    [Fact]
+    public async Task StartEncounter_MoreCombatantsThanSpawns_GoOnTheNearestFreeFloorCells()
+    {
+        var (_, map, db) = await StartOnMap("yard", players: 3, monsters: 3);
+        await using var _d = db;
+
+        var rows = await db.EncounterCombatants.ToDictionaryAsync(c => c.Id.ToString(), c => c.CharacterName);
+        var at = map.Positions.ToDictionary(kv => rows[kv.Key], kv => (kv.Value.X, kv.Value.Y));
+        // Players: the one spawn (1,5), then the nearest free cells to it: (0,4), (1,4) (distance 1, top to bottom, left to right).
+        Assert.Equal([(1, 5), (0, 4), (1, 4)], new[] { at["Hero 0"], at["Hero 1"], at["Hero 2"] });
+        // Monsters: (4,0), (5,0), then next to (5,0): (4,1) (row 0 before row 1; (2,1)/(3,1) are walls anyway).
+        Assert.Equal([(4, 0), (5, 0), (4, 1)], new[] { at["Goblin 0"], at["Goblin 1"], at["Goblin 2"] });
+        Assert.Equal(6, map.Positions.Values.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task StartEncounter_NoMap_IsTheBlank20By20Grid()
+    {
+        var (result, map, db) = await StartOnMap(null, players: 2, monsters: 2);
+        await using var _ = db;
+
+        Assert.Equal((null, null, 20, 20), (map.MapId, map.Terrain, map.GridWidth, map.GridHeight));
+        var cells = map.Positions.Values.Select(p => (p.X, p.Y)).OrderBy(p => p.Y).ThenBy(p => p.X).ToList();
+        Assert.Equal([(0, 0), (1, 0), (0, 19), (1, 19)], cells);
+        Assert.Null(result.Payload.Map.MapId);
+    }
+
+    [Fact]
+    public async Task StartEncounter_UnknownMap_IsRejected()
+    {
+        var ex = await Assert.ThrowsAsync<GameActionException>(() => StartOnMap("nowhere", 1, 1));
+        Assert.True(ex.IsActionRejected);
+        Assert.Contains("nowhere", ex.Message);
     }
 
     [Fact]

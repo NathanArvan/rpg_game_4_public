@@ -179,11 +179,41 @@ export interface PositionDto {
   y: number;
 }
 
+export interface TerrainTypeDto {
+  code: string;
+  name: string;
+  moveCost: number | null;
+  blocksMovement: boolean;
+  blocksSight: boolean;
+}
+
+export interface LeyPointDto {
+  id: string;
+  shape: string;
+  power: number;
+  aspect: string | null;
+  at: PositionDto | null;
+  radius: number | null;
+  path: PositionDto[] | null;
+}
+
+export interface AspectsDto {
+  names: string[];
+  opposed: string[][];
+}
+
 export interface MapDto {
   gridWidth: number;
   gridHeight: number;
   positions: { [key: string]: PositionDto };
   fogOfWar: string[];
+  mapId: string | null;
+  mapName: string | null;
+  terrain: string[];
+  terrainTypes: TerrainTypeDto[];
+  heights: number[][] | null;
+  leyPoints: LeyPointDto[];
+  aspects: AspectsDto | null;
 }
 
 export interface MonsterAddedPayload {

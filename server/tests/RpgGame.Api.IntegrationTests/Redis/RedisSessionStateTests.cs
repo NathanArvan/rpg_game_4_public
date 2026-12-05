@@ -119,6 +119,27 @@ public class RedisSessionStateTests(RedisFixture redis)
         Assert.Equal(map.Positions, read.Positions);
         Assert.Equal(map.FogOfWar, read.FogOfWar);
         Assert.Equal(RedisType.String, await _db.KeyTypeAsync($"encounter:map:{encounterId}"));
+        Assert.Null(read.MapId);
+        Assert.Null(read.Terrain);
+    }
+
+    [Fact]
+    public async Task Map_keeps_its_map_id_and_terrain_snapshot()
+    {
+        // 3M.2 (SPRINT_3M M6): the map file's id and terrain rows are copied into the entry when the encounter starts.
+        var encounterId = RedisFixture.NewId();
+        var map = new MapEntry(5, 2, new Dictionary<string, Position> { ["c1"] = new(0, 0) }, [],
+            MapId: "yard", Terrain: ["..#..", "....."]);
+
+        await redis.State.SetMapAsync(encounterId, map);
+
+        var read = (await redis.State.GetMapAsync(encounterId))!;
+        Assert.Equal("yard", read.MapId);
+        Assert.Equal(map.Terrain, read.Terrain);
+        Assert.True(read.ToBattleMap().IsWall(new RpgGame.Rules.GridPosition(2, 0)));
+        var json = (string)(await _db.StringGetAsync($"encounter:map:{encounterId}"))!;
+        Assert.Contains("\"mapId\":\"yard\"", json);
+        Assert.Contains("\"terrain\":[\"..#..\",\".....\"]", json);
     }
 
     [Fact]

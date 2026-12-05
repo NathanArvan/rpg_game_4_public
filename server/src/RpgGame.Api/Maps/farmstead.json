@@ -1,0 +1,34 @@
+{
+  // 3M.2 (SPRINT_3M PR 2): the first map file. '.' is floor, '#' is a wall (a whole cell: blocks movement, and line of
+  // sight from PR 3). One string per row, top first; every row the same length. 'spawns' are where a GM encounter
+  // places each side, in order (Quick Battle presets give their own cells).
+  "id": "farmstead",
+  "name": "Farmstead",
+  "description": "A walled farmhouse with two doorways, a barn, a low wall across the field and a shed.",
+  "terrain": [
+    "........................",
+    "........................",
+    "...########......#####..",
+    "...#......#......#...#..",
+    "...#......#..........#..",
+    "...#.............#...#..",
+    "...#......#......#####..",
+    "...#......#.............",
+    "...###.####.............",
+    "........................",
+    "........................",
+    "........................",
+    "..########...#########..",
+    "........................",
+    "...............####.....",
+    "...............####.....",
+    "........................",
+    "........................",
+    "........................",
+    "........................"
+  ],
+  "spawns": {
+    "party": [[10, 18], [12, 18], [14, 18], [8, 18], [16, 18], [6, 18]],
+    "enemy": [[6, 5], [8, 4], [19, 4], [13, 9], [5, 3], [20, 9]]
+  }
+}

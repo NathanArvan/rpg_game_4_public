@@ -1,0 +1,12 @@
+{
+  // Integration tests (3M.2): a 3-cell wall between the hero and where it walks to.
+  "id": "it-walled",
+  "name": "IT: Walled",
+  "terrain": [
+    ".......",
+    "...#...",
+    "...#...",
+    "...#...",
+    "......."
+  ]
+}

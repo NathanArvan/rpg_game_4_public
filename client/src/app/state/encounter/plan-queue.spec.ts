@@ -1,3 +1,4 @@
+import { blankGrid, gridFromTerrain } from '../../rules/pathfinder';
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
 import {
   DEFAULT_AP_COSTS, abilityUnavailableReason, apSpent, canAfford, canAffordEntry, canTargetWithAbility, describeQueue, entry,
@@ -142,15 +143,15 @@ describe('multi-target abilities (3B.3)', () => {
       const queue = [move(4, 0), ability('charge', 'g')];
       expect(walkQueue({ x: 0, y: 0 }, queue, [charge], 6, positions)).toEqual({ position: { x: 6, y: 0 }, cells: 6 });
       expect(moveCellsUsed({ x: 0, y: 0 }, [ability('charge', 'g')], [charge], 20, { g: { x: 5, y: 0 } })).toBe(4);
-      expect(estimateMoveToTarget({ x: 5, y: 6 }, { x: 5, y: 5 }, 6)).toEqual({ end: { x: 5, y: 6 }, cells: 0 });
+      expect(estimateMoveToTarget({ x: 5, y: 6 }, { x: 5, y: 5 }, 6)).toEqual({ end: { x: 5, y: 6 }, cells: 0, path: [{ x: 5, y: 6 }] });
     });
 
     it('checks a Dash cell like the server (maxCells from where the moves end, on the grid)', () => {
-      expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 9, y: 0 }, 6, 6, 20, 20)).toBeNull();
-      expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 10, y: 0 }, 6, 6, 20, 20)).toBe('Dash moves at most 3 squares.');
-      expect(abilityCellError(dash, { x: 0, y: 0 }, { x: -1, y: 0 }, 0, 6, 20, 20)).toBe('Target cell is out of bounds (0–19, 0–19).');
+      expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 9, y: 0 }, 6, 6, blankGrid(20, 20))).toBeNull();
+      expect(abilityCellError(dash, { x: 6, y: 0 }, { x: 10, y: 0 }, 6, 6, blankGrid(20, 20))).toBe('Dash moves at most 3 squares.');
+      expect(abilityCellError(dash, { x: 0, y: 0 }, { x: -1, y: 0 }, 0, 6, blankGrid(20, 20))).toBe('Target cell is out of bounds (0–19, 0–19).');
       const budgeted: AbilityDto = { ...dash, move: { to: 'cell', maxCells: 3, usesMovementBudget: true } };
-      expect(abilityCellError(budgeted, { x: 5, y: 0 }, { x: 7, y: 0 }, 5, 6, 20, 20)).toContain('exceed maximum range');
+      expect(abilityCellError(budgeted, { x: 5, y: 0 }, { x: 7, y: 0 }, 5, 6, blankGrid(20, 20))).toContain('exceed maximum range');
     });
 
     it('knows Dash takes a cell and checks the target shape', () => {
@@ -246,3 +247,20 @@ describe('prepared reactions (3B.6 PR 2)', () => {
     expect(abilityUnavailableReason(brace, [move(1, 0)], 4, DEFAULT_AP_COSTS, [brace], {})).toBeNull();
   });
 });
+
+describe('plan-queue on a map with walls (3M.2)', () => {
+  const grid = gridFromTerrain(['......', '..#...', '..#...', '..#...', '......']);
+
+  it('measures moves along the path around a wall', () => {
+    expect(walkQueue({ x: 1, y: 2 }, [entry('move', { targetCell: { x: 3, y: 2 } })], [], 8, {}, grid))
+      .toEqual({ position: { x: 3, y: 2 }, cells: 6 });
+  });
+
+  it('estimates a Charge along the path, around the wall', () => {
+    const estimate = estimateMoveToTarget({ x: 1, y: 2 }, { x: 4, y: 2 }, 6, grid);
+    expect(estimate.cells).toBe(5);
+    expect(estimate.end).toEqual({ x: 4, y: 1 });
+    expect(estimate.path.length).toBe(6);
+  });
+});
+

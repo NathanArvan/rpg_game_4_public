@@ -1,0 +1,23 @@
+{
+  // SPRINT_3M M23: an enemy the map walls off entirely is ignored for walking. Hero1 is sealed in a room two cells away,
+  // so the goblin goes for Hero2 instead.
+  "description": "AI: a goblin ignores a walled-off hero and goes for one it can reach",
+  "terrain": [
+    "..........",
+    ".###......",
+    ".#.#......",
+    ".###......",
+    ".........."
+  ],
+  "combatants": [
+    { "id": "Hero1",  "side": "party", "at": [2, 2] },
+    { "id": "Hero2",  "side": "party", "at": [9, 4] },
+    { "id": "Goblin", "side": "enemy", "at": [4, 2] }
+  ],
+  "plans": { "Goblin": ["ai"] },
+  "dice": [5],
+  "expect": {
+    "plans": { "Goblin": ["move 8,4", "melee Hero2"] },
+    "positions": { "Goblin": [8, 4] }
+  }
+}

@@ -12,8 +12,9 @@ public sealed record PlanCheck(string? Error, int ApSpent, int MoveCellsUsed)
 /// <summary>
 /// Budget rules for one combatant's action queue (roadmap 3B.2): the queue's total AP cost must
 /// fit <see cref="CombatProfile.MaxAp"/>, and all of its moves together may cover at most
-/// <see cref="CombatProfile.MovementRange"/> cells. Each move is measured from where the earlier
-/// queued moves would leave the combatant, ignoring everyone else (who may block it at resolution).
+/// <see cref="CombatProfile.MovementRange"/> cells. Each move is measured along the map's path (around walls,
+/// SPRINT_3M M10) from where the earlier queued moves would leave the combatant, ignoring everyone else (who may
+/// make it detour or block it at resolution); a wall or walled-off target is rejected.
 /// Ability entries (3B.3) must name a loadout ability that isn't on cooldown, appear at most once
 /// if the ability has a cooldown, and carry the target shape its targeting kind needs.
 /// Disengage (3B.6) counts as a move for the budget, the route and Rooted. A prepared reaction (3B.6, SPRINT_3B6 X7)
@@ -28,6 +29,22 @@ public sealed record PlanCheck(string? Error, int ApSpent, int MoveCellsUsed)
 /// </remarks>
 public static class PlanValidator
 {
+    /// <summary>The same check on a blank map of this size (tests and callers with no walls).</summary>
+    public static PlanCheck Validate(
+        GridPosition? start,
+        CombatProfile profile,
+        IReadOnlyList<PlannedAction> queue,
+        int gridWidth,
+        int gridHeight,
+        RulesConfig? config = null,
+        IReadOnlyDictionary<string, int>? cooldowns = null,
+        IReadOnlyDictionary<string, GridPosition>? positions = null,
+        IReadOnlyList<ActiveCondition>? conditions = null) =>
+        Validate(start, profile, queue, BattleMap.Open(Math.Max(1, gridWidth), Math.Max(1, gridHeight)),
+            config, cooldowns, positions, conditions);
+
+    /// <param name="map">The battlefield (SPRINT_3M M10): moves are measured along their paths around its walls, and
+    /// a wall or walled-off target is rejected. Other combatants are ignored (they may move).</param>
     /// <param name="cooldowns">Abilities on cooldown at the start of this planning phase (id → rounds left).</param>
     /// <param name="positions">
     /// Where everyone stands at the start of planning, to estimate a move to a target (Charge). Without
@@ -39,13 +56,13 @@ public static class PlanValidator
         GridPosition? start,
         CombatProfile profile,
         IReadOnlyList<PlannedAction> queue,
-        int gridWidth,
-        int gridHeight,
+        BattleMap map,
         RulesConfig? config = null,
         IReadOnlyDictionary<string, int>? cooldowns = null,
         IReadOnlyDictionary<string, GridPosition>? positions = null,
         IReadOnlyList<ActiveCondition>? conditions = null)
     {
+        ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(queue);
         config ??= RulesConfig.Default;
@@ -80,7 +97,7 @@ public static class PlanValidator
 
             if (action.Type == ActionType.Ability && profile.FindAbility(action.AbilityId) is { Move: { } move } moving)
             {
-                if (CheckAbilityMove(action, moving, move, profile, ref position, ref cells, gridWidth, gridHeight, config, positions)
+                if (CheckAbilityMove(action, moving, move, profile, ref position, ref cells, map, config, positions)
                     is { } moveError)
                     return new PlanCheck(moveError, ap, cells);
                 continue;
@@ -91,12 +108,14 @@ public static class PlanValidator
 
             if (action.TargetCell is not { } target)
                 return new PlanCheck("Move action requires a target cell.", ap, cells);
-            if (target.X < 0 || target.Y < 0 || target.X >= gridWidth || target.Y >= gridHeight)
-                return new PlanCheck($"Target cell is out of bounds (0–{gridWidth - 1}, 0–{gridHeight - 1}).", ap, cells);
+            if (!map.InBounds(target))
+                return new PlanCheck(OutOfBounds(map), ap, cells);
             if (position is not { } from)
                 return new PlanCheck("Current position not found.", ap, cells);
+            if (Pathfinder.Cost(map, from, target) is not { } cost)
+                return new PlanCheck(CantReach(target), ap, cells);
 
-            cells += from.ChebyshevDistanceTo(target);
+            cells += cost;
             if (cells > profile.MovementRange)
                 return new PlanCheck($"Moves this round exceed maximum range ({profile.MovementRange} squares).", ap, cells);
             position = target;
@@ -105,12 +124,18 @@ public static class PlanValidator
         return new PlanCheck(null, ap, cells);
     }
 
+    private static string OutOfBounds(BattleMap map) =>
+        $"Target cell is out of bounds (0–{map.Width - 1}, 0–{map.Height - 1}).";
+
+    /// <summary>SPRINT_3M M10: a wall, or a cell the map walls off from where the move starts.</summary>
+    public static string CantReach(GridPosition cell) => $"Can't reach ({cell.X}, {cell.Y}) from here.";
+
     /// <summary>The X7 rule's message (SPRINT_3B6): nothing can follow a prepared reaction.</summary>
     public const string PreparedNotLast = "A prepared reaction must be the last action in the queue.";
 
     /// <summary>
-    /// An ability's move effect (ABILITIES.md A7). A move to a cell must stay on the grid and within
-    /// the effect's <see cref="MoveEffect.MaxCells"/> of where the earlier moves end. A move to a target
+    /// An ability's move effect (ABILITIES.md A7). A move to a cell must be reachable on the map and within
+    /// the effect's <see cref="MoveEffect.MaxCells"/> of where the earlier moves end, along its path. A move to a target
     /// is estimated from the target's position at the start of planning: toward it until in melee
     /// reach, capped at <see cref="MoveEffect.MaxCells"/> and the budget left (the resolver caps it the
     /// same way, so it's never rejected for distance). Budget moves add their cells to the round's
@@ -118,7 +143,7 @@ public static class PlanValidator
     /// </summary>
     private static string? CheckAbilityMove(
         PlannedAction action, AbilityDefinition ability, MoveEffect move, CombatProfile profile,
-        ref GridPosition? position, ref int cells, int gridWidth, int gridHeight, RulesConfig config,
+        ref GridPosition? position, ref int cells, BattleMap map, RulesConfig config,
         IReadOnlyDictionary<string, GridPosition>? positions)
     {
         if (position is not { } from)
@@ -130,9 +155,11 @@ public static class PlanValidator
         {
             if (action.TargetCell is not { } target)
                 return $"{ability.Name} needs a target cell.";
-            if (target.X < 0 || target.Y < 0 || target.X >= gridWidth || target.Y >= gridHeight)
-                return $"Target cell is out of bounds (0–{gridWidth - 1}, 0–{gridHeight - 1}).";
-            steps = from.ChebyshevDistanceTo(target);
+            if (!map.InBounds(target))
+                return OutOfBounds(map);
+            if (Pathfinder.Cost(map, from, target) is not { } cost)
+                return CantReach(target);
+            steps = cost;
             if (steps > move.MaxCells)
                 return $"{ability.Name} moves at most {move.MaxCells} {(move.MaxCells == 1 ? "square" : "squares")}.";
             if (move.UsesMovementBudget && cells + steps > profile.MovementRange)
@@ -145,9 +172,11 @@ public static class PlanValidator
                 return null;
             int cap = move.MaxCells;
             if (move.UsesMovementBudget) cap = Math.Min(cap, Math.Max(0, profile.MovementRange - cells));
-            steps = Math.Min(cap, Math.Max(0, from.ChebyshevDistanceTo(targetAt) - config.MeleeReach));
-            var path = RoundResolver.ComputeChebyshevPath(from, targetAt);
-            end = path[Math.Min(steps, path.Count - 1)];
+            // Along the map's path to the target, until in reach (on an open map: distance − reach), capped.
+            var path = Pathfinder.Path(map, from, targetAt) ?? [from];
+            int toReach = path.FindIndex(c => c.ChebyshevDistanceTo(targetAt) <= config.MeleeReach);
+            steps = Math.Min(cap, toReach < 0 ? 0 : toReach);
+            end = path[steps];
         }
 
         if (move.UsesMovementBudget) cells += steps;

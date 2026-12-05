@@ -20,7 +20,8 @@ import { Combatant, isControlledBy } from '../../../state/encounter/encounter.mo
 import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
-import { GridHighlights, cellKey, computeHighlights } from './grid-highlights';
+import { GridHighlights, cellKey, computeHighlights, gridOf } from './grid-highlights';
+import { isWall } from '../../../rules/pathfinder';
 import { MapViewportComponent } from '../map-viewport/map-viewport.component';
 import { CELL_PX } from '../map-viewport/camera';
 
@@ -32,6 +33,8 @@ interface Cell {
 /** A cell of the board's (transparent) cell layer, with its lookup key into the precomputed highlights. */
 interface CellView extends Cell {
   key: string;
+  /** A wall (3M.2): drawn by the canvas, takes no clicks or highlights. */
+  wall: boolean;
 }
 
 /** A token on the board, at the position currently shown (animated during playback). */
@@ -95,6 +98,10 @@ export class GridComponent implements OnInit {
   private readonly positionsS = this.store.selectSignal(MapState.positions);
   readonly gridWidth = this.store.selectSignal(MapState.gridWidth);
   readonly gridHeight = this.store.selectSignal(MapState.gridHeight);
+  /** Terrain rows (3M.2); empty for a blank map. */
+  readonly terrain = this.store.selectSignal(MapState.terrain);
+  /** The map as the pathfinder sees it. */
+  private readonly grid = computed(() => gridOf(this.gridWidth(), this.gridHeight(), this.terrain()));
   private readonly myPlansS = this.store.selectSignal(EncounterState.myPlannedActions);
   private readonly selectedIdS = this.store.selectSignal(EncounterState.selectedCombatantId);
   private readonly gmSelectedEnemyIdS = this.store.selectSignal(EncounterState.gmSelectedEnemyId);
@@ -104,6 +111,7 @@ export class GridComponent implements OnInit {
   private readonly lockedInS = signal(false);
   private readonly pickedS = signal<string[]>([]);
   private readonly hoveredS = signal<string | null>(null);
+  private readonly hoveredCellS = signal<Position | null>(null);
   private readonly disengageS = signal(false);
 
   private get combatants(): Combatant[] { return this.combatantsS(); }
@@ -133,9 +141,10 @@ export class GridComponent implements OnInit {
   /** The board's cells, row by row: a transparent layer over the map canvas that takes the clicks. */
   readonly cells = computed<CellView[]>(() => {
     const cells: CellView[] = [];
+    const grid = this.grid();
     for (let y = 0; y < this.gridHeight(); y++)
       for (let x = 0; x < this.gridWidth(); x++)
-        cells.push({ x, y, key: cellKey(x, y) });
+        cells.push({ x, y, key: cellKey(x, y), wall: isWall(grid, { x, y }) });
     return cells;
   });
 
@@ -150,6 +159,7 @@ export class GridComponent implements OnInit {
     return computeHighlights({
       width: this.gridWidth(),
       height: this.gridHeight(),
+      terrain: this.terrain(),
       combatants: this.combatants,
       positions: this.positions,
       shownPositions: this.shownPositions,
@@ -158,11 +168,24 @@ export class GridComponent implements OnInit {
       showThreats: !this.disengageArmed,
       armed: armed && user ? { ability: armed, user, queue: this.queueOf(user) } : null,
       hoveredId: this.hoveredCombatantId,
+      hoveredCell: this.hoveredCellS(),
       myPlans: this.myPlans,
       enemyPlans: this.enemyPlannedActions,
       selectedPlan: this.selectedPlan,
     });
   });
+
+  /**
+   * The previewed move path (3M.2) as SVG polyline points through cell centres, or null: the path the server will walk
+   * to the hovered cell (a forecast if the move resolves after the queue's first tick).
+   */
+  readonly movePathPoints = computed<string | null>(() => {
+    const path = this.highlights().movePath;
+    if (path.length < 2) return null;
+    const half = CELL_PITCH_PX / 2;
+    return path.map(p => `${p.x * CELL_PITCH_PX + half},${p.y * CELL_PITCH_PX + half}`).join(' ');
+  });
+  readonly movePathForecast = computed(() => this.highlights().movePathForecast);
 
   /** Where the user's combatants stand: the camera frames them when the whole map doesn't fit (SPRINT_3M M3). */
   readonly partyCells = computed<Position[]>(() => {
@@ -406,12 +429,19 @@ export class GridComponent implements OnInit {
     this.hoveredCombatantId = token?.combatant.id ?? null;
   }
 
+  /** The cell under the pointer (3M.2): a reachable one shows the path a move there would walk. */
+  onCellHover(cell: Cell | null): void {
+    const current = this.hoveredCellS();
+    if (cell?.x === current?.x && cell?.y === current?.y) return;
+    this.hoveredCellS.set(cell ? { x: cell.x, y: cell.y } : null);
+  }
+
   /**
    * Where the combatant's queued moves end and how many movement cells they use, counting ability
    * moves (Dash, Charge) the way the server's PlanValidator does.
    */
   private walk(combatant: Combatant, queue: PlannedActionEntry[]) {
-    return walkQueue(this.positions[combatant.id], queue, combatant.abilities, combatant.movementRange, this.positions);
+    return walkQueue(this.positions[combatant.id], queue, combatant.abilities, combatant.movementRange, this.positions, this.grid());
   }
 
   /**
@@ -746,6 +776,8 @@ export class GridComponent implements OnInit {
 
   onCellClick(cell: Cell): void {
     if (this.isPlayingBack) return;
+    // A wall takes no clicks (3M.2): nothing stands there and nothing can go there.
+    if (isWall(this.grid(), cell)) return;
 
     // GM enemy planning mode: each click appends to the selected monster's queue.
     if (this.isGm && this.gmSelectedEnemyId) {

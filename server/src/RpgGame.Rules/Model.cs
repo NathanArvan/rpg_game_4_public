@@ -70,7 +70,7 @@ public enum CombatantStatus
 /// decision; the rules engine only ever reads these, never where they came from.
 /// </summary>
 /// <param name="MaxHp">Maximum HP.</param>
-/// <param name="MovementRange">Max cells per move (Chebyshev steps).</param>
+/// <param name="MovementRange">Cells the combatant's moves may cover each round, measured along their paths.</param>
 /// <param name="Speed">Movement-conflict tiebreaker: the higher Speed takes a contested cell.</param>
 /// <param name="MeleeAccuracy">Added to the d20 of this combatant's melee attacks.</param>
 /// <param name="RangedAccuracy">Added to the d20 of this combatant's ranged attacks.</param>
@@ -195,10 +195,20 @@ public sealed record CombatantState(
     public bool IsDefeated => Status != CombatantStatus.Standing;
 }
 
+/// <param name="Map">The battlefield (SPRINT_3M M6): size and terrain. Paths and the movement budget follow it.</param>
 public sealed record EncounterState(
-    int GridWidth,
-    int GridHeight,
-    IReadOnlyList<CombatantState> Combatants);
+    BattleMap Map,
+    IReadOnlyList<CombatantState> Combatants)
+{
+    /// <summary>A state on a blank map (no walls) of this size.</summary>
+    public EncounterState(int gridWidth, int gridHeight, IReadOnlyList<CombatantState> combatants)
+        : this(BattleMap.Open(gridWidth, gridHeight), combatants)
+    {
+    }
+
+    public int GridWidth => Map.Width;
+    public int GridHeight => Map.Height;
+}
 
 /// <param name="TargetCell">Set for <see cref="ActionType.Move"/>, <see cref="ActionType.Disengage"/> and abilities that move to a cell.</param>
 /// <param name="TargetCombatantId">Set for attacks, Stabilize and single-target abilities.</param>

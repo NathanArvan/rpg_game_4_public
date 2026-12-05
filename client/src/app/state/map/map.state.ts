@@ -10,6 +10,12 @@ import { MonsterAdded } from '../encounter/encounter.actions';
     gridWidth: 20,
     gridHeight: 20,
     positions: {},
+    mapId: null,
+    mapName: null,
+    terrain: [],
+    terrainTypes: [],
+    leyPoints: [],
+    heights: null,
   },
 })
 @Injectable()
@@ -29,9 +35,29 @@ export class MapState {
     return state.positions;
   }
 
+  /** Terrain rows, top first; empty for a blank map (3M.2). */
+  @Selector()
+  static terrain(state: MapStateModel): string[] {
+    return state.terrain;
+  }
+
+  @Selector()
+  static mapName(state: MapStateModel): string | null {
+    return state.mapName;
+  }
+
   @Action(MapInitialized)
-  mapInitialized(ctx: StateContext<MapStateModel>, { gridWidth, gridHeight, positions }: MapInitialized) {
-    ctx.patchState({ gridWidth, gridHeight, positions });
+  mapInitialized(ctx: StateContext<MapStateModel>, { gridWidth, gridHeight, positions, details }: MapInitialized) {
+    ctx.patchState({
+      gridWidth, gridHeight, positions,
+      mapId: details.mapId ?? null,
+      mapName: details.mapName ?? null,
+      // An all-floor map is stored as no terrain, so blank maps take the cheap path everywhere.
+      terrain: (details.terrain ?? []).some(row => /[^.]/.test(row)) ? [...details.terrain!] : [],
+      terrainTypes: details.terrainTypes ?? [],
+      leyPoints: details.leyPoints ?? [],
+      heights: details.heights ?? null,
+    });
   }
 
   @Action(ApplyResolutionPositions)

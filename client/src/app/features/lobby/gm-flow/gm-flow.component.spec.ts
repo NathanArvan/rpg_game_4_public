@@ -1,0 +1,60 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideStore, Store } from '@ngxs/store';
+import { of } from 'rxjs';
+import { GmFlowComponent } from './gm-flow.component';
+import { GameHubService } from '../../../core/services/game-hub.service';
+import { CampaignService } from '../../../core/services/campaign.service';
+import { CombatProfileService } from '../../../core/services/combat-profile.service';
+import { MapCatalogService } from '../../../core/services/map-catalog.service';
+import { SessionState } from '../../../state/session/session.state';
+import { EncounterState } from '../../../state/encounter/encounter.state';
+import { SetGmSession } from '../../../state/session/session.actions';
+
+describe('GmFlowComponent: map picker (3M.2)', () => {
+  let fixture: ComponentFixture<GmFlowComponent>;
+  let hub: jasmine.SpyObj<GameHubService>;
+
+  beforeEach(async () => {
+    hub = jasmine.createSpyObj<GameHubService>('GameHubService', ['startEncounter', 'isConnected']);
+    hub.startEncounter.and.resolveTo();
+    hub.isConnected.and.returnValue(true);
+    await TestBed.configureTestingModule({
+      imports: [GmFlowComponent],
+      providers: [
+        provideStore([SessionState, EncounterState]),
+        { provide: GameHubService, useValue: hub },
+        { provide: CampaignService, useValue: {} },
+        { provide: CombatProfileService, useValue: { getProfiles: () => of([]) } },
+        { provide: MapCatalogService, useValue: { getMaps: () => of([
+          { id: 'farmstead', name: 'Farmstead', description: 'A farm', width: 24, height: 20 },
+        ]) } },
+      ],
+    }).compileComponents();
+    TestBed.inject(Store).dispatch(new SetGmSession('camp', 'sess', 'ABC123'));
+    fixture = TestBed.createComponent(GmFlowComponent);
+    fixture.componentInstance.playerCount = 1;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  });
+
+  const select = () => fixture.nativeElement.querySelector('select.map-select') as HTMLSelectElement;
+
+  it('offers the blank field first, then the map files with their size', () => {
+    const options = Array.from(select().options).map(o => o.textContent!.trim());
+    expect(options).toEqual(['Blank field (20×20)', 'Farmstead (24×20)']);
+  });
+
+  it('starts on a blank map by default', async () => {
+    await fixture.componentInstance.startEncounter();
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null);
+  });
+
+  it('starts on the picked map', async () => {
+    select().value = select().options[1].value;
+    select().dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.componentInstance.startEncounter();
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', 'farmstead');
+  });
+});

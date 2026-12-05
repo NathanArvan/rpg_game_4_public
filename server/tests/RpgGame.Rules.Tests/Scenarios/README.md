@@ -285,6 +285,29 @@ hit) its damage die.
 The test fails if the resolver asks for more rolls than you listed. It also fails if a
 roll is impossible for the die (for example, 7 on a d6), or if any rolls are left over.
 
+### `terrain` (optional, 3M.2)
+
+The map, written like a map file's `terrain` (`server/src/RpgGame.Api/Maps/*.json`): one string per row, top
+(y = 0) first, every row the same length. `.` is floor, `#` is a wall (a whole cell: nobody can stand on it or walk
+through it). The map's size is the rows' size, so give `terrain` **or** `grid`, not both. Every combatant's `at` must
+be a floor cell.
+
+```jsonc
+"terrain": [
+  "........",
+  "...#....",   // a wall 3 cells long: moves go round it
+  "...#....",
+  "...#....",
+  "........"
+]
+```
+
+Moves follow paths (SPRINT_3M M8): round walls, standing enemies and bodies, never cutting a corner past one, and
+straight through allies. Without walls or anyone in the way a path is the old straight one (diagonal while both axes
+differ, then straight). When enemies wall the target off, the mover goes to the reachable cell closest to it and is
+reported as blocked by the first of them on the map's own path. A target the map gives no path to (a wall, off the
+map) is a stay-put move.
+
 ### `config` (optional)
 
 These override rule constants for this scenario only: `meleeReach` (default 1) and
@@ -299,6 +322,7 @@ Every key is optional, and only what you list gets checked. **Ticks are numbered
 |---|---|
 | `ticks` | Number of ticks resolved |
 | `positions` | `{ "id": [x, y] }`, the final cell |
+| `paths` | `{ "id": [[x, y], ...] }`, the cells the mover walked this round, start first, all its moves joined (3M.2) |
 | `hp` | `{ "id": hp }`, the final HP. HP stops at 0 |
 | `defeated` | The **exact** set of combatants out of the fight (downed, stable or dead) at the end of the round, including ones already out before it |
 | `status` | `{ "id": "downed" }`, the status at the end of the round (`standing`, `downed`, `stable`, `dead`) |

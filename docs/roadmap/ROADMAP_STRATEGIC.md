@@ -130,13 +130,17 @@ Delivers: What happens at 0 HP. Replaces D&D death saves. Design decision needed
 
 *Ongoing cost:* each slice teaches `EnemyAi` to use the new map features at a basic level (path around walls, avoid costly terrain where a cheaper route exists, tie-break toward high ground) and adds Rules scenarios with map layers.
 
-### ⬜ Slice 3M.1 — Large Maps & Camera
+### ✅ Slice 3M.1 — Large Maps & Camera
+
+*Status: done (`SPRINT_3M.md` PR 1): maps up to 60×60, a pan / zoom viewport over a canvas background, precomputed cell highlights, playback follow, and the **Open Field** Quick Battle.*
 
 Delivers: Maps of any size within a cap (e.g. up to 60×60), set per encounter instead of a fixed 20×20. The client grid sits in a viewport with **pan** (drag, keyboard), **zoom** (wheel, buttons) and "center on selected character". During playback the camera follows the action. The static map draws once as a background layer, and per-cell bindings become precomputed sets so large grids stay smooth; tokens, auras and floating text keep their current DOM layer, moved by the same transform. Battle presets choose their grid size; GM encounters keep 20×20 until they can pick a map (3M.2). Spawn placement stops assuming rows 0 and 19.
 
 Not in scope: a minimap (nice-to-have, add if cheap), canvas/WebGL rendering of tokens (only if maps beyond the cap are ever needed).
 
-### ⬜ Slice 3M.2 — Map Format, Walls & Buildings
+### 🔄 Slice 3M.2 — Map Format, Walls & Buildings
+
+*Status: map files, walls & pathfinding done (`SPRINT_3M.md` PR 2): `Maps/*.json` text grids with spawns (`MapCatalog`), presets' `map`, the GM's map picker (`GET /api/maps`, `StartEncounter(joinCode, mapId)`), the terrain snapshotted into Redis / `Encounter.MapId` / `MapDto`, and one `Pathfinder` (8 directions, no corner cutting, round walls, standing enemies and bodies, through allies) in the resolver, `PlanValidator`, `EnemyAi` and the client, whose TypeScript twin is pinned by `contracts/pathfinding-cases.json`. **Farmstead** Quick Battle. Line of sight is PR 3.*
 
 Delivers: A **map** has a terrain layer, authored as a text grid (e.g. `#` wall, `.` floor), so maps are easy to write by hand and double as test fixtures. Maps are JSON files in the server (like battle presets) that a preset references; the GM picks one when starting an encounter.
 

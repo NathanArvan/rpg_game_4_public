@@ -2,18 +2,19 @@
   // SPRINT_3M B2: nobody ends a move on someone else's cell. Hero1 passes into Friend1's cell and is blocked by the
   // goblin just beyond it: it backs up to the last free cell. Hero2's destination is taken by Friend2 a step earlier:
   // Friend2 got there first, so Hero2 backs up one cell. Both are reported as blocked by the friend.
+  // 3M PR 2: the goblin steps in front of Hero1 during the tick (one standing there already would be walked around).
   "description": "Movement: a move that would end on an ally's cell ends on the last free cell instead",
   "combatants": [
     { "id": "Hero1",   "side": "party", "at": [0, 0] },
     { "id": "Friend1", "side": "party", "at": [2, 0] },
-    { "id": "Goblin",  "side": "enemy", "at": [3, 0] },
+    { "id": "Goblin",  "side": "enemy", "at": [4, 1] },
     { "id": "Hero2",   "side": "party", "at": [0, 6] },
     { "id": "Friend2", "side": "party", "at": [5, 6] }
   ],
-  "plans": { "Hero1": ["move 4,0"], "Hero2": ["move 3,6"], "Friend2": ["move 3,6"] },
+  "plans": { "Goblin": ["move 3,0"], "Hero1": ["move 4,0"], "Hero2": ["move 3,6"], "Friend2": ["move 3,6"] },
   "dice": [],
   "expect": {
-    "positions": { "Hero1": [1, 0], "Friend1": [2, 0], "Hero2": [2, 6], "Friend2": [3, 6] },
+    "positions": { "Goblin": [3, 0], "Hero1": [1, 0], "Friend1": [2, 0], "Hero2": [2, 6], "Friend2": [3, 6] },
     "events": [
       "t1 Hero1 moves to 1,0 (blocked by Friend1)",
       "t1 Hero2 moves to 2,6 (blocked by Friend2)",

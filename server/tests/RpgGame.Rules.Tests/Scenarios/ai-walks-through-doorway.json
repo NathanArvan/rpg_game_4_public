@@ -1,0 +1,23 @@
+{
+  // SPRINT_3M M23: the AI walks by path: out of its room through the doorway (not into the wall), and strikes with the
+  // AP left because the walk ends next to the hero.
+  "description": "AI: a goblin comes out through the doorway",
+  "terrain": [
+    "#########",
+    "#...#...#",
+    "#.......#",
+    "#...#...#",
+    "#########"
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [1, 3] },
+    { "id": "Goblin", "side": "enemy", "at": [6, 1] }
+  ],
+  "plans": { "Goblin": ["ai"] },
+  "dice": [5],
+  "expect": {
+    "plans": { "Goblin": ["move 2,3", "melee Hero"] },
+    "positions": { "Goblin": [2, 3] },
+    "paths": { "Goblin": [[6, 1], [5, 2], [4, 2], [3, 2], [2, 3]] }
+  }
+}
