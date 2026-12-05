@@ -2,7 +2,7 @@
 
 > **Purpose:** Implementation guide for Phase 3M (slices 3M.1, 3M.2, 3M.5, 3M.3, 3M.4). Hand this to Claude Code alongside `CLAUDE.md`. Unlike the 3B sprint docs, this one covers a whole **phase**: the five slices share one map model, one pathfinder and one line-of-sight function, and each slice extends what the one before it built. It also opens with a small movement fix that doesn't need any map work (PR 0: allies pass through each other, and nobody ever ends up sharing a cell). The decisions are below (B1–B5 for that fix, M1–M24 for the maps). Settle the ones marked **to confirm** before the PR that needs them, then treat them as locked and note any change made during implementation here, as `SPRINT_3B3.md`, `SPRINT_3B4.md` and `SPRINT_3B6.md` did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3M). Elevation details come from `ELEVATION.md` (locked by M21), ley points from the design spike `LEY_LINES.md` (locked 2026-12-05).
 >
-> **Status:** ⬜ Not started. All decisions except M15–M19 were locked on 2026-11-26 (✅ marks the ones chosen explicitly; everything else was accepted as written). M15–M19 were rewritten from the ley points design spike on 2026-12-05; six implementation details in them, (a)–(f), are marked **to confirm** before PR 4.
+> **Status:** ⬜ Not started. All decisions except M15–M19 were locked on 2026-11-26 (✅ marks the ones chosen explicitly; everything else was accepted as written). M15–M19 were rewritten from the ley points design spike and locked on 2026-12-05, including the six implementation details (a)–(f) (all as recommended). Every decision in this doc is now locked.
 >
 > **Goal:** The battlefield becomes part of the tactics. Maps can be bigger than the screen, with pan, zoom and a camera that follows playback. Maps are hand-written text grids with **walls** that block movement and sight, so movement becomes real **pathfinding** and ranged attacks need **line of sight**. Maps carry **ley points**: cells where ley energy surfaces, which strengthen whoever stands on them in the way their **ley affinities** say. Floor cells have **terrain types** that cost more to cross or block sight. Cells have a **height**: slopes cost more to climb, cliffs can't be crossed, and high ground gives an edge in a fight. The enemy AI copes with all of it at a basic level. Each piece can be tried in a new Quick Battle on its own map.
 
@@ -32,7 +32,7 @@
 
 ## Decisions
 
-All decisions except M15–M19 are locked (2026-11-26). ✅ **Decided** marks the ones chosen explicitly; the rest were accepted as written. M15–M19 come from the locked ley points spike (2026-12-05), with (a)–(f) **to confirm**.
+All decisions except M15–M19 are locked (2026-11-26). ✅ **Decided** marks the ones chosen explicitly; the rest were accepted as written. M15–M19 come from the locked ley points spike and were locked on 2026-12-05, with (a)–(f) decided as recommended.
 
 ### Movement blocking (PR 0, before 3M.1)
 
@@ -153,7 +153,7 @@ Canvas rather than a pre-rendered SVG: SVG with 3,600 rects is another DOM tree 
 - **Rules:** a new immutable **`BattleMap`** (`Map.cs`): `Width`, `Height`, the terrain grid, and `IsWall(p)` / `InBounds(p)` / (from PR 5) `TerrainAt(p)` / (from PR 6) `HeightAt(p)`; `BattleMap.Open(w, h)` for a blank map. `EncounterState` gains `BattleMap Map`; `GridWidth` / `GridHeight` stay as properties forwarding to it, so most call sites don't change. The resolver and the AI never read a file.
 - **Redis:** `encounter:map:{encounterId}` gains `mapId` (null for a blank map) and `terrain` (the row strings), copied from the map file when the encounter starts. Retuning a map file never changes a running encounter (same idea as profile snapshots). The roadmap's 3M.2 Redis contract.
 - **Postgres:** `Encounter.MapId` (nullable string), migration **`AddEncounterMap`** (a real column this time, not snapshot-only). It records which map was used; the map itself lives in Redis for the encounter's lifetime.
-- **Wire:** `MapDto` gains every map field of the phase now, so `EncounterStarted` changes once (as 3B.3 / 3B.6 did): `MapId?`, `MapName?`, `Terrain` (rows), `TerrainTypes` (PR 2: floor and wall; filled out in PR 5), `Heights?` (PR 6), `LeyPoints[]` (and `Aspects`, M15 (a)) (PR 4). Empty or null until their PR.
+- **Wire:** `MapDto` gains every map field of the phase now, so `EncounterStarted` changes once (as 3B.3 / 3B.6 did): `MapId?`, `MapName?`, `Terrain` (rows), `TerrainTypes` (PR 2: floor and wall; filled out in PR 5), `Heights?` (PR 6), `LeyPoints[]` and `Aspects` (PR 4). Empty or null until their PR.
 
 #### M7. Where maps come from ✅ Decided
 
@@ -239,7 +239,7 @@ For melee, line of sight only ever matters in one case: two diagonal neighbours 
 
 > **Locked from the design spike** `docs/design/LEY_LINES.md` (locked 2026-12-05), which has the reasons; M15–M19 turn it into implementation decisions. Ley points and resonance are one concept: a ley point is a set of cells with a power and an optional aspect, and each combatant's **ley affinities** decide what Channeling one does for it. Map-wide resonance, `resonanceScaling`, `resonanceBonus` and `leyBonus` are gone.
 >
-> **To confirm** (implementation details the spike didn't settle; each has a recommendation): **(a)** aspects as a code list or a data file (M15); **(b)** what `healingDone` and `cooldownReduction` cover (M17); **(c)** Ravager on opportunity attacks and Brace (M17); **(d)** how the Channeling bonus is reported (M18); **(e)** where `requiresChanneling` checks the position at planning (M18); **(f)** whether 3M.5 ships an ability that requires Channeling (M19).
+> **Decided 2026-12-05** (implementation details the spike didn't settle; all as recommended, ✅ in the text): **(a)** aspects as a code list or a data file (M15); **(b)** what `healingDone` and `cooldownReduction` cover (M17); **(c)** Ravager on opportunity attacks and Brace (M17); **(d)** how the Channeling bonus is reported (M18); **(e)** where `requiresChanneling` checks the position at planning (M18); **(f)** whether 3M.5 ships an ability that requires Channeling (M19). (b) is "fine for now": revisit if Mender or Adept feel off in play.
 
 #### M15. Map data: ley points
 
@@ -257,7 +257,7 @@ Map files gain (`LEY_LINES.md` §4):
 - `MapCatalog` validates: unique ids, power, a known aspect, `radius` for areas, at least two waypoints for lines, cells on the map, at least one floor cell per ley point. Ley points **may overlap** (the old "areas don't overlap" rule is gone).
 - **Compiled per cell** (`LEY_LINES.md` §3.1): the cell's `power` is the highest of any ley point there; its `aspects` are each aspect there with its power. Same aspect or raw + raw: the stronger wins (ties: first listed). Opposed aspects (life ↔ death, holy ↔ unholy, order ↔ chaos, flame ↔ water, wood ↔ metal, stone ↔ wind): the stronger wins and the other isn't there. Different, non-opposed aspects: both stay. Rules: `BattleMap.LeyPoints` (`LeyPoint(Id, Power, Aspect?, Cells)`, cells expanded at load) and `BattleMap.LeyAt(p)` → `LeyCell(Power, Aspects)` or null, built once per `BattleMap`. The client mirrors it in `rules/ley-field.ts`, pinned by a shared fixture `contracts/ley-field-cases.json` (each shape, staircase lines, walls skipped, the three overlap cases) like the pathfinding and sight fixtures.
 - Copied into `encounter:map:{encounterId}` as `leyPoints` (the list, shapes as authored) and sent on `MapDto.LeyPoints` (M6; there is no `Resonance` field). The list is the source of truth everywhere, so 3D.4 only ever changes it.
-- **To confirm (a): aspects as code or data.** Recommendation: a fixed list in Rules (`RulesConfig.Aspects`: the twelve names and the opposed pairs), sent once on `MapDto.Aspects` so the client compiles overlaps from the server's table, for the same reasons as M20's terrain list. It becomes a catalog file in 3D.4, when aspects gain effects of their own (`LEY_LINES.md` §10.2). Alternative: `Ley/aspects.json` now. `AbilityCatalog`'s tag list reads the same twelve (`shadow` removed; no ability uses it).
+- ✅ **Decided (a): aspects as code or data.** A fixed list in Rules (`RulesConfig.Aspects`: the twelve names and the opposed pairs), sent once on `MapDto.Aspects` so the client compiles overlaps from the server's table, for the same reasons as M20's terrain list. It becomes a catalog file in 3D.4, when aspects gain effects of their own (`LEY_LINES.md` §10.2). `AbilityCatalog`'s tag list reads the same twelve (`shadow` removed; no ability uses it).
 - Ley points are public and visible through fog (3C.1).
 
 #### M16. Channeling: a derived condition, worked out from where you stand
@@ -274,23 +274,23 @@ Map files gain (`LEY_LINES.md` §4):
 - **Starting six** (all +1 per power, tuned later): Ravager (melee damage), Marksman (ranged accuracy), Adept (cooldown reduction), Mender (healing done), Warden (Dodge), Strider (movement).
 - **Profiles:** `leyAffinities` (list of ids, default none) in `profiles.json` and as a battle-preset override; the same id twice is rejected. Snapshot on `EncounterCombatant.Profile` (`CombatProfileValues.LeyAffinities`, full copies like abilities; null = none), migration **`AddLeyPoints`** (model snapshot only, shared with M18). Rules: `CombatProfile.Affinities`. Shipped: Bruiser and Brute Ravager, Scout Marksman, Skirmisher Mender, Grunt none. No existing preset has ley points, so nothing changes in them.
 - **Several affinities:** each is multiplied by the power and the results are added (two affinities changing the same thing add up). Total cooldown reduction is capped at `RulesConfig.MaxLeyCooldownReduction` = 2; a cooldown never goes below 1.
-- **To confirm (b): what the two new modifiers cover.** Recommendation: `healingDone` adds to each `HealEffect` of an ability (Mend), once per heal, not to periodic healing (Regenerating) or Stabilize. `cooldownReduction` applies to any ability with a cooldown whose tick is reached while Channeling, prepared reactions included (their cooldown starts then too); `AbilityUse.CooldownReduction` carries it to the end-of-round cooldown step.
-- **To confirm (c): Ravager on reactions.** Recommendation: yes. "Melee damage" applies to every melee attack the Ravager makes, opportunity attacks and Brace included, at the step they fire. It makes a Ravager on a ley point dangerous to walk past, which suits a brawler holding ground.
+- ✅ **Decided (b): what the two new modifiers cover.** `healingDone` adds to each `HealEffect` of an ability (Mend), once per heal, not to periodic healing (Regenerating) or Stabilize. `cooldownReduction` applies to any ability with a cooldown whose tick is reached while Channeling, prepared reactions included (their cooldown starts then too); `AbilityUse.CooldownReduction` carries it to the end-of-round cooldown step.
+- ✅ **Decided (c): Ravager on reactions.** Yes. "Melee damage" applies to every melee attack the Ravager makes, opportunity attacks and Brace included, at the step they fire. It makes a Ravager on a ley point dangerous to walk past, which suits a brawler holding ground.
 
 #### M18. Aspects and `channeled` abilities
 
 - **`channeled`** (optional on an ability): `{ "minPower": n, "aspect"?: "flame", "effects": [ … ] }`. When the ability resolves and its user is Channeling with a power for that action (M16) of at least `minPower`, and the cell has that aspect if one is given, its `effects` resolve too, as the ability's own do (an `apply_condition` in the Effects phase, `requiresHit` as written). Rules: `AbilityDefinition.Channeled`.
 - **`requiresChanneling`** (flag): the ability only does anything while Channeling; its main effects go in the `channeled` block (`AbilityCatalog` rejects the flag without one). At resolution, not Channeling → wasted (`WastedReason.NotChanneling`, wire `not_channeling`, feed "… isn't on a ley point"), cooldown still starts. At planning `PlanValidator` rejects it unless its user would be on a ley cell: new shared rows in `contracts/plan-validation-cases.json`, message "{Ability} needs its user on a ley point".
-- **To confirm (e): which cell planning checks.** Recommendation: where the moves queued **before** the ability end (moves after it don't matter; it resolves in its own tick, after that tick's movement). The spike said "the queue ends on a ley cell"; this is the precise version.
+- ✅ **Decided (e): which cell planning checks.** Where the moves queued **before** the ability end (moves after it don't matter; it resolves in its own tick, after that tick's movement). The spike said "the queue ends on a ley cell"; this is the precise version.
 - **`resonanceScaling` is removed** from `AbilityCatalog` and `abilities.json` (it was never stored). `channeled` condition copies are snapshotted like `apply_condition`'s, in the same `AddLeyPoints` migration.
-- **To confirm (d): how the bonus is reported.** Recommendation: compute it through `ConditionMath` (M16) but report Channeling's share in its own fields, following M22: `AttackRoll.ChannelingAccuracy` / `ChannelingDodge`, `AttackOutcome.ChannelingDamage`, `HealOutcome.ChannelingHealing`, the cooldown cut on `AbilityUse`. The feed adds "(+3 channeling)" and the timeline "(+3 Channeling)" only when non-zero, and the existing "(+n from conditions)" text excludes it, so existing strings stay byte-for-byte. Alternative: let it fall into "(+n from conditions)" with no new fields (cheaper, but the player can't tell the ley point did it).
+- ✅ **Decided (d): how the bonus is reported.** Compute it through `ConditionMath` (M16) but report Channeling's share in its own fields, following M22: `AttackRoll.ChannelingAccuracy` / `ChannelingDodge`, `AttackOutcome.ChannelingDamage`, `HealOutcome.ChannelingHealing`, the cooldown cut on `AbilityUse`. The feed adds "(+3 channeling)" and the timeline "(+3 Channeling)" only when non-zero, and the existing "(+n from conditions)" text excludes it, so existing strings stay byte-for-byte.
 - Feed lines don't name Channeling every tick (it would be noise); the suffixes say it.
 
 #### M19. Content for 3M.5
 
 - `firebolt`: `resonanceScaling` → `"channeled": { "minPower": 3, "aspect": "flame", "effects": [ { "kind": "apply_condition", "condition": "burning", "duration": 2, "requiresHit": true } ] }` (it already sets Burning for 1; on strong flame energy the burn lasts longer). A flame 2 ley point counts as 3 for it.
 - `mend`: `"tags"` gains `life`; `"channeled": { "minPower": 3, "aspect": "life", "effects": [ { "kind": "apply_condition", "condition": "regenerating", "duration": 1 } ] }`.
-- **To confirm (f): a `requiresChanneling` ability.** Recommendation: ship one so the flag is used in play, **Ley Burst** (2 AP, cooldown 3, `auto`, every enemy within 1, d6 + 2, tags `spell`; `requiresChanneling`, `minPower: 1`), given in the Quick Battle only. Alternative: build the flag and test it in scenarios only.
+- ✅ **Decided (f): a `requiresChanneling` ability.** Ship one so the flag is used in play, **Ley Burst** (2 AP, cooldown 3, `auto`, every enemy within 1, d6 + 2, tags `spell`; `requiresChanneling`, `minPower: 1`), given in the Quick Battle only.
 - A **Wellspring** map (24×18): `heart`, a raw power-3 point in the middle; `forge`, a flame power-2 area near the enemy side; `grove`, a life power-2 area near the party side that a water power-1 `stream` line runs through (the non-opposed overlap); a short death line crossing the grove's edge (the opposed overlap). A **Ley Points** Quick Battle on it: Bruiser (Ravager), Scout (Marksman, Firebolt) and Skirmisher (Mender + Strider, to show two affinities; Mend, Ley Burst) against a goblin Shaman (Grunt with Adept and Mend), a goblin Firestarter (Grunt with Adept and Firebolt), a Brute (Ravager) and Grunts (none). Warden is given to someone in a scenario rather than the preset.
 
 ### Terrain types (3M.3)
@@ -365,7 +365,7 @@ The scenario format (`Scenarios/README.md`) gains the map file's fields: `terrai
 ## Order of work
 
 1. **Lock the design decisions in this doc** ✅ done 2026-11-26 (all but M15–M19).
-2. **Design spike: ley points.** ✅ done 2026-12-05 (`LEY_LINES.md`); M15–M19 and PR 4 rewritten from it. Confirm (a)–(f) before PR 4.
+2. **Design spike: ley points.** ✅ done 2026-12-05 (`LEY_LINES.md`); M15–M19 and PR 4 rewritten from it. (a)–(f) decided the same day.
 3. **PR 0**: allies pass, no stacking.
 4. **PRs 1–6**, in order.
 
@@ -541,20 +541,20 @@ A `fix/` PR (e.g. `fix/ally-pass-through`), independent of the map work. Rules-h
 
 ### Rules
 
-- `BattleMap.LeyPoints` (`LeyPoint(Id, Power, Aspect?, Cells)`) and `LeyAt(p)` → `LeyCell(Power, Aspects)` with the overlap rules (M15); `RulesConfig.Aspects` (names + opposed pairs, if (a) goes that way) and `MaxLeyCooldownReduction = 2`.
+- `BattleMap.LeyPoints` (`LeyPoint(Id, Power, Aspect?, Cells)`) and `LeyAt(p)` → `LeyCell(Power, Aspects)` with the overlap rules (M15); `RulesConfig.Aspects` (names + opposed pairs, sent on `MapDto.Aspects`) and `MaxLeyCooldownReduction = 2`.
 - `AffinityDefinition` (`perPower` modifiers + `CooldownReduction`, `HealingDone`); `CombatProfile.Affinities`.
 - `RoundContext.Channeling` (combatantId → `LeyCell`), recomputed after each tick's Movement phase and at each movement step (M16). The derived `channeling` condition joins what `ConditionMath` reads; the offensive part uses the action's power (aspect +1), the defensive part and budgets the cell's power. Budgets from start-of-round positions in `EffectiveMovementRange` / `EffectiveMaxAp`.
 - `healingDone` on heal effects, `cooldownReduction` on `AbilityUse` and the end-of-round cooldown step (cap 2, min 1) (M17, (b)).
 - `AbilityDefinition.Channeled` (`MinPower`, `Aspect?`, `Effects`) and `RequiresChanneling`; `WastedReason.NotChanneling`; `PlanValidator` rule (M18, (e)).
-- Remove the `resonanceBonus` / `leyBonus` slots; Channeling's share reported as `AttackRoll.ChannelingAccuracy` / `ChannelingDodge`, `AttackOutcome.ChannelingDamage`, `HealOutcome.ChannelingHealing` (if (d) goes that way).
+- Remove the `resonanceBonus` / `leyBonus` slots; Channeling's share reported as `AttackRoll.ChannelingAccuracy` / `ChannelingDodge`, `AttackOutcome.ChannelingDamage`, `HealOutcome.ChannelingHealing`.
 - `EnemyAi` (M23, PR 4): ley tie-break; uses `channeled` abilities when they'd trigger and `requiresChanneling` ones only from a ley cell.
 
 ### Server
 
 - `Ley/affinities.json` + `AffinityCatalog`; `CombatProfileCatalog` resolves `leyAffinities`; `BattlePresetCatalog` accepts the override; `CombatProfileMapping` maps them. Migration `AddLeyPoints` (model snapshot only).
-- `MapCatalog`: `leyPoints` (M15 validation). Redis map entry and `MapDto` carry `LeyPoints` (and `Aspects`); `ResolutionService` carries them through when it rewrites the map entry.
+- `MapCatalog`: `leyPoints` (M15 validation). Redis map entry and `MapDto` carry `LeyPoints` and `Aspects`; `ResolutionService` carries them through when it rewrites the map entry.
 - `AbilityCatalog`: `channeled` / `requiresChanneling` replace `resonanceScaling`; aspect list without `shadow`; `AbilityMapping.ToRules`.
-- `abilities.json`: Firebolt, Mend (and Ley Burst) as in M19. `profiles.json`: affinities as in M17.
+- `abilities.json`: Firebolt, Mend and Ley Burst as in M19. `profiles.json`: affinities as in M17.
 - `PlanningService` passes the map to `PlanValidator` for `requiresChanneling`; planning rows' effective `movementRange` / `maxAp` include Channeling.
 - Feed: the "(+n channeling)" suffix and the `not_channeling` wasted line (M18, (d)).
 - Hub: `AttackResult` / `HealResult` gain the Channeling fields; `CombatantDto` / `PlanningCombatantDto` gain `leyAffinities` (name, description, per-power modifiers, for tooltips); `AbilityDto` gains `channeled` and `requiresChanneling`. `npm run contracts:hub`; `ContractShape` updated.
