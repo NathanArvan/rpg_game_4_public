@@ -1,0 +1,22 @@
+{
+  // SPRINT_3M M21 #6, #7 (3M PR 6): one level apart is still melee reach, so stepping away from a goblin up a slope
+  // provokes; its opportunity attack strikes from higher ground (+2: an 8 hits).
+  "description": "Height: an opportunity attack down a slope, with the high-ground bonus",
+  "grid": [4, 3],
+  "heights": [
+    "0010",
+    "0010",
+    "0010"
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [1, 1] },
+    { "id": "Goblin", "side": "enemy", "at": [2, 1] }
+  ],
+  "plans": { "Hero": ["move 0,1"] },
+  "dice": [8, 3],
+  "expect": {
+    "positions": { "Hero": [0, 1] },
+    "hp": { "Hero": 17 },
+    "events": ["t1 Hero moves to 0,1", "t1 s1 Goblin opportunity Hero: hit 3 (+2 high ground)"]
+  }
+}

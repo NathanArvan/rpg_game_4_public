@@ -209,6 +209,17 @@
   line-height: 14px;
   text-align: center;
 }
+/* High ground (3M PR 6): the planner would attack this target from above (+2 to hit). */
+.high-ground-badge {
+  position: absolute;
+  top: -7px;
+  left: -5px;
+  font-size: 11px;
+  line-height: 1;
+  color: #2e7d32;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+  pointer-events: none;
+}
 .token.selected-token { outline: 3px solid #ffd54f; outline-offset: 1px; }
 /* Conditions (3B.4): a row of small dots above the token, red for harmful, blue for beneficial. */
 .token-conditions {

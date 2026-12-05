@@ -25,7 +25,7 @@ public class PathfinderTests
     public void SharedCase(string name)
     {
         var c = SharedCases.Value.Cases.Single(x => x.Name == name);
-        var map = c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(c.Grid![0], c.Grid[1]);
+        var map = (c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(c.Grid![0], c.Grid[1])).WithHeights(c.Heights);
         var bodies = (c.Bodies ?? []).Select(Cell).ToHashSet();
         var obstacles = new PathObstacles(
             (c.Blocked ?? []).Select(Cell).ToHashSet(),
@@ -54,6 +54,9 @@ public class PathfinderTests
             RulesConfig.Terrain.Select(t => new TerrainRow(t.Code.ToString(), t.Name, t.MoveCost, t.BlocksMovement, t.BlocksSight)),
             file.TerrainTypes);
         Assert.Equal(RulesConfig.BodyMoveCost, file.BodyMoveCost);
+        // The elevation numbers (SPRINT_3M M21) the client's pathfinder and planning previews use.
+        Assert.Equal(new ElevationRow(RulesConfig.SlopeUpCost, RulesConfig.MaxMeleeHeightDifference,
+            RulesConfig.HighGroundAccuracy, RulesConfig.MaxHeightRangeBonus), file.Elevation);
     }
 
     [Fact]
@@ -136,9 +139,11 @@ public class PathfinderTests
 
     private sealed record Case(
         string Name, List<string>? Terrain, int[]? Grid, int[] From, int[] To, List<int[]>? Blocked, List<int[]>? NoEnd,
-        List<int[]>? Bodies, string? Mode, List<int[]>? Path, int? Cost);
+        List<int[]>? Bodies, string? Mode, List<int[]>? Path, int? Cost, List<string>? Heights = null);
 
-    private sealed record TerrainFile(List<TerrainRow> TerrainTypes, int BodyMoveCost);
+    private sealed record TerrainFile(List<TerrainRow> TerrainTypes, int BodyMoveCost, ElevationRow Elevation);
+
+    private sealed record ElevationRow(int SlopeUpCost, int MaxMeleeHeightDifference, int HighGroundAccuracy, int MaxHeightRangeBonus);
 
     private sealed record TerrainRow(string Code, string Name, int? MoveCost, bool BlocksMovement, bool BlocksSight);
 }

@@ -292,7 +292,7 @@ public class ResolutionService(
             a.TargetHpAfter, a.TargetDefeated, a.Wasted,
             feedText,
             a.Roll is { } r ? new AttackRollDto(r.D20, r.Accuracy, r.TargetDodge, r.ConditionAccuracy, r.ConditionDodge, r.ReactionDodge,
-                r.ChannelingAccuracy, r.ChannelingDodge) : null,
+                r.ChannelingAccuracy, r.ChannelingDodge, r.HeightAccuracy) : null,
             RulesWireMapping.ToWire(a.WastedReason),
             RulesWireMapping.ToWire(a.TargetStatus),
             a.FinishingBlow,

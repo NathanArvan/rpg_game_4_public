@@ -2,7 +2,8 @@ namespace RpgGame.Rules;
 
 /// <summary>
 /// Line of sight (SPRINT_3M M13): a straight segment from the centre of one cell to the centre of another, blocked by
-/// any cell that <see cref="BattleMap.BlocksSight"/> whose interior it passes through. The two end cells never block.
+/// any cell that <see cref="BattleMap.BlocksSight"/>, or that is taller than both ends (SPRINT_3M M21 #10), whose interior
+/// it passes through. The two end cells never block.
 /// Where the segment passes exactly through a grid corner, the two cells that only touch that corner block only if
 /// both of them do: you can see diagonally past one wall corner, not between two walls that meet at a corner.
 /// </summary>
@@ -20,7 +21,10 @@ public static class LineOfSight
     public static bool Clear(BattleMap map, GridPosition a, GridPosition b)
     {
         ArgumentNullException.ThrowIfNull(map);
-        if (a == b || !map.HasSightBlockers) return true;
+        if (a == b || (!map.HasSightBlockers && !map.HasHeights)) return true;
+        // Higher ground (SPRINT_3M M21 #10): a cell taller than both ends blocks, like a wall. Symmetric in a and b.
+        int eye = Math.Max(map.HeightAt(a), map.HeightAt(b));
+        bool Blocks(GridPosition p) => map.BlocksSight(p) || map.HeightAt(p) > eye;
 
         // Doubled coordinates: centres are odd, grid lines even.
         long ax = 2L * a.X + 1, ay = 2L * a.Y + 1;
@@ -38,7 +42,7 @@ public static class LineOfSight
             for (int x = minX; x <= maxX; x++)
             {
                 if ((x == a.X && y == a.Y) || (x == b.X && y == b.Y)) continue;
-                if (!map.BlocksSight(new GridPosition(x, y))) continue;
+                if (!Blocks(new GridPosition(x, y))) continue;
                 long s1 = Side(2L * x, 2L * y), s2 = Side(2L * x + 2, 2L * y);
                 long s3 = Side(2L * x, 2L * y + 2), s4 = Side(2L * x + 2, 2L * y + 2);
                 long lo = Math.Min(Math.Min(s1, s2), Math.Min(s3, s4));
@@ -61,7 +65,7 @@ public static class LineOfSight
                 var (s1, s2) = sameSign
                     ? (new GridPosition(px, py - 1), new GridPosition(px - 1, py))
                     : (new GridPosition(px - 1, py - 1), new GridPosition(px, py));
-                if (map.BlocksSight(s1) && map.BlocksSight(s2)) return false;
+                if (Blocks(s1) && Blocks(s2)) return false;
             }
         }
         return true;

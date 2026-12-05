@@ -198,7 +198,7 @@ public static class PlanValidator
             // Along the map's path to the target, until in reach (on an open map: distance − reach), stopping before a
             // step the cap can't pay for.
             var path = Pathfinder.Path(map, from, targetAt) ?? [from];
-            int toReach = path.FindIndex(c => c.ChebyshevDistanceTo(targetAt) <= config.MeleeReach);
+            int toReach = path.FindIndex(c => Elevation.InMeleeReach(map, c, targetAt, config.MeleeReach)); // heights count (M21 #7)
             int last = toReach < 0 ? 0 : toReach, at = 0;
             steps = 0;
             while (at < last)

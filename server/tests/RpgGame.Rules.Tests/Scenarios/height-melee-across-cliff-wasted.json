@@ -1,0 +1,18 @@
+{
+  // SPRINT_3M M21 #7 (3M PR 6): melee needs the two cells at most one level apart as well as reach. The hero below the
+  // goblin's ledge (two levels) can't reach it: wasted, no roll. The knight on the slope side (one level below) can.
+  "description": "Height: no melee up a cliff; up a slope is fine",
+  "grid": [3, 1],
+  "heights": ["021"],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0] },
+    { "id": "Goblin", "side": "enemy", "at": [1, 0] },
+    { "id": "Knight", "side": "party", "at": [2, 0] }
+  ],
+  "plans": { "Hero": ["melee Goblin"], "Knight": ["melee Goblin"] },
+  "dice": [12, 5],
+  "expect": {
+    "hp": { "Goblin": 15 },
+    "events": ["t1 Hero melee Goblin: wasted out_of_melee_reach", "t1 Knight melee Goblin: hit 5"]
+  }
+}

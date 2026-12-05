@@ -329,6 +329,8 @@ const fromConditions = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} 
 const fromParry = (n: number) => n === 0 ? '' : ` (+${n} Parry)`;
 /** The part from standing on a ley point (3M.5, SPRINT_3M M18 (d)): " (+3 Channeling)"; nothing when there's none. */
 const fromChanneling = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} Channeling)`;
+/** The part from attacking from higher ground (3M PR 6, SPRINT_3M M22): " (+2 high ground)"; nothing when there's none. */
+const fromHeight = (n: number) => n === 0 ? '' : ` (+${n} high ground)`;
 
 /**
  * "Zara Forge → Goblin 1: rolled 13 + 3 = 16 vs dodge 12, hit for 5 (Goblin 1 now 12 HP)." Parts that
@@ -337,7 +339,8 @@ const fromChanneling = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} 
 export function attackDetail(name: string, a: AttackResult): string {
   const r = a.roll;
   const roll = r
-    ? `rolled ${r.d20} + ${r.accuracy}${fromConditions(r.conditionAccuracy ?? 0)}${fromChanneling(r.channelingAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
+    ? `rolled ${r.d20} + ${r.accuracy}${fromConditions(r.conditionAccuracy ?? 0)}${fromChanneling(r.channelingAccuracy ?? 0)}`
+      + `${fromHeight(r.heightAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
       + ` vs dodge ${r.targetDodge}${fromConditions(r.conditionDodge ?? 0)}${fromChanneling(r.channelingDodge ?? 0)}${fromParry(r.reactionDodge ?? 0)}, `
     : '';
   // An attack an Intercept took (3B.6 PR 3) names the interceptor as its target.

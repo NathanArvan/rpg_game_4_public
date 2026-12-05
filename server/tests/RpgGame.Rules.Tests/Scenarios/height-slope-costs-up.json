@@ -1,0 +1,29 @@
+{
+  // SPRINT_3M M21 #3 (3M PR 6): stepping up one level costs +1 movement point on top of the terrain; stepping down costs
+  // nothing extra. With 6 points the climber goes up the slope at x = 2 (2 points) and gets to x = 5; the walker on the
+  // bottom row comes down a slope (1 point) and gets to x = 6, as far as on the flat.
+  "description": "Height: a slope costs +1 going up and nothing extra going down",
+  "terrain": [
+    "........",
+    "########",
+    "........"
+  ],
+  "heights": [
+    "00111111",
+    "00000000",
+    "11000000"
+  ],
+  "combatants": [
+    { "id": "Climber", "side": "party", "at": [0, 0] },
+    { "id": "Walker",  "side": "party", "at": [0, 2] }
+  ],
+  "plans": { "Climber": ["move 7,0"], "Walker": ["move 7,2"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Climber": [5, 0], "Walker": [6, 2] },
+    "paths": {
+      "Climber": [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]],
+      "Walker": [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2]]
+    }
+  }
+}

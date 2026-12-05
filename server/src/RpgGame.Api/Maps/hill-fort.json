@@ -1,0 +1,61 @@
+{
+  // 3M PR 6 (SPRINT_3M M21): elevation, ELEVATION.md §8's hill fort enlarged. Goblins hold a plateau at height 2 (walled
+  // along its north and east sides) with a lookout tower at height 3. A slope ring at height 1 climbs to it from the south
+  // (rough ground on part of it: 2 movement + 1 for going up); the west face is a cliff, which can't be climbed or meleed
+  // across, but the goblins on its edge can shoot down it (+2 to hit, +1 range a level). A low ridge (x = 9) hides the
+  // field on either side of it from anyone standing below it; thickets give cover in the west.
+  // Heights: one digit per cell, 0–9; one level apart is a slope (+1 going up), two or more is a cliff.
+  // E2E (quick-battle.spec.ts): the Bruiser starts on the knoll (4,15), one level above (5,15), where the Sentry stands, so
+  // its melee shows "(+2 high ground)". Keep those cells as they are.
+  "id": "hill-fort",
+  "name": "Hill Fort",
+  "description": "A walled plateau with a lookout tower: slopes, a cliff face and a ridge.",
+  "terrain": [
+    "............................",
+    "............................",
+    "............................",
+    "...........T................",
+    "..............##########....",
+    "..............#........#....",
+    "......TT...............#....",
+    "......T................#....",
+    ".......................#....",
+    ".......................#....",
+    ".....,,................#....",
+    ".....,........#........#....",
+    ".......................#....",
+    "................,,,.........",
+    "............................",
+    ".........................,,.",
+    "............T.............,.",
+    "............................",
+    "............................",
+    "............................"
+  ],
+  "heights": [
+    "0000000000000000000000000000",
+    "0000000000000000000000000000",
+    "0000000000000000000000000000",
+    "0000000000000111111111111000",
+    "0000000000000122222222221000",
+    "0000000000000122222222221000",
+    "0000000000000022222233221000",
+    "0000000000000022222233221000",
+    "0000000000000022222222221000",
+    "0000000000000022222222221000",
+    "0000000001000022222222221000",
+    "0000000001000122222222221000",
+    "0000000001000122222222221000",
+    "0000000001000111111111111000",
+    "0001100001000000000000000000",
+    "0001100001000000000000000000",
+    "0000000001000000000000000000",
+    "0000000001000000000000000000",
+    "0000000001000000000000000000",
+    "0000000000000000000000000000"
+  ],
+  "spawns": {
+    "party": [[4, 15], [1, 17], [2, 19], [1, 14], [5, 18], [0, 19]],
+    "enemy": [[20, 6], [14, 8], [15, 12], [19, 12], [18, 9], [17, 6]]
+  }
+}

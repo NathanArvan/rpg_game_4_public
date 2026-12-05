@@ -143,6 +143,23 @@ public class RedisSessionStateTests(RedisFixture redis)
     }
 
     [Fact]
+    public async Task Map_keeps_its_heights()
+    {
+        // 3M.4 (SPRINT_3M M21): the map file's height rows are copied into the entry, and the Rules map is rebuilt with them.
+        var encounterId = RedisFixture.NewId();
+        var map = new MapEntry(5, 2, new Dictionary<string, Position> { ["c1"] = new(0, 0) }, [],
+            MapId: "hill", Terrain: [".....", "....."], Heights: ["01200", "00000"]);
+
+        await redis.State.SetMapAsync(encounterId, map);
+
+        var read = (await redis.State.GetMapAsync(encounterId))!;
+        Assert.Equal(map.Heights, read.Heights);
+        Assert.Equal(2, read.ToBattleMap().HeightAt(new RpgGame.Rules.GridPosition(2, 0)));
+        var json = (string)(await _db.StringGetAsync($"encounter:map:{encounterId}"))!;
+        Assert.Contains("\"heights\":[\"01200\",\"00000\"]", json);
+    }
+
+    [Fact]
     public async Task Map_keeps_its_ley_points_as_authored()
     {
         // 3M.5 (SPRINT_3M M15): the ley points are copied into the entry as authored (shapes, not cells), and the Rules map

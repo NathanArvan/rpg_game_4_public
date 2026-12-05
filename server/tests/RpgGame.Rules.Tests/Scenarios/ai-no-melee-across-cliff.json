@@ -1,0 +1,21 @@
+{
+  // SPRINT_3M M23 (3M PR 6): the AI's melee checks count heights. The goblin stands next to the hero, but the hero is on a
+  // ledge two levels up: no melee from there. It walks round to the slope at (3,1), one level below the hero, and attacks.
+  "description": "AI: no melee across a cliff; the goblin walks round to the slope",
+  "grid": [5, 3],
+  "heights": [
+    "00000",
+    "00210",
+    "00000"
+  ],
+  "combatants": [
+    { "id": "Goblin", "side": "enemy", "at": [1, 1] },
+    { "id": "Hero",   "side": "party", "at": [2, 1] }
+  ],
+  "plans": { "Goblin": ["ai"] },
+  "dice": [15, 4],
+  "expect": {
+    "positions": { "Goblin": [3, 1] },
+    "hp": { "Hero": 16 }
+  }
+}

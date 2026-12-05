@@ -3,7 +3,7 @@ import terrainFile from '../../../../../contracts/terrain-types.json';
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
 import { leyPointFromFile, makeAbility } from '../../testing/builders';
 import { compileLeyField, leyAt } from '../../rules/ley-field';
-import { blankGrid, gridFromTerrain, TerrainInfo } from '../../rules/pathfinder';
+import { blankGrid, gridFromTerrain, parseHeights, TerrainInfo } from '../../rules/pathfinder';
 
 /** The server's terrain table (3M PR 5), as MapDto.terrainTypes sends it. */
 const terrainTypes = (terrainFile as unknown as { terrainTypes: TerrainInfo[] }).terrainTypes;
@@ -26,6 +26,8 @@ interface SharedCase {
   conditions?: { name: string; movement?: number; ap?: number; blocks?: string[] }[];
   /** The map's terrain rows (3M.2); absent: the blank grid. */
   terrain?: string[];
+  /** Height rows (3M PR 6), the terrain's size; absent: flat. */
+  heights?: string[];
   /** Ley points (3M.5), as in a map file, and the planner's affinities (per power). */
   leyPoints?: Parameters<typeof leyPointFromFile>[0][];
   affinities?: { name: string; movement: number; ap: number }[];
@@ -121,6 +123,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         gridHeight: file.grid.height,
         terrain: c.terrain,
         terrainTypes,
+        heights: parseHeights(c.heights),
       });
 
       if (c.expect.error !== undefined) {

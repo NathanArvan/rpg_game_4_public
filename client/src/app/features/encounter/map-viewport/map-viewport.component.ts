@@ -63,6 +63,12 @@ export class MapViewportComponent implements AfterViewInit {
   /** The ley points compiled per cell, and as authored (3M.5): the canvas draws their glow. */
   readonly ley = input<LeyField>(EMPTY_LEY_FIELD);
   readonly leyPoints = input<readonly LeyPointSpec[]>([]);
+  /** Height of each cell by row (3M PR 6); null for a flat map. The canvas shades levels and draws cliffs and slopes. */
+  readonly heights = input<readonly (readonly number[])[] | null>(null);
+  /** The Heights overlay is showing each cell's level (view state, 3M PR 6). */
+  readonly showHeights = signal(false);
+  /** The map has heights (3M PR 6): the toolbar offers the Heights overlay. */
+  readonly hasHeights = computed(() => !!this.heights()?.some(row => row.some(h => h !== 0)));
   /** Where the user's combatants stand: framed at the start when the whole map doesn't fit. */
   readonly partyCells = input<Position[]>([]);
   /** Where the character being planned for stands: C and ◎ centre on it. */
@@ -126,6 +132,8 @@ export class MapViewportComponent implements AfterViewInit {
       this.board();
       this.terrain();
       this.ley();
+      this.heights();
+      this.showHeights();
       untracked(() => this.scheduleDraw());
     });
 
@@ -359,6 +367,7 @@ export class MapViewportComponent implements AfterViewInit {
     if (!ctx) return;
     drawMap(ctx, {
       width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain(), ley: this.ley(), leyPoints: this.leyPoints(),
+      heights: this.heights(), showHeights: this.showHeights(),
     }, this.camera(), view, this.palette, ratio);
   }
 }

@@ -8,6 +8,8 @@
       "nothing blocks the line from the centre of 'from' to the centre of 'to').",
       "The rules: a wall blocks when the line passes through its interior; the end cells never block; where the line passes",
       "exactly through a grid corner, the two cells that only touch that corner block only if both are walls.",
+      "3M PR 6: optional 'heights' rows (one digit 0-9 per cell): a cell taller than both ends blocks like a wall (the same corner",
+      "rule applies); walls block whatever the heights.",
       "A new sight rule: add rows here first."
   ],
   "cases": [
@@ -46,6 +48,16 @@
     {"name": "terrain: a chasm doesn't block sight", "terrain": [".....", "..x..", "....."], "from": [0, 1], "to": [4, 1], "clear": true},
     {"name": "terrain: deep water doesn't block sight", "terrain": ["..=.."], "from": [0, 0], "to": [4, 0], "clear": true},
     {"name": "terrain: shallow water and rough ground don't block sight", "terrain": [".~,."], "from": [0, 0], "to": [3, 0], "clear": true},
-    {"name": "terrain: standing in a thicket you see and are seen (end cells never block)", "terrain": ["T...T"], "from": [0, 0], "to": [4, 0], "clear": true}
+    {"name": "terrain: standing in a thicket you see and are seen (end cells never block)", "terrain": ["T...T"], "from": [0, 0], "to": [4, 0], "clear": true},
+    {"name": "height: a low ridge hides two cells below it", "terrain": ["....."], "heights": ["00100"], "from": [0, 0], "to": [4, 0], "clear": false},
+    {"name": "height: standing as high as the ridge sees over it", "terrain": ["....."], "heights": ["10100"], "from": [0, 0], "to": [4, 0], "clear": true},
+    {"name": "height: the far end as high as the ridge sees over it too", "terrain": ["....."], "heights": ["00101"], "from": [0, 0], "to": [4, 0], "clear": true},
+    {"name": "height: a tower sees into the valley over lower hills", "terrain": ["......"], "heights": ["302010"], "from": [0, 0], "to": [5, 0], "clear": true},
+    {"name": "height: behind a ridge from below, diagonally", "grid": [5, 3], "heights": ["00200", "00200", "00200"], "from": [0, 0], "to": [4, 2], "clear": false},
+    {"name": "height: from on top of the ridge you see both sides", "grid": [5, 3], "heights": ["00200", "00200", "00200"], "from": [2, 1], "to": [4, 2], "clear": true},
+    {"name": "height: walls block whatever the heights", "terrain": ["..#.."], "heights": ["33033"], "from": [0, 0], "to": [4, 0], "clear": false},
+    {"name": "height: two tall cells meeting at a corner block", "grid": [2, 2], "heights": ["01", "10"], "from": [0, 0], "to": [1, 1], "clear": false},
+    {"name": "height: one tall cell at a corner doesn't", "grid": [2, 2], "heights": ["01", "00"], "from": [0, 0], "to": [1, 1], "clear": true},
+    {"name": "height: high ends, a lower dip between, see each other", "terrain": ["....."], "heights": ["20002"], "from": [0, 0], "to": [4, 0], "clear": true}
   ]
 }

@@ -68,7 +68,8 @@ public class QuickBattleService(
             new List<string>(),
             MapId: preset.MapId,
             Terrain: preset.MapId is null ? null : preset.Terrain?.ToList(),
-            LeyPoints: preset.LeyPoints.Count == 0 ? null : preset.LeyPoints.Select(Maps.LeyPointFile.ToEntry).ToList());
+            LeyPoints: preset.LeyPoints.Count == 0 ? null : preset.LeyPoints.Select(Maps.LeyPointFile.ToEntry).ToList(),
+            Heights: preset.MapId is null ? null : preset.Heights?.ToList());
 
         var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp)).ToList();
         var encounterResult = await EncounterLaunch.PublishAsync(

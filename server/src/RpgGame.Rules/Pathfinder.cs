@@ -52,7 +52,8 @@ public sealed record PathObstacles(
 /// <see cref="PathObstacles.Blocked"/> cell. A diagonal step also needs both orthogonal cells it passes between to be
 /// enterable the same way (no corner cutting, M8).</para>
 /// <para><b>Cost</b> (<see cref="StepCost"/>): the entered cell's terrain cost (M20: floor 1, rough ground / water /
-/// thicket 2), plus <see cref="RulesConfig.BodyMoveCost"/> on a cell with a body; slopes (PR 6) change it there only.</para>
+/// thicket 2), plus <see cref="RulesConfig.BodyMoveCost"/> on a cell with a body, plus <see cref="RulesConfig.SlopeUpCost"/>
+/// going up a slope (M21); cliffs (2+ levels) can't be crossed or cut past.</para>
 /// <para><b>Ties</b> (M9): Dijkstra runs from the target (a distance-to-target field); the walk from the start takes, among
 /// the neighbours still on a cheapest path, the straight-line step <c>(sign dx, sign dy)</c> first, then the two steps
 /// that keep one axis of it, then the rest, each group clockwise from north. On an open map with nobody in the way that
@@ -67,10 +68,13 @@ public static class Pathfinder
     /// <summary>
     /// The cost of stepping from <paramref name="a"/> to its neighbour <paramref name="b"/> (SPRINT_3M M20): the terrain
     /// cost of the cell stepped into (the same for diagonal and cardinal steps), plus <see cref="RulesConfig.BodyMoveCost"/>
-    /// if a body lies there. Only meaningful for a step <see cref="CanStep"/> allows.
+    /// if a body lies there, plus <see cref="RulesConfig.SlopeUpCost"/> going one level up (M21). Only meaningful for a
+    /// step <see cref="CanStep"/> allows.
     /// </summary>
     public static int StepCost(BattleMap map, GridPosition a, GridPosition b, PathObstacles? obstacles = null) =>
-        (map.MoveCost(b) ?? 0) + (obstacles is not null && obstacles.Bodies.Contains(b) ? RulesConfig.BodyMoveCost : 0);
+        (map.MoveCost(b) ?? 0)
+        + (obstacles is not null && obstacles.Bodies.Contains(b) ? RulesConfig.BodyMoveCost : 0)
+        + (map.HeightAt(b) - map.HeightAt(a) == 1 ? RulesConfig.SlopeUpCost : 0); // up a slope (M21 #3)
 
     /// <summary>The total step cost of walking <paramref name="path"/> (its first cell is where the walk starts).</summary>
     public static int CostOf(BattleMap map, IReadOnlyList<GridPosition> path, PathObstacles? obstacles = null)
@@ -80,19 +84,26 @@ public static class Pathfinder
         return cost;
     }
 
-    /// <summary>Whether a single step from <paramref name="a"/> to the neighbouring <paramref name="b"/> is legal.</summary>
+    /// <summary>
+    /// Whether a single step from <paramref name="a"/> to the neighbouring <paramref name="b"/> is legal: <paramref name="b"/>
+    /// is enterable and not a cliff away (M21 #5); a diagonal step also needs both orthogonal cells it passes between to be
+    /// steppable from <paramref name="a"/> the same way (no corner cutting past walls, blockers or cliffs, ELEVATION.md §4.1).
+    /// </summary>
     public static bool CanStep(BattleMap map, GridPosition a, GridPosition b, PathObstacles? obstacles = null)
     {
         int dx = b.X - a.X, dy = b.Y - a.Y;
         if ((dx == 0 && dy == 0) || Math.Abs(dx) > 1 || Math.Abs(dy) > 1) return false;
         obstacles ??= PathObstacles.None;
-        if (!Enterable(map, b, obstacles)) return false;
+        if (!Steppable(map, a, b, obstacles)) return false;
         if (dx != 0 && dy != 0
-            && (!Enterable(map, new GridPosition(a.X + dx, a.Y), obstacles)
-                || !Enterable(map, new GridPosition(a.X, a.Y + dy), obstacles)))
+            && (!Steppable(map, a, new GridPosition(a.X + dx, a.Y), obstacles)
+                || !Steppable(map, a, new GridPosition(a.X, a.Y + dy), obstacles)))
             return false;
         return true;
     }
+
+    private static bool Steppable(BattleMap map, GridPosition from, GridPosition to, PathObstacles obstacles) =>
+        Enterable(map, to, obstacles) && Elevation.Edge(map, from, to) != EdgeKind.Cliff;
 
     private static bool Enterable(BattleMap map, GridPosition p, PathObstacles obstacles) =>
         map.IsPassable(p) && !obstacles.Blocked.Contains(p);

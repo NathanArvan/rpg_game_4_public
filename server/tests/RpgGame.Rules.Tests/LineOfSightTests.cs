@@ -23,7 +23,7 @@ public class LineOfSightTests
     public void SharedCase(string name)
     {
         var c = SharedCases.Value.Cases.Single(x => x.Name == name);
-        var map = c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(c.Grid![0], c.Grid[1]);
+        var map = (c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(c.Grid![0], c.Grid[1])).WithHeights(c.Heights);
         var from = new GridPosition(c.From[0], c.From[1]);
         var to = new GridPosition(c.To[0], c.To[1]);
         Assert.Equal(c.Clear, LineOfSight.Clear(map, from, to));
@@ -65,5 +65,5 @@ public class LineOfSightTests
 
     private sealed record CaseFile(List<Case> Cases);
 
-    private sealed record Case(string Name, List<string>? Terrain, int[]? Grid, int[] From, int[] To, bool Clear);
+    private sealed record Case(string Name, List<string>? Terrain, int[]? Grid, int[] From, int[] To, bool Clear, List<string>? Heights = null);
 }

@@ -39,6 +39,15 @@ export const BASIC_TERRAIN: readonly TerrainInfo[] = [
  */
 export const BODY_MOVE_COST = 1;
 
+/**
+ * Extra movement to step up one level (the server's RulesConfig.SlopeUpCost, SPRINT_3M M21 #3); two or more levels is a
+ * cliff. Pinned by contracts/terrain-types.json (`elevation`) and the shared pathfinding cases.
+ */
+export const SLOPE_UP_COST = 1;
+
+/** What lies between two neighbouring cells (ELEVATION.md §4): flat, a slope (one level) or a cliff (two or more). */
+export type EdgeKind = 'flat' | 'slope' | 'cliff';
+
 /** The battlefield: its size, terrain rows and the terrain table, as sent on the map (3M.2, 3M PR 5). */
 export interface BattleGrid {
   width: number;
@@ -47,6 +56,8 @@ export interface BattleGrid {
   terrain: readonly string[];
   /** The terrain table by code (the server's); absent: {@link BASIC_TERRAIN}. */
   types?: ReadonlyMap<string, TerrainInfo>;
+  /** Height level (0–9) by row then column (3M PR 6, `MapDto.heights`); absent or null: flat. */
+  heights?: readonly (readonly number[])[] | null;
 }
 
 const BASIC_TYPES: ReadonlyMap<string, TerrainInfo> = terrainTable(BASIC_TERRAIN);
@@ -60,21 +71,48 @@ export function terrainTable(types: readonly TerrainInfo[] | null | undefined): 
   return table;
 }
 
-/** A map with no walls: every cell floor. */
-export function blankGrid(width: number, height: number, types?: readonly TerrainInfo[] | null): BattleGrid {
-  return { width, height, terrain: [], types: types?.length ? terrainTable(types) : undefined };
+type Heights = readonly (readonly number[])[] | null | undefined;
+
+/** A map with no walls: every cell floor (at the given heights, if any). */
+export function blankGrid(width: number, height: number, types?: readonly TerrainInfo[] | null, heights?: Heights): BattleGrid {
+  return { width, height, terrain: [], types: types?.length ? terrainTable(types) : undefined, heights: heights?.length ? heights : null };
 }
 
-/** The map from its terrain rows (their size is the map's) and the server's terrain table. */
-export function gridFromTerrain(terrain: readonly string[], types?: readonly TerrainInfo[] | null): BattleGrid {
-  return { width: terrain[0]?.length ?? 0, height: terrain.length, terrain, types: types?.length ? terrainTable(types) : undefined };
+/** The map from its terrain rows (their size is the map's), the server's terrain table and the heights (3M PR 6). */
+export function gridFromTerrain(terrain: readonly string[], types?: readonly TerrainInfo[] | null, heights?: Heights): BattleGrid {
+  return {
+    width: terrain[0]?.length ?? 0, height: terrain.length, terrain,
+    types: types?.length ? terrainTable(types) : undefined, heights: heights?.length ? heights : null,
+  };
 }
 
 /** The map from its rows when it has any, else a blank `width` × `height` one. */
 export function gridFor(
   terrain: readonly string[] | null | undefined, width: number, height: number, types?: readonly TerrainInfo[] | null,
+  heights?: Heights,
 ): BattleGrid {
-  return terrain?.length ? gridFromTerrain(terrain, types) : blankGrid(width, height, types);
+  return terrain?.length ? gridFromTerrain(terrain, types, heights) : blankGrid(width, height, types, heights);
+}
+
+/** Height rows as digits ("0120", ELEVATION.md §8), the way map files and the shared fixtures write them. */
+export function parseHeights(rows: readonly string[] | null | undefined): number[][] | null {
+  return rows?.length ? rows.map(r => [...r].map(c => c.charCodeAt(0) - 48)) : null;
+}
+
+/** The height level of `p` (3M PR 6); a combatant stands on its cell. Off the map, or a flat map: 0. */
+export function heightAt(grid: BattleGrid, p: Cell): number {
+  return inBounds(grid, p) ? grid.heights?.[p.y]?.[p.x] ?? 0 : 0;
+}
+
+/** Whether any cell is above 0. */
+export function hasHeights(grid: BattleGrid): boolean {
+  return !!grid.heights?.some(row => row.some(h => h !== 0));
+}
+
+/** The edge between two neighbouring cells, from their height difference (SPRINT_3M M21 #2). */
+export function edgeKind(grid: BattleGrid, a: Cell, b: Cell): EdgeKind {
+  const d = Math.abs(heightAt(grid, a) - heightAt(grid, b));
+  return d === 0 ? 'flat' : d === 1 ? 'slope' : 'cliff';
 }
 
 export function inBounds(grid: BattleGrid, p: Cell): boolean {
@@ -115,9 +153,9 @@ export function hasSightBlockers(grid: BattleGrid): boolean {
   return grid.terrain.some(row => blockers.some(code => row.includes(code)));
 }
 
-/** Every cell plain floor: paths are straight lines and cost their length. */
+/** Every cell plain floor at one height: paths are straight lines and cost their length. */
 export function isPlain(grid: BattleGrid): boolean {
-  return grid.terrain.every(row => /^\.*$/.test(row));
+  return !hasHeights(grid) && grid.terrain.every(row => /^\.*$/.test(row));
 }
 
 /**
@@ -154,10 +192,13 @@ const CLOCKWISE: readonly [number, number][] = [[0, -1], [1, -1], [1, 0], [1, 1]
 
 /**
  * Cost of stepping from `a` to its neighbour `b` (SPRINT_3M M20): the terrain cost of the cell stepped into (the same
- * diagonally), plus {@link BODY_MOVE_COST} if a body lies there. Only meaningful for a step {@link canStep} allows.
+ * diagonally), plus {@link BODY_MOVE_COST} if a body lies there, plus {@link SLOPE_UP_COST} going one level up (M21).
+ * Only meaningful for a step {@link canStep} allows.
  */
-export function stepCost(grid: BattleGrid, _a: Cell, b: Cell, obstacles?: PathObstacles): number {
-  return (terrainAt(grid, b).moveCost ?? 0) + (obstacles?.bodies?.has(cellKey(b)) ? BODY_MOVE_COST : 0);
+export function stepCost(grid: BattleGrid, a: Cell, b: Cell, obstacles?: PathObstacles): number {
+  return (terrainAt(grid, b).moveCost ?? 0)
+    + (obstacles?.bodies?.has(cellKey(b)) ? BODY_MOVE_COST : 0)
+    + (heightAt(grid, b) - heightAt(grid, a) === 1 ? SLOPE_UP_COST : 0);
 }
 
 /** The total step cost of walking `path` (its first cell is where the walk starts). */
@@ -171,13 +212,21 @@ function enterable(grid: BattleGrid, p: Cell, obstacles: PathObstacles): boolean
   return isPassable(grid, p) && !obstacles.blocked.has(cellKey(p));
 }
 
-/** Whether a single step from `a` to the neighbouring `b` is legal (no corner cutting). */
+/** `to` can be entered from its neighbour `from`: enterable and not a cliff away (M21 #5). */
+function steppable(grid: BattleGrid, from: Cell, to: Cell, obstacles: PathObstacles): boolean {
+  return enterable(grid, to, obstacles) && edgeKind(grid, from, to) !== 'cliff';
+}
+
+/**
+ * Whether a single step from `a` to the neighbouring `b` is legal: no cliff, and no corner cutting past walls, blockers
+ * or cliffs (a diagonal needs both orthogonal cells steppable from `a`, ELEVATION.md §4.1).
+ */
 export function canStep(grid: BattleGrid, a: Cell, b: Cell, obstacles: PathObstacles = NO_OBSTACLES): boolean {
   const dx = b.x - a.x, dy = b.y - a.y;
   if ((dx === 0 && dy === 0) || Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
-  if (!enterable(grid, b, obstacles)) return false;
+  if (!steppable(grid, a, b, obstacles)) return false;
   if (dx !== 0 && dy !== 0
-    && (!enterable(grid, { x: a.x + dx, y: a.y }, obstacles) || !enterable(grid, { x: a.x, y: a.y + dy }, obstacles)))
+    && (!steppable(grid, a, { x: a.x + dx, y: a.y }, obstacles) || !steppable(grid, a, { x: a.x, y: a.y + dy }, obstacles)))
     return false;
   return true;
 }

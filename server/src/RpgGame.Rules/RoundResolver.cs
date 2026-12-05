@@ -206,7 +206,7 @@ public static class RoundResolver
             case TargetKind.Self:
                 return [casterId];
             case TargetKind.Auto:
-                var found = FindAutoTargets(round, casterId, active.Ability.Targeting);
+                var found = FindAutoTargets(round, casterId, active.Ability.Targeting, IsMelee(active.Ability));
                 round.TickUses[active.UseIndex] = round.TickUses[active.UseIndex] with
                 {
                     TargetIds = found,
@@ -226,7 +226,7 @@ public static class RoundResolver
     /// <see cref="TargetFilter.DownedAlly"/> filter, which looks for Downed ones; nobody is finished
     /// off or revived by accident.
     /// </summary>
-    private static List<string> FindAutoTargets(RoundContext round, string casterId, Targeting targeting)
+    private static List<string> FindAutoTargets(RoundContext round, string casterId, Targeting targeting, bool melee)
     {
         if (!round.Positions.TryGetValue(casterId, out var from)) return [];
         var caster = round.Combatants[casterId];
@@ -234,12 +234,18 @@ public static class RoundResolver
         var found = round.State.Combatants
             .Where(c => round.Status[c.Id] == wanted
                         && Relations.Matches(caster, c, targeting)
-                        && round.WithinRange(casterId, c.Id, targeting.Range)
+                        && (melee // a melee ability (Cleave) needs melee reach: not across a cliff (SPRINT_3M M21 #7)
+                            ? round.InMeleeReach(casterId, c.Id, targeting.Range)
+                            : round.WithinRange(casterId, c.Id, targeting.Range))
                         && round.CanSee(casterId, c.Id)) // Cleave finds only targets it can see (SPRINT_3M M14)
             .OrderBy(c => from.ChebyshevDistanceTo(round.Positions[c.Id])) // stable: ties keep the state's order
             .Select(c => c.Id);
         return (targeting.Count is { } n ? found.Take(n) : found).ToList();
     }
+
+    /// <summary>An ability that attacks in melee: its targets are checked with melee reach (SPRINT_3M M21 #7), not range.</summary>
+    private static bool IsMelee(AbilityDefinition ability) =>
+        ability.Effects.OfType<AttackEffect>().Any(e => e.Roll == AttackKind.Melee);
 
     // ----- Defend (start of each tick) -----
 
@@ -564,8 +570,8 @@ public static class RoundResolver
                     && !moving.Contains(reactor.Id)
                     && !round.PassiveUsedThisTick.Contains(reactor.Id)
                     && !ConditionMath.IsBlocked(round.Conditions[reactor.Id], BlockKind.All)
-                    && at.ChebyshevDistanceTo(from) <= reach
-                    && at.ChebyshevDistanceTo(to) > reach
+                    && Elevation.InMeleeReach(round.State.Map, at, from, reach) // leaving its melee reach (M21 #7)
+                    && !Elevation.InMeleeReach(round.State.Map, at, to, reach)
                     && LineOfSight.Clear(round.State.Map, at, from)) // it must see the cell the mover leaves (M14)
                 {
                     round.PassiveUsedThisTick.Add(reactor.Id);
@@ -615,8 +621,11 @@ public static class RoundResolver
         BattleMap map, ReactionTrigger trigger, GridPosition at, GridPosition from, GridPosition to, int reach) =>
         trigger.Kind switch
         {
-            TriggerKind.EnemyEntersReach => at.ChebyshevDistanceTo(from) > reach && at.ChebyshevDistanceTo(to) <= reach,
-            TriggerKind.EnemyMovesWithin => at.ChebyshevDistanceTo(to) <= (trigger.Range ?? reach),
+            // Melee reach counts heights (SPRINT_3M M21 #7); a range gets the high-ground bonus (#8).
+            TriggerKind.EnemyEntersReach => !Elevation.InMeleeReach(map, at, from, reach) && Elevation.InMeleeReach(map, at, to, reach),
+            TriggerKind.EnemyMovesWithin => trigger.Range is { } range
+                ? Elevation.WithinRange(map, at, to, range)
+                : Elevation.InMeleeReach(map, at, to, reach),
             _ => false,
         } && LineOfSight.Clear(map, at, to);
 
@@ -677,7 +686,7 @@ public static class RoundResolver
         }
         else if (active.Action.TargetCombatantId is { } targetId
                  && startPositions.TryGetValue(targetId, out var targetAt)
-                 && start.ChebyshevDistanceTo(targetAt) <= active.Ability.Targeting.Range
+                 && Elevation.WithinRange(round.State.Map, start, targetAt, active.Ability.Targeting.Range)
                  && LineOfSight.Clear(round.State.Map, start, targetAt)) // checked when the move starts, as range is (M14)
         {
             destination = DestinationNear(start, targetAt, round.Config.MeleeReach, round.State.Map,
@@ -710,7 +719,7 @@ public static class RoundResolver
         GridPosition from, GridPosition target, int reach, BattleMap map, Func<GridPosition, bool> isFree,
         PathObstacles? obstacles = null)
     {
-        if (from.ChebyshevDistanceTo(target) <= reach) return from;
+        if (Elevation.InMeleeReach(map, from, target, reach)) return from;
         Dictionary<GridPosition, int>? costs = null;
         GridPosition? best = null;
         (int, int, int, int) bestKey = default;
@@ -719,6 +728,7 @@ public static class RoundResolver
             {
                 var cell = new GridPosition(x, y);
                 if (cell == target || !map.IsPassable(cell) || !isFree(cell)) continue;
+                if (!Elevation.InMeleeReach(map, cell, target, reach)) continue; // not across a cliff (M21 #7)
                 costs ??= Pathfinder.Reachable(map, from, int.MaxValue, obstacles);
                 if (!costs.TryGetValue(cell, out var cost)) continue;
                 var key = (cost, Math.Abs(x - target.X) + Math.Abs(y - target.Y), y, x);
@@ -814,7 +824,7 @@ public static class RoundResolver
                     bool melee = action.Type == ActionType.MeleeAttack;
                     // Ranged attacks have unlimited range in 3A; melee needs reach after movement.
                     var wasted = CheckAttackTarget(round, attackerId, action.TargetCombatantId ?? "",
-                        targeting: null, range: melee ? round.Config.MeleeReach : null, WastedReason.OutOfMeleeReach);
+                        targeting: null, range: melee ? round.Config.MeleeReach : null, WastedReason.OutOfMeleeReach, melee);
                     items.Add(new AttackIntent(attackerId, action.TargetCombatantId ?? "", action.Type,
                         melee ? AttackKind.Melee : AttackKind.Ranged, DamageSpec.Weapon, 0, wasted, null, 0, SingleTarget: true));
                     break;
@@ -849,7 +859,7 @@ public static class RoundResolver
                                 foreach (var targetId in targets)
                                 {
                                     var wasted = CheckAttackTarget(round, attackerId, targetId,
-                                        ability.Targeting, reach, WastedReason.OutOfRange);
+                                        ability.Targeting, reach, WastedReason.OutOfRange, attack.Roll == AttackKind.Melee);
                                     items.Add(new AttackIntent(attackerId, targetId, type, attack.Roll, attack.Damage,
                                         attack.AccuracyBonus, wasted, ability, moved,
                                         SingleTarget: ability.Targeting.Kind == TargetKind.Combatant));
@@ -975,7 +985,7 @@ public static class RoundResolver
                 && a.TargetId != watcher.Id
                 && Relations.Between(watcher, round.Combatants[a.TargetId]) == Relation.Ally
                 && Relations.Between(watcher, round.Combatants[a.AttackerId]) == Relation.Enemy
-                && round.WithinRange(watcher.Id, a.TargetId, range)
+                && round.InMeleeReach(watcher.Id, a.TargetId, range) // stepping in: not across a cliff (M21 #7)
                 && round.CanSee(watcher.Id, a.TargetId));
             if (index < 0) continue;
 
@@ -1093,15 +1103,17 @@ public static class RoundResolver
     /// The single place that decides whether an attacker can hit a target right now (ABILITIES.md
     /// A4): the target exists → it's on the side the targeting allows → it isn't already out of
     /// reach of attacks by status → it's within range of the attacker's current cell → nothing blocks
-    /// the line of sight between them (SPRINT_3M M14, <see cref="LineOfSight"/>). The high-ground range
-    /// bonus (3M.4) and "the attacker can see the target" (3C.1) belong here too. Nothing else in the
-    /// resolver checks range.
+    /// the line of sight between them (SPRINT_3M M14, <see cref="LineOfSight"/>). Melee reach counts heights and a range
+    /// gets the high-ground bonus (3M.4, <see cref="Elevation"/>); "the attacker can see the target" (3C.1) belongs here
+    /// too. Nothing else in the resolver checks range.
     /// </summary>
     /// <param name="targeting">The ability's targeting, for its side filter; null for basic attacks (anyone).</param>
     /// <param name="range">Max Chebyshev distance, or null for unlimited (basic ranged attacks).</param>
+    /// <param name="melee">A melee attack: <paramref name="range"/> is melee reach (no range bonus, not across a cliff).</param>
     /// <param name="outOfRange">The reason to report when the target is too far (basic melee keeps its own).</param>
     private static WastedReason CheckAttackTarget(
-        RoundContext round, string attackerId, string targetId, Targeting? targeting, int? range, WastedReason outOfRange)
+        RoundContext round, string attackerId, string targetId, Targeting? targeting, int? range, WastedReason outOfRange,
+        bool melee)
     {
         if (!round.Combatants.TryGetValue(targetId, out var target))
             return WastedReason.InvalidTarget;
@@ -1118,7 +1130,8 @@ public static class RoundResolver
             return WastedReason.TargetDefeated;
 
         // A combatant with no map position isn't on the map: it can't be reached by anything with a range.
-        if (range is { } r && !round.WithinRange(attackerId, targetId, r))
+        // Melee reach counts heights (no melee across a cliff); a range gets the high-ground bonus (SPRINT_3M M21 #7, #8).
+        if (range is { } r && !(melee ? round.InMeleeReach(attackerId, targetId, r) : round.WithinRange(attackerId, targetId, r)))
             return outOfRange;
         if (!round.CanSee(attackerId, targetId))
             return WastedReason.NoLineOfSight;
@@ -1151,7 +1164,8 @@ public static class RoundResolver
                 round.ChannelingFor(attackerId, ability), round.ChannelingFor(targetId, null));
             (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage) = ComputeAttack(
                 round.Combatants[attackerId], round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
-                mods, rollDamage: !finishing, cellsMoved, reactionDodge);
+                mods, rollDamage: !finishing, cellsMoved, reactionDodge,
+                heightAccuracy: round.HeightAccuracy(attackerId, targetId)); // where each stands now (M21 #6)
             if (hit && !finishing)
                 hpDeltas[targetId] = hpDeltas.GetValueOrDefault(targetId, 0) - amount;
         }
@@ -1180,7 +1194,8 @@ public static class RoundResolver
     /// Channeling did (the attacker's damage dealt and the target's damage taken).</returns>
     private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage) ComputeAttack(
         CombatantState attacker, CombatantState target, AttackKind kind, DamageSpec spec, int accuracyBonus,
-        IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0)
+        IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0,
+        int heightAccuracy = 0)
     {
         AttackRoll? roll = null;
         if (kind != AttackKind.None)
@@ -1190,7 +1205,7 @@ public static class RoundResolver
             int conditionDodge = ConditionMath.DodgeBonus(conditions.Target, kind);
             int channelingDodge = ConditionMath.DodgeBonus(conditions.TargetChanneling, kind);
             int accuracy = (kind == AttackKind.Melee ? attacker.Profile.MeleeAccuracy : attacker.Profile.RangedAccuracy)
-                + accuracyBonus + conditionAccuracy + channelingAccuracy;
+                + accuracyBonus + conditionAccuracy + channelingAccuracy + heightAccuracy;
             roll = new AttackRoll(dice.RollD20(), accuracy, target.Profile.Dodge + conditionDodge + channelingDodge + reactionDodge)
             {
                 ConditionAccuracy = conditionAccuracy,
@@ -1198,6 +1213,7 @@ public static class RoundResolver
                 ReactionDodge = reactionDodge,
                 ChannelingAccuracy = channelingAccuracy,
                 ChannelingDodge = channelingDodge,
+                HeightAccuracy = heightAccuracy,
             };
             if (roll.Total < roll.TargetDodge)
                 return (false, 0, false, roll, 0, 0, 0);
@@ -1738,7 +1754,22 @@ public static class RoundResolver
         /// Both combatants are on the map and within melee reach. A combatant with no map
         /// position isn't on the map, so it can't make or receive melee attacks.
         /// </summary>
-        public bool InMeleeReach(string attackerId, string targetId) => WithinRange(attackerId, targetId, Config.MeleeReach);
+        public bool InMeleeReach(string attackerId, string targetId) => InMeleeReach(attackerId, targetId, Config.MeleeReach);
+
+        /// <summary>
+        /// Both on the map, within <paramref name="reach"/> and at most one level apart (SPRINT_3M M21 #7,
+        /// <see cref="Elevation.InMeleeReach"/>): melee never reaches up or down a cliff.
+        /// </summary>
+        public bool InMeleeReach(string attackerId, string targetId, int reach) =>
+            Positions.TryGetValue(attackerId, out var a)
+            && Positions.TryGetValue(targetId, out var t)
+            && Elevation.InMeleeReach(State.Map, a, t, reach);
+
+        /// <summary>The high-ground hit bonus for an attack between the two right now (M21 #6), 0 if either is off the map.</summary>
+        public int HeightAccuracy(string attackerId, string targetId) =>
+            Positions.TryGetValue(attackerId, out var a) && Positions.TryGetValue(targetId, out var t)
+                ? Elevation.Accuracy(State.Map, a, t)
+                : 0;
 
         /// <summary>
         /// Nothing on the map blocks the line of sight between the two (SPRINT_3M M13). A combatant with no map
@@ -1749,10 +1780,13 @@ public static class RoundResolver
             || !Positions.TryGetValue(toId, out var t)
             || LineOfSight.Clear(State.Map, a, t);
 
-        /// <summary>Both combatants are on the map and at most <paramref name="range"/> cells apart.</summary>
+        /// <summary>
+        /// Both combatants are on the map and at most <paramref name="range"/> cells apart, plus the high-ground range bonus
+        /// (+1 per level the first stands above the second, max 3; SPRINT_3M M21 #8).
+        /// </summary>
         public bool WithinRange(string attackerId, string targetId, int range) =>
             Positions.TryGetValue(attackerId, out var a)
             && Positions.TryGetValue(targetId, out var t)
-            && a.ChebyshevDistanceTo(t) <= range;
+            && Elevation.WithinRange(State.Map, a, t, range);
     }
 }

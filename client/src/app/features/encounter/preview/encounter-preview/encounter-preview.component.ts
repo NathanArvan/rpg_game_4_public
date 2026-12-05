@@ -121,6 +121,16 @@ const MOCK_LEY_POINTS = [
   makeLeyPoint({ id: 'stream', shape: 'line', at: null, path: [{ x: 0, y: 20 }, { x: 9, y: 20 }, { x: 14, y: 25 }], power: 1, aspect: 'water' }),
 ];
 
+/**
+ * Mock heights (3M PR 6): a stepped hill east of the hut (slopes all round, three levels at the top) and a sheer mesa
+ * (two levels, cliffs on every side) south of the field wall, to tune the shading, slope chevrons and cliff edges.
+ */
+const MOCK_HEIGHTS: number[][] = Array.from({ length: MOCK_MAP_HEIGHT }, (_, y) =>
+  Array.from({ length: MOCK_MAP_WIDTH }, (_, x) => {
+    if (x >= 20 && x <= 24 && y >= 22 && y <= 26) return 2; // the mesa
+    return Math.max(0, 3 - Math.max(Math.abs(x - 28), Math.abs(y - 9))); // the hill
+  }));
+
 /** Earlier rounds' log, oldest line first. */
 const MOCK_FEED = [
   '— Round 1 Resolution —',
@@ -249,7 +259,7 @@ export class EncounterPreviewComponent implements OnInit {
     this.store.dispatch(new EncounterStarted(ENCOUNTER_ID, COMBATANTS_DTO));
     // A map bigger than the screen, to try the camera (SPRINT_3M PR 1).
     this.store.dispatch(new MapInitialized(ENCOUNTER_ID, MOCK_MAP_WIDTH, MOCK_MAP_HEIGHT, MOCK_POSITIONS,
-      { mapId: 'preview', mapName: 'Preview Field', terrain: MOCK_TERRAIN, leyPoints: MOCK_LEY_POINTS }));
+      { mapId: 'preview', mapName: 'Preview Field', terrain: MOCK_TERRAIN, leyPoints: MOCK_LEY_POINTS, heights: MOCK_HEIGHTS }));
     this.store.dispatch(new PlanningPhaseStarted(4, 300, PLANNING_COMBATANTS));
     this.store.dispatch(new AddFeedBatch(MOCK_FEED));
     this.store.dispatch(new PlayerLockedIn('Isolde Blade'));

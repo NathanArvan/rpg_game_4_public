@@ -20,6 +20,7 @@ internal static class ResolutionFeedFormatter
 
         if (attack.Wasted)
             return $"{attackerName}'s attack on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
+        targetName += HighGroundSuffix(attack);
         if (!attack.Hit)
             return $"{attackerName} {missVerb} {targetName} and misses";
         if (attack.FinishingBlow)
@@ -49,7 +50,7 @@ internal static class ResolutionFeedFormatter
         if (reaction.Attack is not { } attack) return $"{reactorName}'s {abilityName} fires";
         // A prepared reaction reads like an ability attack: "Brakka's Brace hits Goblin for 6 damage (HP: 10 → 4)".
         if (reaction.Kind == ReactionKind.Prepared) return AbilityAttack(attack, reactorName, triggerName, abilityName ?? "reaction");
-        var who = $"{reactorName}'s opportunity attack on {triggerName}";
+        var who = $"{reactorName}'s opportunity attack on {triggerName}{HighGroundSuffix(attack)}";
         if (attack.Wasted) return $"{who} fails — {WastedReasonText(attack.WastedReason)}";
         if (!attack.Hit) return $"{who} misses";
         var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}";
@@ -75,6 +76,7 @@ internal static class ResolutionFeedFormatter
             + ConditionSuffix(attack) + ChannelingSuffix(attack);
         if (attack.Wasted)
             return $"{who} on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
+        targetName += HighGroundSuffix(attack);
         if (!attack.Hit)
             return $"{who} misses {targetName}";
         if (attack.FinishingBlow)
@@ -94,6 +96,13 @@ internal static class ResolutionFeedFormatter
         attack.ConditionDamage == 0 || !attack.Hit || attack.FinishingBlow ? ""
         : attack.ConditionDamage > 0 ? $" (+{attack.ConditionDamage} from conditions)"
         : $" ({attack.ConditionDamage} from conditions)";
+
+    /// <summary>
+    /// The high-ground hit bonus (3M.4, SPRINT_3M M22), after the target's name on a hit or a miss (it's part of the roll):
+    /// "Goblin strikes Mira (+2 high ground) for 4 damage". Nothing when there's none, so every older line reads as it did.
+    /// </summary>
+    private static string HighGroundSuffix(AttackOutcome attack) =>
+        attack.Roll is { HeightAccuracy: > 0 } roll ? $" (+{roll.HeightAccuracy} high ground)" : "";
 
     /// <summary>
     /// How much Channeling changed a hit (3M.5, SPRINT_3M M18 (d)): " (+3 channeling)", or nothing when it changed nothing,

@@ -1,6 +1,6 @@
 import {
   ASPECT_COLORS, DEFAULT_PALETTE, FALLBACK_TERRAIN_STYLE, TERRAIN_STYLES, drawMap, leyAlpha, leyColors, readPalette, terrainStyle,
-  terrainLegend, visibleCells, visibleLeyCells, visibleTerrain, visibleWalls,
+  heightShade, terrainLegend, visibleCells, visibleHeightEdges, visibleLeyCells, visibleTerrain, visibleWalls,
 } from './map-render';
 import { compileLeyField } from '../../../rules/ley-field';
 import { blankGrid } from '../../../rules/pathfinder';
@@ -120,5 +120,19 @@ describe('map render (SPRINT_3M M2)', () => {
     ]);
     expect(legend[1].fill).toBe(TERRAIN_STYLES['~'].fill);
     expect(terrainLegend(['...'], TERRAIN_TYPES)).toEqual([]);
+  });
+
+  it('shades each level a step lighter and lists slope and cliff edges with the uphill side (3M PR 6)', () => {
+    expect(heightShade(0)).toBe(0);
+    expect(heightShade(2)).toBeGreaterThan(heightShade(1));
+    expect(heightShade(9)).toBe(0.6);
+    const hill = { width: 3, height: 2, heights: [[0, 1, 3], [0, 0, 0]] };
+    expect(visibleHeightEdges(hill, { x0: 0, y0: 0, x1: 2, y1: 1 })).toEqual([
+      { x: 0, y: 0, side: 'e', kind: 'slope', up: 1 },
+      { x: 1, y: 0, side: 'e', kind: 'cliff', up: 1 },
+      { x: 1, y: 0, side: 's', kind: 'slope', up: -1 },
+      { x: 2, y: 0, side: 's', kind: 'cliff', up: -1 },
+    ]);
+    expect(visibleHeightEdges({ width: 3, height: 2 }, { x0: 0, y0: 0, x1: 2, y1: 1 })).toEqual([]);
   });
 });

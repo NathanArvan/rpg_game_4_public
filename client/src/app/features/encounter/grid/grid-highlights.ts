@@ -2,11 +2,12 @@ import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts
 import { Combatant } from '../../../state/encounter/encounter.model';
 import {
   abilityCellError, abilityTakesCell, abilityTakesTargets, blockOf, canAfford, canTargetWithAbility, chebyshev,
-  estimateMoveToTarget, isMoveType, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
+  estimateMoveToTarget, isMoveType, MELEE_REACH, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
 } from '../../../state/encounter/plan-queue';
 import { Position } from '../../../state/map/map.state.model';
-import { BattleGrid, gridFor, hasSightBlockers, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
+import { BattleGrid, gridFor, hasHeights, hasSightBlockers, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
 import { lineOfSightClear } from '../../../rules/line-of-sight';
+import { acrossCliff, heightAccuracy } from '../../../rules/elevation';
 
 /**
  * Every highlight the grid shows on its cells, worked out once whenever what they depend on changes (SPRINT_3M M2),
@@ -26,6 +27,8 @@ export interface HighlightInput {
   terrain?: readonly string[];
   /** The server's terrain table (3M PR 5): what each code costs and blocks. */
   terrainTypes?: readonly TerrainInfo[];
+  /** Height of each cell by row (3M PR 6); null or absent for a flat map. */
+  heights?: readonly (readonly number[])[] | null;
   /** In combatant order: the first one on a cell is the one there (as the grid's tokenAt finds it). */
   combatants: readonly Combatant[];
   /** Planning positions: where moves are measured from and threats stand. */
@@ -84,13 +87,62 @@ export interface GridHighlights {
    * tooltip ("No line of sight from (x, y)"). Shown greyed; clicking one still queues the attack (the target may move).
    */
   outOfSight: Map<string, string>;
+  /**
+   * Targets the planner would attack from higher ground (3M PR 6, SPRINT_3M M21 #6) from where its queued moves end, by
+   * combatant id, with the tooltip ("▲ High ground from (x, y): +2 to hit"). Shown with a ▲ badge.
+   */
+  highGround: Map<string, string>;
+  /**
+   * Targets next to where the planner's queued moves end but across a cliff (3M PR 6, M21 #7), by id, with the tooltip:
+   * no melee reaches them. With a melee ability armed they're greyed ({@link acrossCliffGreyed}); with none, a click
+   * queues a ranged attack instead.
+   */
+  acrossCliff: Map<string, string>;
+  acrossCliffGreyed: boolean;
 }
 
 export const NO_HIGHLIGHTS: GridHighlights = {
   inRange: new Set(), abilityRange: new Set(), abilityMove: new Set(), chargePath: new Set(), threatened: new Map(),
   movePath: [], movePathForecast: false,
   ghost: new Set(), enemyGhost: new Set(), ghostSteps: {}, classes: {}, titles: {}, outOfSight: new Map(),
+  highGround: new Map(), acrossCliff: new Map(), acrossCliffGreyed: false,
 };
+
+/** "▲ High ground from (3, 4): +2 to hit": a target's tooltip when the planner would attack it from above (3M PR 6). */
+export function highGroundText(from: Position, bonus: number): string {
+  return `▲ High ground from (${from.x}, ${from.y}): +${bonus} to hit`;
+}
+
+/** A melee target's tooltip across a cliff (3M PR 6). */
+export const CLIFF_TEXT = "Can't reach across a cliff";
+
+/**
+ * What heights mean for the targets the planner might click from `from` (3M PR 6): the ones it would hit from higher
+ * ground (+2), and the ones next to it across a cliff (no melee). The same candidates as {@link outOfSightFrom}; nothing
+ * on a flat map.
+ */
+export function heightNotesFrom(
+  grid: BattleGrid, from: Position, planner: Combatant, combatants: readonly Combatant[],
+  positions: Readonly<Record<string, Position>>, ability: AbilityDto | null,
+): { highGround: Map<string, string>; acrossCliff: Map<string, string> } {
+  const highGround = new Map<string, string>();
+  const cliff = new Map<string, string>();
+  if (!hasHeights(grid)) return { highGround, acrossCliff: cliff };
+  const melee = !ability || ability.tags.includes('melee');
+  for (const c of combatants) {
+    const at = positions[c.id];
+    if (!at || c.id === planner.id) continue;
+    const candidate = ability
+      ? canTargetWithAbility(planner, c, ability)
+      : c.combatantType !== planner.combatantType && c.status !== 'dead';
+    if (!candidate) continue;
+    const bonus = heightAccuracy(grid, from, at);
+    if (bonus > 0 && c.combatantType !== planner.combatantType) highGround.set(c.id, highGroundText(from, bonus));
+    if (melee && acrossCliff(grid, from, at, MELEE_REACH))
+      cliff.set(c.id, ability ? CLIFF_TEXT : `${CLIFF_TEXT}: a click shoots instead`);
+  }
+  return { highGround, acrossCliff: cliff };
+}
 
 /** "No line of sight from (3, 4)": a hidden target's tooltip and the action bar's warning. */
 export function noSightText(from: Position): string {
@@ -184,16 +236,17 @@ export function obstaclesFor(self: Combatant, combatants: readonly Combatant[], 
   return { blocked, noEnd, bodies };
 }
 
-/** The map as the pathfinder sees it (terrain rows and the server's terrain table). */
+/** The map as the pathfinder sees it (terrain rows, the server's terrain table and the heights, 3M PR 6). */
 export function gridOf(
   width: number, height: number, terrain: readonly string[] | undefined, terrainTypes?: readonly TerrainInfo[],
+  heights?: readonly (readonly number[])[] | null,
 ): BattleGrid {
-  return gridFor(terrain, width, height, terrainTypes);
+  return gridFor(terrain, width, height, terrainTypes, heights);
 }
 
 export function computeHighlights(input: HighlightInput): GridHighlights {
   const { width, height, combatants, positions } = input;
-  const grid = gridOf(width, height, input.terrain, input.terrainTypes);
+  const grid = gridOf(width, height, input.terrain, input.terrainTypes, input.heights);
   const occupants = occupantsByCell(combatants, input.shownPositions);
   const walk = (c: Combatant, queue: readonly PlannedActionEntry[]) =>
     walkQueue(positions[c.id], queue, c.abilities, c.movementRange, positions, grid);
@@ -251,7 +304,7 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
         if (threats.length > 0) {
           for (const key of inRange) {
             const [x, y] = key.split(',').map(Number);
-            const names = provokedBy(pathTo({ x, y }), threats).map(t => t.name);
+            const names = provokedBy(pathTo({ x, y }), threats, grid).map(t => t.name);
             if (names.length > 0) threatened.set(key, threatText(names));
           }
         }
@@ -332,15 +385,22 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
 
   // Targets out of sight (3M PR 3) from where the planner's queued moves end: the armed ability's user, else the mover.
   let outOfSight = new Map<string, string>();
+  let heightNotes = { highGround: new Map<string, string>(), acrossCliff: new Map<string, string>() };
   const planner = input.armed ?? (input.mover && { user: input.mover.combatant, queue: input.mover.queue, ability: null });
   const plannerAbility = input.armed?.ability ?? null;
   if (planner && !(plannerAbility && (!abilityTakesTargets(plannerAbility) || abilityTakesCell(plannerAbility)))) {
     const from = walk(planner.user, planner.queue).position;
-    if (from) outOfSight = outOfSightFrom(grid, from, planner.user, combatants, positions, plannerAbility);
+    if (from) {
+      outOfSight = outOfSightFrom(grid, from, planner.user, combatants, positions, plannerAbility);
+      // Heights (3M PR 6): ▲ where it would attack from above, and melee targets across a cliff. Charge runs first, so
+      // where it would strike from isn't where the queue ends: no cliff note for it.
+      if (plannerAbility?.move?.to !== 'target')
+        heightNotes = heightNotesFrom(grid, from, planner.user, combatants, positions, plannerAbility);
+    }
   }
 
   return {
     inRange, abilityRange, abilityMove, chargePath, threatened, movePath, movePathForecast, ghost, enemyGhost, ghostSteps,
-    classes, titles, outOfSight,
+    classes, titles, outOfSight, ...heightNotes, acrossCliffGreyed: plannerAbility !== null,
   };
 }

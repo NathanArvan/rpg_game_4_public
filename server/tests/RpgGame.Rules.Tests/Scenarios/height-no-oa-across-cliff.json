@@ -1,0 +1,22 @@
+{
+  // SPRINT_3M M21 #7 (3M PR 6): a goblin on a ledge two levels up isn't in melee reach of the hero below it, so the hero
+  // walking away doesn't leave its reach: no opportunity attack, no roll.
+  "description": "Height: no opportunity attack across a cliff",
+  "grid": [4, 3],
+  "heights": [
+    "0020",
+    "0020",
+    "0020"
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [1, 1] },
+    { "id": "Goblin", "side": "enemy", "at": [2, 1] }
+  ],
+  "plans": { "Hero": ["move 0,1"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [0, 1] },
+    "hp": { "Hero": 20 },
+    "events": ["t1 Hero moves to 0,1"]
+  }
+}

@@ -20,6 +20,9 @@ public sealed record BattlePreset(
 {
     /// <summary>The map's ley points as authored (3M.5); empty for none.</summary>
     public IReadOnlyList<RpgGame.Rules.LeyPointSpec> LeyPoints { get; init; } = [];
+
+    /// <summary>The map's height rows (3M.4); null for a flat map.</summary>
+    public IReadOnlyList<string>? Heights { get; init; }
 }
 
 /// <param name="Side">"party" (controlled by the player) or "enemy".</param>

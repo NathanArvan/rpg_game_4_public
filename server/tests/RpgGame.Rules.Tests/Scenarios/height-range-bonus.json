@@ -1,0 +1,34 @@
+{
+  // SPRINT_3M M21 #8 (3M PR 6): anything with a range gets +1 per level above the target, at most +3. Firebolt has range 8:
+  // the mage two levels up reaches a goblin 10 away (and gets +2 to hit); on the flat, 9 is too far; from five levels up
+  // the bonus stops at +3, so 12 is too far.
+  "description": "Height: +1 range per level above the target, at most +3",
+  "grid": [13, 3],
+  "heights": [
+    "5000000000000",
+    "2000000000000",
+    "0000000000000"
+  ],
+  "combatants": [
+    { "id": "Tower",   "side": "party", "at": [0, 0],  "abilities": ["firebolt"] },
+    { "id": "Mage",    "side": "party", "at": [0, 1],  "abilities": ["firebolt"] },
+    { "id": "Flat",    "side": "party", "at": [0, 2],  "abilities": ["firebolt"] },
+    { "id": "Goblin3", "side": "enemy", "at": [12, 0] },
+    { "id": "Goblin",  "side": "enemy", "at": [10, 1] },
+    { "id": "Goblin2", "side": "enemy", "at": [9, 2] }
+  ],
+  "plans": {
+    "Tower": ["ability firebolt Goblin3"],
+    "Mage":  ["ability firebolt Goblin"],
+    "Flat":  ["ability firebolt Goblin2"]
+  },
+  "dice": [10, 5],
+  "expect": {
+    "hp": { "Goblin": 14, "Goblin2": 20, "Goblin3": 20 },
+    "events": [
+      "t1 Tower firebolt Goblin3: wasted out_of_range",
+      "t1 Mage firebolt Goblin: hit 6 (+2 high ground)",
+      "t1 Flat firebolt Goblin2: wasted out_of_range"
+    ]
+  }
+}

@@ -192,6 +192,7 @@ public record AttackResult(
 /// <param name="ConditionAccuracy">The part of <paramref name="Accuracy"/> from the attacker's conditions (3B.4).</param>
 /// <param name="ConditionDodge">The part of <paramref name="TargetDodge"/> from the target's conditions (3B.4).</param>
 /// <param name="ReactionDodge">The part of <paramref name="TargetDodge"/> from a prepared reaction such as Parry (3B.6 PR 3; 0 until then).</param>
+/// <param name="HeightAccuracy">The part of <paramref name="Accuracy"/> from attacking from higher ground (3M PR 6): 2 or 0.</param>
 public record AttackRollDto(
     int D20,
     int Accuracy,
@@ -200,7 +201,8 @@ public record AttackRollDto(
     int ConditionDodge = 0,
     int ReactionDodge = 0,
     int ChannelingAccuracy = 0,
-    int ChannelingDodge = 0);
+    int ChannelingDodge = 0,
+    int HeightAccuracy = 0);
 
 /// <param name="TargetCombatantId">Stabilize: who was being stabilized.</param>
 /// <param name="WastedReason">Stabilize: why it did nothing ("target_not_downed", "out_of_melee_reach", …), or null.</param>

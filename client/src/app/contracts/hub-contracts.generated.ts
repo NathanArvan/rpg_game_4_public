@@ -460,6 +460,7 @@ export interface AttackRollDto {
   reactionDodge: number;
   channelingAccuracy: number;
   channelingDodge: number;
+  heightAccuracy: number;
 }
 
 export interface EffectResult {

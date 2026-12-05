@@ -5,7 +5,8 @@ import { Position } from '../../../state/map/map.state.model';
 import { makeAbility, makeCombatant, TERRAIN_TYPES } from '../../../testing/builders';
 import { gridFromTerrain } from '../../../rules/pathfinder';
 import {
-  HighlightInput, cellKey, computeHighlights, noSightText, obstaclesFor, occupantsByCell, sightWarning, threatText,
+  CLIFF_TEXT, HighlightInput, cellKey, computeHighlights, highGroundText, noSightText, obstaclesFor, occupantsByCell, sightWarning,
+  threatText,
 } from './grid-highlights';
 
 describe('grid highlights (SPRINT_3M M2)', () => {
@@ -212,5 +213,43 @@ describe('grid highlights (SPRINT_3M M2)', () => {
       expect(sightWarning(gridFromTerrain(['.....', '.....', '.....']), hero, [ranged], positions)).toBeNull();
     });
   });
-});
 
+  describe('heights (3M PR 6)', () => {
+    // The hero at (1,1) on a knoll one level up; a goblin below it at (2,1); another on a ledge two levels above it at (0,1).
+    const ledge = makeCombatant({ id: 'ledge', characterName: 'Ledge', combatantType: 'monster' });
+    const heights = [[0, 0, 0, 0], [3, 1, 0, 0], [0, 0, 0, 0]];
+    const positions = { hero: { x: 1, y: 1 }, goblin: { x: 2, y: 1 }, ledge: { x: 0, y: 1 } };
+    const base = { width: 4, height: 3, combatants: [hero, goblin, ledge], positions, heights };
+
+    it('marks a target the planner would hit from higher ground, and one across a cliff', () => {
+      const hl = computeHighlights(input(base));
+      expect(hl.highGround.get('goblin')).toBe(highGroundText({ x: 1, y: 1 }, 2));
+      expect(hl.highGround.get('goblin')).toBe('▲ High ground from (1, 1): +2 to hit');
+      expect(hl.highGround.has('ledge')).toBeFalse();
+      expect(hl.acrossCliff.has('goblin')).toBeFalse();     // one level: melee reaches
+      expect(hl.acrossCliff.get('ledge')).toBe(`${CLIFF_TEXT}: a click shoots instead`);
+      expect(hl.acrossCliffGreyed).toBeFalse();              // a plain click shoots: not greyed
+    });
+
+    it('greys a target across a cliff while a melee ability is armed', () => {
+      const strike = makeAbility({ id: 'power_strike', tags: ['melee'], targeting: { kind: 'combatant', filter: 'enemy', range: 1 } });
+      const hl = computeHighlights(input({ ...base, armed: { ability: strike, user: hero, queue: [] } }));
+      expect(hl.acrossCliff.get('ledge')).toBe(CLIFF_TEXT);
+      expect(hl.acrossCliffGreyed).toBeTrue();
+    });
+
+    it('notes nothing on a flat map', () => {
+      const hl = computeHighlights(input({ ...base, heights: null }));
+      expect(hl.highGround.size).toBe(0);
+      expect(hl.acrossCliff.size).toBe(0);
+    });
+
+    it('charges a slope step up in the move range', () => {
+      // 2 points from (0,0): (1,0) is a level up (1 + 1), so (2,0) beyond it is out of reach.
+      const hl = computeHighlights(input({
+        width: 4, height: 1, positions: { hero: { x: 0, y: 0 }, goblin: { x: 3, y: 0 } }, heights: [[0, 1, 1, 1]],
+      }));
+      expect([...hl.inRange]).toEqual(['1,0']);
+    });
+  });
+});

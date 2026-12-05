@@ -41,19 +41,71 @@ public sealed class BattleMap : IEquatable<BattleMap>
     public const char Floor = '.';
     public const char Wall = '#';
 
+    /// <summary>The highest height level a map may use (ELEVATION.md §3: one digit per cell).</summary>
+    public const int MaxHeight = 9;
+
     private readonly TerrainType[] _cells;
+    private readonly byte[]? _heights;
     private readonly Dictionary<GridPosition, LeyCell> _ley;
 
     private BattleMap(int width, int height, IReadOnlyList<string> terrain, TerrainType[] cells,
-        IReadOnlyList<LeyPoint>? leyPoints = null, IReadOnlyList<LeyPointSpec>? leySpecs = null)
+        IReadOnlyList<LeyPoint>? leyPoints = null, IReadOnlyList<LeyPointSpec>? leySpecs = null,
+        IReadOnlyList<string>? heightRows = null, byte[]? heights = null)
     {
         Width = width;
         Height = height;
         Terrain = terrain;
         _cells = cells;
+        _heights = heights;
+        Heights = heightRows;
         LeyPoints = leyPoints ?? [];
         LeySpecs = leySpecs ?? [];
         _ley = LeyField.Compile(LeyPoints);
+    }
+
+    /// <summary>
+    /// The height rows as authored (SPRINT_3M M21, ELEVATION.md §8: one digit 0–9 per cell, top row first), or null for a
+    /// flat map (every cell at 0).
+    /// </summary>
+    public IReadOnlyList<string>? Heights { get; }
+
+    /// <summary>Whether any cell is above 0 (a map without heights is flat: no slopes, cliffs or high ground).</summary>
+    public bool HasHeights => _heights is not null;
+
+    /// <summary>
+    /// The height level of <paramref name="p"/> (0–9; ELEVATION.md §3). A combatant stands on its cell, so this is its
+    /// height too. Off the map counts as 0 (it's a wall anyway).
+    /// </summary>
+    public int HeightAt(GridPosition p) => _heights is not null && InBounds(p) ? _heights[p.Y * Width + p.X] : 0;
+
+    /// <summary>
+    /// The same map with these height rows (SPRINT_3M M21): the same size as the terrain, one digit 0–9 per cell. Null, or
+    /// rows that are all 0, make it flat. Throws <see cref="FormatException"/> naming the row and column (from 0) when the
+    /// rows don't match the terrain's size or hold a character that isn't a digit.
+    /// </summary>
+    public BattleMap WithHeights(IReadOnlyList<string>? rows)
+    {
+        if (rows is null) return new BattleMap(Width, Height, Terrain, _cells, LeyPoints, LeySpecs);
+        if (rows.Count != Height)
+            throw new FormatException($"'heights' has {rows.Count} rows; 'terrain' has {Height}.");
+        var heights = new byte[Width * Height];
+        bool any = false;
+        for (int y = 0; y < Height; y++)
+        {
+            if (rows[y].Length != Width)
+                throw new FormatException($"'heights' row {y} is {rows[y].Length} cells long; 'terrain' rows are {Width}.");
+            for (int x = 0; x < Width; x++)
+            {
+                char c = rows[y][x];
+                if (c < '0' || c > '0' + MaxHeight)
+                    throw new FormatException($"'heights' row {y}, column {x}: '{c}' isn't a height (use a digit 0–{MaxHeight}).");
+                heights[y * Width + x] = (byte)(c - '0');
+                any |= c != '0';
+            }
+        }
+        return any
+            ? new BattleMap(Width, Height, Terrain, _cells, LeyPoints, LeySpecs, rows.ToList(), heights)
+            : new BattleMap(Width, Height, Terrain, _cells, LeyPoints, LeySpecs);
     }
 
     /// <summary>The map's ley points (SPRINT_3M M15), cells expanded, in the order the map lists them.</summary>
@@ -70,7 +122,7 @@ public sealed class BattleMap : IEquatable<BattleMap>
     {
         ArgumentNullException.ThrowIfNull(specs);
         var points = specs.Select(s => LeyPoint.FromSpec(s, this)).ToList();
-        return new BattleMap(Width, Height, Terrain, _cells, points, specs.ToList());
+        return new BattleMap(Width, Height, Terrain, _cells, points, specs.ToList(), Heights, _heights);
     }
 
     /// <summary>What ley energy surfaces at <paramref name="p"/> (power and aspects after overlaps), or null for none.</summary>
@@ -141,8 +193,8 @@ public sealed class BattleMap : IEquatable<BattleMap>
     public int? MoveCost(GridPosition p) => TerrainAt(p).MoveCost;
 
     /// <summary>
-    /// A cell that blocks line of sight (SPRINT_3M M13, M20): walls and thickets (off the map counts as a wall). Higher
-    /// ground (PR 6) joins it later.
+    /// A cell whose terrain blocks line of sight (SPRINT_3M M13, M20): walls and thickets (off the map counts as a wall).
+    /// Higher ground blocks too, but only depending on who looks (<see cref="LineOfSight"/>, M21 #10).
     /// </summary>
     public bool BlocksSight(GridPosition p) => TerrainAt(p).BlocksSight;
 
@@ -153,14 +205,15 @@ public sealed class BattleMap : IEquatable<BattleMap>
     public bool HasSightBlockers => _cells.Any(c => c.BlocksSight);
 
     /// <summary>
-    /// Every cell plain floor: paths are the old straight lines and cost their length (a blank map behaves exactly like
-    /// the old open grid).
+    /// Every cell plain floor at one height: paths are the old straight lines and cost their length (a blank map behaves
+    /// exactly like the old open grid).
     /// </summary>
-    public bool IsPlain => _cells.All(c => c == TerrainType.Floor);
+    public bool IsPlain => !HasHeights && _cells.All(c => c == TerrainType.Floor);
 
     public bool Equals(BattleMap? other) =>
         other is not null && Width == other.Width && Height == other.Height && Terrain.SequenceEqual(other.Terrain)
-        && LeySpecs.SequenceEqual(other.LeySpecs);
+        && LeySpecs.SequenceEqual(other.LeySpecs)
+        && (Heights ?? []).SequenceEqual(other.Heights ?? []);
 
     public override bool Equals(object? obj) => Equals(obj as BattleMap);
 

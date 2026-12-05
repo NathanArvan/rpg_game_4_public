@@ -1,0 +1,18 @@
+{
+  // SPRINT_3M M21 #6, M22 (3M PR 6): attacking from higher ground adds +2 accuracy (reported on the roll as high ground);
+  // attacking uphill has no penalty and no bonus. The hero one level up hits on an 8 (8 + 2 = 10); the goblin below
+  // misses on a 9.
+  "description": "Height: +2 to hit from higher ground, nothing uphill",
+  "grid": [4, 1],
+  "heights": ["1000"],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0] },
+    { "id": "Goblin", "side": "enemy", "at": [1, 0] }
+  ],
+  "plans": { "Hero": ["melee Goblin"], "Goblin": ["melee Hero"] },
+  "dice": [8, 4, 9],
+  "expect": {
+    "hp": { "Goblin": 16, "Hero": 20 },
+    "events": ["t1 Hero melee Goblin: hit 4 (+2 high ground)", "t1 Goblin melee Hero: miss"]
+  }
+}

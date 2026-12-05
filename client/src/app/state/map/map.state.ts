@@ -52,12 +52,19 @@ export class MapState {
   }
 
   /**
-   * The map as the pathfinder and line of sight see it (terrain rows + the server's terrain table, 3M PR 5). Memoized
+   * The map as the pathfinder and line of sight see it (terrain rows + the server's terrain table, 3M PR 5, + heights,
+   * 3M PR 6). Memoized
    * on the map slice, so planning clicks don't rebuild it.
    */
   @Selector()
   static grid(state: MapStateModel): BattleGrid {
-    return gridFor(state.terrain, state.gridWidth, state.gridHeight, state.terrainTypes);
+    return gridFor(state.terrain, state.gridWidth, state.gridHeight, state.terrainTypes, state.heights);
+  }
+
+  /** Height of each cell by row (3M PR 6); null for a flat map. */
+  @Selector()
+  static heights(state: MapStateModel): number[][] | null {
+    return state.heights;
   }
 
   @Selector()
@@ -93,7 +100,8 @@ export class MapState {
       terrainTypes: details.terrainTypes ?? [],
       leyPoints: details.leyPoints ?? [],
       aspects: details.aspects ?? null,
-      heights: details.heights ?? null,
+      // A map with every cell at 0 is flat: stored as no heights (3M PR 6).
+      heights: details.heights?.some(row => row.some(h => h !== 0)) ? details.heights.map(row => [...row]) : null,
     });
   }
 

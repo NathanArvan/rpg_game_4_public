@@ -127,7 +127,8 @@ public class EncounterService(
 
         var mapEntry = new MapEntry(battleMap.Width, battleMap.Height, positions, new List<string>(),
             MapId: mapFile?.Id, Terrain: mapFile is null ? null : battleMap.Terrain.ToList(),
-            LeyPoints: battleMap.LeySpecs.Count == 0 ? null : battleMap.LeySpecs.Select(Maps.LeyPointFile.ToEntry).ToList());
+            LeyPoints: battleMap.LeySpecs.Count == 0 ? null : battleMap.LeySpecs.Select(Maps.LeyPointFile.ToEntry).ToList(),
+            Heights: battleMap.Heights?.ToList());
 
         // Everyone starts the encounter at their profile's full HP.
         var starts = combatants.Select(c => new CombatantStart(c, c.Profile!.MaxHp)).ToList();

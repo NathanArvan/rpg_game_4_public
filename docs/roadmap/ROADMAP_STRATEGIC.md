@@ -10,7 +10,7 @@
 > - `LEY_LINES.md` — ley points (3M.5, locked): one concept replacing ley points + resonance; ley affinities on profiles; Channeling as a derived condition
 > - `MAGIC_SYSTEM.md` — the original environmental magic design (its ley point and resonance sections are superseded by `LEY_LINES.md`); deferred internal magic sources
 > - `DEFEAT_AND_INCAPACITATION.md` — bleedout model (3B.5)
-> - `ELEVATION.md` — height levels, slopes, cliffs, high ground (3M.4; draft, not yet locked)
+> - `ELEVATION.md` — height levels, slopes, cliffs, high ground (3M.4; locked and built)
 > - `ABILITIES.md` — ability model, targeting, effects by phase, healing, cooldowns, how future ability families fit (3B.3; locked)
 
 Status: ✅ Done · 🔄 In Progress · ⬜ Not Started
@@ -138,9 +138,9 @@ Delivers: Maps of any size within a cap (e.g. up to 60×60), set per encounter i
 
 Not in scope: a minimap (nice-to-have, add if cheap), canvas/WebGL rendering of tokens (only if maps beyond the cap are ever needed).
 
-### 🔄 Slice 3M.2 — Map Format, Walls & Buildings
+### ✅ Slice 3M.2 — Map Format, Walls & Buildings
 
-*Status: map files, walls & pathfinding done (`SPRINT_3M.md` PR 2): `Maps/*.json` text grids with spawns (`MapCatalog`), presets' `map`, the GM's map picker (`GET /api/maps`, `StartEncounter(joinCode, mapId)`), the terrain snapshotted into Redis / `Encounter.MapId` / `MapDto`, and one `Pathfinder` (8 directions, no corner cutting, round walls, standing enemies and bodies, through allies) in the resolver, `PlanValidator`, `EnemyAi` and the client, whose TypeScript twin is pinned by `contracts/pathfinding-cases.json`. **Farmstead** Quick Battle. Line of sight done (PR 3): `LineOfSight.Clear` (cell centre to cell centre, integer maths, symmetric; seeing past one wall corner is fine, squeezing between two isn't), checked wherever a range is (attacks, heals, conditions, Stabilize, Cleave's targets, opportunity attacks, Brace / Overwatch / Intercept, Charge's run), wasted as `no_line_of_sight`; the client greys targets out of sight while you plan (TypeScript twin pinned by `contracts/line-of-sight-cases.json`); the AI only shoots, heals and buffs what it can see, and enemies with a ranged attack ability shoot (walking out from cover first). **Ruins** Quick Battle.*
+*Status: done (`SPRINT_3M.md` PRs 2 and 3). Map files, walls & pathfinding (PR 2): `Maps/*.json` text grids with spawns (`MapCatalog`), presets' `map`, the GM's map picker (`GET /api/maps`, `StartEncounter(joinCode, mapId)`), the terrain snapshotted into Redis / `Encounter.MapId` / `MapDto`, and one `Pathfinder` (8 directions, no corner cutting, round walls, standing enemies and bodies, through allies) in the resolver, `PlanValidator`, `EnemyAi` and the client, whose TypeScript twin is pinned by `contracts/pathfinding-cases.json`. **Farmstead** Quick Battle. Line of sight done (PR 3): `LineOfSight.Clear` (cell centre to cell centre, integer maths, symmetric; seeing past one wall corner is fine, squeezing between two isn't), checked wherever a range is (attacks, heals, conditions, Stabilize, Cleave's targets, opportunity attacks, Brace / Overwatch / Intercept, Charge's run), wasted as `no_line_of_sight`; the client greys targets out of sight while you plan (TypeScript twin pinned by `contracts/line-of-sight-cases.json`); the AI only shoots, heals and buffs what it can see, and enemies with a ranged attack ability shoot (walking out from cover first). **Ruins** Quick Battle.*
 
 Delivers: A **map** has a terrain layer, authored as a text grid (e.g. `#` wall, `.` floor), so maps are easy to write by hand and double as test fixtures. Maps are JSON files in the server (like battle presets) that a preset references; the GM picks one when starting an encounter.
 
@@ -171,9 +171,11 @@ Delivers: the map side of environmental magic. Map files gain **ley points**: se
 
 Not in scope: ley points that move or change, ley lines (linked ley points), character aspects and ley points that harm (3D.4).
 
-### ⬜ Slice 3M.4 — Elevation
+### ✅ Slice 3M.4 — Elevation
 
-Delivers: Each cell has a height level. The height difference between neighboring cells makes a **slope** (climbable, costs extra going up) or a **cliff** (impassable). **High ground affects combat** (decided November 2026): attack bonus from above, melee only across a slope (not a cliff), extra range when shooting down, and higher ground blocking line of sight. Client shows height (shading, cliff edges, slope marks). Design in `ELEVATION.md` (draft) — lock it before the sprint.
+*Done (3M PR 6, 2026-12-05; `SPRINT_3M.md` "What changed in PR 6"): optional `heights` digits on map files; slopes (+1 movement going up) and cliffs (2+ levels, impassable) in the pathfinder; melee needs `|Δh| ≤ 1`; +2 to hit and +1 range a level (max 3) from above; a cell taller than both ends blocks sight; shading, cliff edges, slope chevrons and a Heights overlay; ▲ on high-ground targets while planning; the AI prefers higher cells on ties. **Hill Fort** preset. `ELEVATION.md` §12 locked as recommended, with M22's named `HeightAccuracy` instead of a generic modifier list.*
+
+Delivers: Each cell has a height level. The height difference between neighboring cells makes a **slope** (climbable, costs extra going up) or a **cliff** (impassable). **High ground affects combat** (decided November 2026): attack bonus from above, melee only across a slope (not a cliff), extra range when shooting down, and higher ground blocking line of sight. Client shows height (shading, cliff edges, slope marks). Design in `ELEVATION.md` (locked).
 
 Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, knockback (all listed as later in `ELEVATION.md`).
 
@@ -282,8 +284,8 @@ Done        3B.2 Action Points
 Done        3B.5 Defeat & Incapacitation
 Done        3B.4 Conditions & Status Effects (3B.3 Abilities & Cooldowns done)
 Done        3B.6 Prepared Reactions & Opportunity Attacks
-Next        3M.1 Large Maps & Camera → 3M.2 Map Format, Walls & Buildings → 3M.5 Ley Points → 3M.3 Terrain Types → 3M.4 Elevation
-Then        3C.1 Vision & Fog → 3C.2 Info Sharing → 3C.3 Hidden Enemies
+Done        3M.1 Large Maps & Camera → 3M.2 Map Format, Walls & Buildings → 3M.5 Ley Points → 3M.3 Terrain Types → 3M.4 Elevation
+Next        3C.1 Vision & Fog → 3C.2 Info Sharing → 3C.3 Hidden Enemies
 Decision    [optional: 4.2 Items as fixed loadouts] → Character Stats & Progression decision
 Later       3D.1–3D.4 Adaptive Encounters (incl. doors), remaining Phase 4, Phase 5 hardening
 ```
@@ -558,7 +560,7 @@ Values that are not blocking decisions — build with these, adjust through play
 | Ranged attack range | Unlimited in 3A | Range limits tied to Precision in 3B; needs line of sight from 3M.2 |
 | Grid size | 20×20 | Per map from 3M.1, capped (e.g. 60×60) |
 | Terrain movement cost | Floor 1, rough ground 2, shallow water 2, thicket 2; body +1 | 3M.3 (built 3M PR 5); chasm / deep water impassable |
-| High-ground bonuses | See `ELEVATION.md` | 3M.4 |
+| High-ground bonuses | +2 to hit from higher ground (no uphill penalty), +1 range a level above (max +3), no damage bonus; slopes +1 movement going up, cliffs (2+ levels) impassable and no melee across | 3M.4 (built 3M PR 6); `ELEVATION.md` |
 | Movement range | Per combatant (`MovementRange` on the combat profile, 4–8 in the shipped presets) | Was 6 cells Chebyshev for everyone in 3A |
 
 Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped at 2) is in `LEY_LINES.md`.
@@ -608,6 +610,10 @@ Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped 
 | When condition modifiers apply | Budgets (AP, movement) from the next planning phase; blocks (Stunned, Rooted) and hit / damage modifiers from the next tick | `SPRINT_3B4.md` C6 (Nov 2026) | A condition never shrinks or grows a locked-in plan; Stunned and Rooted are the deliberate way to disrupt one |
 | Defend | Grants Guarded (+3 Dodge) from the start of its tick until the end of the round | `SPRINT_3B4.md` C7 (Nov 2026, for now) | Gives the timeout default and the AI's fallback a purpose without a free whole-round buff |
 | Ongoing damage timing | Once at the end of the round, before bleedout | `SPRINT_3B4.md` C11 (Nov 2026, for now) | Damage per round doesn't depend on how many ticks the round had |
+| Client / server path agreement | TypeScript twin of the pathfinder, pinned to the server by shared JSON fixtures (`contracts/pathfinding-cases.json`; line of sight, ley fields, terrain and plan validation the same way) | `SPRINT_3M.md` M12 (locked 2026-11-26, built 3M PR 2) | Keeps the instant move preview; a rule only one side has fails CI |
+| Map size cap | 60×60 (`RulesConfig.MaxGridSize`), any size 5–60 a side per map | `SPRINT_3M.md` M1 (locked 2026-11-26, built 3M PR 1) | Big enough for set-piece battles; DOM cells stay fast with precomputed highlights and a canvas background |
+| Map source for GM encounters | The GM picks a map file before Start Encounter; a blank 20×20 stays the default | `SPRINT_3M.md` M7 (locked 2026-11-26, built 3M PR 2) | Maps are hand-written text files shared with Quick Battle presets; no editor needed |
+| Elevation | Integer levels 0–9 per cell; slope (1) / cliff (2+) derived from the difference; +1 movement up a slope; +2 to hit and +1 range a level (max 3) from above; melee only across a slope; a cell taller than both ends blocks sight; shown as `AttackRoll.HeightAccuracy` (a named field, like Channeling's) | `ELEVATION.md` §12, `SPRINT_3M.md` M21, M22 (locked 2026-11-26, built 2026-12-05) | Readable at planning time; one height value drives movement, sight and combat |
 | Condition resistance | Only harmful conditions from enemies are rolled against (d100 ≤ `ConditionResist`); the d100 is only rolled when the value is above 0 | `SPRINT_3B4.md` C9 (Nov 2026) | Buffs and allies' effects always land; existing dice sequences don't change. Revisit with stats (Resilience) |
 
 ### Open Design Decisions
@@ -621,7 +627,3 @@ Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped 
 | Ability loadout storage | 3B.3 | `character_abilities` join table / listed on profile preset | Listed on profile preset, snapshotted per combatant (`ABILITIES.md` A2) |
 | Ranged attacks in melee penalty? | 3B+ | Penalty / no penalty | Penalty (disadvantage) |
 | Player-drawn movement paths? | 3B+ | Server-computed shortest / player-drawn | Server-computed; player-drawn is a UI enhancement (more useful once walls and terrain costs make routes differ) |
-| How client and server agree on paths | 3M.2 | TypeScript port of the pathfinder tested against shared JSON fixtures / server returns each planned move's path | TS port with shared fixtures (keeps the instant move preview) |
-| Map size cap | 3M.1 | 40×40 / 60×60 / larger with canvas rendering | 60×60 |
-| Map source for GM encounters | 3M.2 | Pick from map files / blank 20×20 only | Pick from map files (blank stays the default) |
-| Elevation details (levels, slope/cliff rule, combat bonuses, line of sight) | 3M.4 | See `ELEVATION.md` | Draft recommendations in `ELEVATION.md` |

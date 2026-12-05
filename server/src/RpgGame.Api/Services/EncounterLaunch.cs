@@ -56,8 +56,8 @@ internal static class EncounterLaunch
             new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts()));
     }
 
-    /// <summary>The wire map (SPRINT_3M M6): size, positions, the terrain snapshot, the terrain table, the ley points as
-    /// authored and the aspect table (3M.5).</summary>
+    /// <summary>The wire map (SPRINT_3M M6): size, positions, the terrain snapshot, the terrain table, the heights by row
+    /// (3M.4; null when flat), the ley points as authored and the aspect table (3M.5).</summary>
     public static MapDto MapDtoFor(MapEntry map, string? mapName) =>
         new(map.GridWidth,
             map.GridHeight,
@@ -67,7 +67,7 @@ internal static class EncounterLaunch
             mapName,
             map.Terrain is { Count: > 0 } rows ? rows : RpgGame.Rules.BattleMap.Open(map.GridWidth, map.GridHeight).Terrain.ToList(),
             RpgGame.Rules.TerrainType.All.Select(t => new TerrainTypeDto(t.Code.ToString(), t.Name, t.MoveCost, t.BlocksMovement, t.BlocksSight)).ToList(),
-            Heights: null,
+            Heights: map.Heights is { Count: > 0 } heights ? heights.Select(row => row.Select(c => c - '0').ToList()).ToList() : null,
             LeyPoints: (map.LeyPoints ?? []).Select(RpgGame.Api.Maps.LeyPointFile.ToDto).ToList(),
             Aspects: RpgGame.Api.Maps.LeyPointFile.Aspects());
 }

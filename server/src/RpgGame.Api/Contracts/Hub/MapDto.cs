@@ -25,7 +25,7 @@ public record AspectsDto(List<string> Names, List<List<string>> Opposed);
 /// <param name="MapName">The map's name, or null for a blank map.</param>
 /// <param name="Terrain">One row string per y, top first; one character per cell, a code from <see cref="TerrainTypes"/>.</param>
 /// <param name="TerrainTypes">The terrain table (codes, names, costs, flags).</param>
-/// <param name="Heights">Height of each cell, by row (3M PR 6); null for a flat map.</param>
+/// <param name="Heights">Height level (0–9) of each cell, by row then column (3M PR 6); null for a flat map.</param>
 /// <param name="LeyPoints">The map's ley points as authored (3M PR 4); empty for none.</param>
 /// <param name="Aspects">The aspect table (3M PR 4): sent on every map.</param>
 public record MapDto(

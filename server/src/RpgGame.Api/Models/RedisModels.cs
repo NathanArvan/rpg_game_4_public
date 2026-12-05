@@ -18,6 +18,7 @@ public record Position(int X, int Y);
 /// <param name="MapId">The map file it was copied from when the encounter started (3M.2), or null for a blank map.</param>
 /// <param name="Terrain">The terrain rows, snapshotted at the start (SPRINT_3M M6); null (encounters from before 3M.2) = blank.</param>
 /// <param name="LeyPoints">The map's ley points as authored (3M.5, SPRINT_3M M15); null (before 3M.5) = none.</param>
+/// <param name="Heights">The map's height rows, one digit per cell (3M.4, SPRINT_3M M21); null (flat, or before 3M.4) = all 0.</param>
 public record MapEntry(
     int GridWidth,
     int GridHeight,
@@ -25,12 +26,14 @@ public record MapEntry(
     List<string> FogOfWar,
     string? MapId = null,
     List<string>? Terrain = null,
-    List<LeyPointEntry>? LeyPoints = null)
+    List<LeyPointEntry>? LeyPoints = null,
+    List<string>? Heights = null)
 {
-    /// <summary>The Rules map: the snapshotted terrain (or a blank map of the grid's size) with its ley points.</summary>
+    /// <summary>The Rules map: the snapshotted terrain (or a blank map of the grid's size) with its heights and ley points.</summary>
     public RpgGame.Rules.BattleMap ToBattleMap()
     {
-        var map = Terrain is { Count: > 0 } rows ? RpgGame.Rules.BattleMap.Parse(rows) : RpgGame.Rules.BattleMap.Open(GridWidth, GridHeight);
+        var map = (Terrain is { Count: > 0 } rows ? RpgGame.Rules.BattleMap.Parse(rows) : RpgGame.Rules.BattleMap.Open(GridWidth, GridHeight))
+            .WithHeights(Heights is { Count: > 0 } ? Heights : null);
         return LeyPoints is { Count: > 0 } ley ? map.WithLeyPoints(ley.Select(RpgGame.Api.Maps.LeyPointFile.ToSpec).ToList()) : map;
     }
 }

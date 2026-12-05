@@ -1,7 +1,7 @@
 import cases from '../../../../contracts/line-of-sight-cases.json';
 import terrainFile from '../../../../contracts/terrain-types.json';
 import { lineOfSightClear } from './line-of-sight';
-import { blankGrid, Cell, gridFromTerrain, TerrainInfo } from './pathfinder';
+import { blankGrid, Cell, gridFromTerrain, parseHeights, TerrainInfo } from './pathfinder';
 
 /**
  * The line-of-sight cases shared with the server (contracts/line-of-sight-cases.json, SPRINT_3M M13): the server's
@@ -14,6 +14,7 @@ interface SharedCase {
   from: number[];
   to: number[];
   clear: boolean;
+  heights?: string[];
 }
 
 const file = cases as unknown as { cases: SharedCase[] };
@@ -26,7 +27,8 @@ describe('line of sight: shared cases', () => {
 
   for (const c of file.cases) {
     it(c.name, () => {
-      const grid = c.terrain ? gridFromTerrain(c.terrain, types) : blankGrid(c.grid![0], c.grid![1]);
+      const heights = parseHeights(c.heights);
+      const grid = c.terrain ? gridFromTerrain(c.terrain, types, heights) : blankGrid(c.grid![0], c.grid![1], null, heights);
       expect(lineOfSightClear(grid, at(c.from), at(c.to))).withContext('from → to').toBe(c.clear);
       expect(lineOfSightClear(grid, at(c.to), at(c.from))).withContext('to → from').toBe(c.clear);
     });
