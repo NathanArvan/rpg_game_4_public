@@ -1,0 +1,16 @@
+{
+  // SPRINT_3M M8: a diagonal step needs both cells it passes between to be open, so nobody slips past a wall's corner.
+  "description": "Map: no cutting a wall's corner",
+  "terrain": [
+    ".#..",
+    "....",
+    "...."
+  ],
+  "combatants": [ { "id": "Hero", "side": "party", "at": [0, 0] } ],
+  "plans": { "Hero": ["move 2,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [2, 0] },
+    "paths": { "Hero": [[0, 0], [0, 1], [1, 1], [2, 1], [2, 0]] }
+  }
+}

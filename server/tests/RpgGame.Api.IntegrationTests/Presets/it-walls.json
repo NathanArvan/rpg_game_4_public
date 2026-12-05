@@ -1,0 +1,12 @@
+{
+  // Integration tests (3M.2): a preset on a map file. The hero walks around the wall; the manual goblin defends.
+  "id": "it-walls",
+  "name": "IT: Walls",
+  "description": "Integration tests: a hero, a wall and a manual Goblin.",
+  "order": 7,
+  "map": "it-walled",
+  "combatants": [
+    { "name": "Hero",   "side": "party", "profile": "skirmisher", "move": 6, "at": [1, 2] },
+    { "name": "Goblin", "side": "enemy", "profile": "grunt", "ai": false, "at": [6, 4] }
+  ]
+}

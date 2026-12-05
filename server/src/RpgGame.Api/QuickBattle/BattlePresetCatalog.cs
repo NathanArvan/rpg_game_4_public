@@ -1,4 +1,5 @@
 using RpgGame.Api.CombatProfiles;
+using RpgGame.Api.Maps;
 using RpgGame.Rules;
 using System.Text.Json;
 
@@ -22,11 +23,12 @@ public sealed class BattlePresetCatalog
 
     private readonly Dictionary<string, BattlePreset> _byId;
 
-    public BattlePresetCatalog(string directory, CombatProfileCatalog profiles)
+    /// <param name="maps">Map files presets can name (3M.2); null: none.</param>
+    public BattlePresetCatalog(string directory, CombatProfileCatalog profiles, MapCatalog? maps = null)
     {
         var presets = Directory.EnumerateFiles(directory, "*.json")
             .Order(StringComparer.Ordinal)
-            .Select(path => Load(path, profiles))
+            .Select(path => Load(path, profiles, maps))
             .ToList();
         if (presets.Count == 0)
             throw new InvalidDataException($"No battle presets found in {directory}.");
@@ -39,8 +41,9 @@ public sealed class BattlePresetCatalog
         All = presets.OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
     }
 
-    public static BattlePresetCatalog FromAppDirectory(CombatProfileCatalog profiles) =>
-        new(Path.Combine(AppContext.BaseDirectory, "QuickBattle", "Presets"), profiles);
+    /// <param name="maps">Null: the shipped map files.</param>
+    public static BattlePresetCatalog FromAppDirectory(CombatProfileCatalog profiles, MapCatalog? maps = null) =>
+        new(Path.Combine(AppContext.BaseDirectory, "QuickBattle", "Presets"), profiles, maps ?? MapCatalog.FromAppDirectory());
 
     /// <summary>Presets in menu order.</summary>
     public IReadOnlyList<BattlePreset> All { get; }
@@ -49,7 +52,7 @@ public sealed class BattlePresetCatalog
 
     // ----- Loading & validation -----
 
-    internal static BattlePreset Load(string path, CombatProfileCatalog profiles)
+    internal static BattlePreset Load(string path, CombatProfileCatalog profiles, MapCatalog? maps = null)
     {
         var file = Path.GetFileName(path);
         PresetDto dto;
@@ -67,10 +70,19 @@ public sealed class BattlePresetCatalog
 
         if (string.IsNullOrWhiteSpace(dto.Id)) Fail("'id' is required");
         if (string.IsNullOrWhiteSpace(dto.Name)) Fail("'name' is required");
-        var grid = dto.Grid ?? [20, 20];
+        // A map file (3M.2, SPRINT_3M M7) gives the size and the walls; otherwise 'grid' gives a blank map.
+        MapDefinition? mapFile = null;
+        if (dto.Map is not null)
+        {
+            if (dto.Grid is not null) Fail("give 'map' or 'grid', not both (a map file sets its own size)");
+            mapFile = maps?.Find(dto.Map.Trim());
+            if (mapFile is null) Fail($"'map' must name a map file (got '{dto.Map}')");
+        }
+        var grid = mapFile is { Map: var m } ? [m.Width, m.Height] : dto.Grid ?? [20, 20];
         if (grid.Length != 2) Fail("'grid' must be [width, height]");
         if (grid.Any(side => side < RulesConfig.MinGridSize || side > RulesConfig.MaxGridSize))
             Fail($"'grid' must be between {RulesConfig.MinGridSize} and {RulesConfig.MaxGridSize} on each side");
+        var battleMap = mapFile?.Map ?? BattleMap.Open(grid[0], grid[1]);
         if (dto.Combatants is not { Count: > 0 }) Fail("'combatants' must list at least one combatant");
 
         var cells = new HashSet<(int, int)>();
@@ -98,6 +110,7 @@ public sealed class BattlePresetCatalog
             if (c.At is not { Length: 2 }) Fail($"{who}: 'at' must be [x, y]");
             var (x, y) = (c.At![0], c.At[1]);
             if (x < 0 || y < 0 || x >= grid[0] || y >= grid[1]) Fail($"{who}: 'at' [{x}, {y}] is outside the grid");
+            if (battleMap.IsWall(new GridPosition(x, y))) Fail($"{who}: 'at' [{x}, {y}] is a wall");
             if (!cells.Add((x, y))) Fail($"{who}: cell [{x}, {y}] is already taken");
             if (side == Party && c.Ai == true) Fail($"{who}: party combatants can't be AI-controlled yet");
 
@@ -130,7 +143,8 @@ public sealed class BattlePresetCatalog
         if (combatants.All(c => c.Side != Enemy)) Fail("needs at least one enemy");
 
         return new BattlePreset(dto.Id!.Trim(), dto.Name!.Trim(), dto.Description?.Trim() ?? "",
-            dto.Order ?? 100, grid[0], grid[1], combatants);
+            dto.Order ?? 100, grid[0], grid[1], combatants,
+            MapId: mapFile?.Id, MapName: mapFile?.Name, Terrain: battleMap.Terrain);
     }
 
     private sealed class PresetDto
@@ -140,6 +154,8 @@ public sealed class BattlePresetCatalog
         public string? Description { get; set; }
         public int? Order { get; set; }
         public int[]? Grid { get; set; }
+        /// <summary>A map file's id (3M.2); its size and walls replace 'grid'.</summary>
+        public string? Map { get; set; }
         public List<CombatantDto>? Combatants { get; set; }
     }
 

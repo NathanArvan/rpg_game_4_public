@@ -6,7 +6,8 @@ import { Observable, map } from 'rxjs';
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { CampaignService } from '../../../core/services/campaign.service';
 import { CombatProfileService } from '../../../core/services/combat-profile.service';
-import { CombatProfileDto } from '../../../contracts/api-contracts.generated';
+import { MapCatalogService } from '../../../core/services/map-catalog.service';
+import { CombatProfileDto, MapSummaryDto } from '../../../contracts/api-contracts.generated';
 import { SetGmSession } from '../../../state/session/session.actions';
 import { SessionState } from '../../../state/session/session.state';
 import { EncounterState } from '../../../state/encounter/encounter.state';
@@ -35,13 +36,19 @@ export class GmFlowComponent {
   newMonsterProfileId: string | null = null;
   monsters$: Observable<Combatant[]>;
   profiles$: Observable<CombatProfileDto[]>;
+  /** Map files the encounter can be fought on (3M.2); null (the default) is a blank 20×20 map. */
+  maps$: Observable<MapSummaryDto[]>;
+  mapId: string | null = null;
+  readonly mapLabel = MapCatalogService.label;
 
   constructor(
     private campaignService: CampaignService,
     private hub: GameHubService,
     private store: Store,
-    combatProfiles: CombatProfileService
+    combatProfiles: CombatProfileService,
+    mapCatalog: MapCatalogService
   ) {
+    this.maps$ = mapCatalog.getMaps();
     this.monsters$ = store.select(EncounterState.monsterCombatants);
     this.profiles$ = combatProfiles.getProfiles().pipe(map(p => CombatProfileService.forSide(p, 'enemy')));
     this.profiles$.subscribe({
@@ -109,7 +116,7 @@ export class GmFlowComponent {
     if (!this.gmJoinCode) return;
     try {
       this.encounterError = '';
-      await this.hub.startEncounter(this.gmJoinCode);
+      await this.hub.startEncounter(this.gmJoinCode, this.mapId);
     } catch (e: any) {
       console.error('[startEncounter] error:', e);
       this.encounterError = 'Failed to start encounter: ' + (e?.message ?? 'Unknown error');

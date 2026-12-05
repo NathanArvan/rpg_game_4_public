@@ -145,15 +145,14 @@ public class ResolutionService(
             await redisState.SetConditionsAsync(encounterIdStr, final.Id, finalConditions[final.Id]);
         }
 
-        // Start from the stored map so entries the engine doesn't know about are kept as-is.
+        // Start from the stored map so entries the engine doesn't know about are kept as-is, and the terrain snapshot
+        // (3M.2) is carried through.
         var positions = new Dictionary<string, Position>(mapEntry.Positions);
         foreach (var final in outcome.Next.Combatants)
             if (final.Position is { } p)
                 positions[final.Id] = new Position(p.X, p.Y);
 
-        await redisState.SetMapAsync(encounterIdStr, new MapEntry(
-            mapEntry.GridWidth, mapEntry.GridHeight,
-            positions, mapEntry.FogOfWar));
+        await redisState.SetMapAsync(encounterIdStr, mapEntry with { Positions = positions });
 
         await redisState.ClearPlannedActionsAsync(encounterIdStr);
         await redisState.ClearLockedInAsync(encounterIdStr);

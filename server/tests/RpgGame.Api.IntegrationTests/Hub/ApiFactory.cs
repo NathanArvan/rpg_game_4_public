@@ -71,10 +71,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 PlaybackDelay = TimeSpan.Zero,
             });
 
+            services.RemoveAll<RpgGame.Api.Maps.MapCatalog>();
+            services.AddSingleton(_ => new RpgGame.Api.Maps.MapCatalog(Path.Combine(AppContext.BaseDirectory, "Maps")));
             services.RemoveAll<BattlePresetCatalog>();
             services.AddSingleton(sp => new BattlePresetCatalog(
                 Path.Combine(AppContext.BaseDirectory, "Presets"),
-                sp.GetRequiredService<CombatProfileCatalog>()));
+                sp.GetRequiredService<CombatProfileCatalog>(),
+                sp.GetRequiredService<RpgGame.Api.Maps.MapCatalog>()));
         });
     }
 

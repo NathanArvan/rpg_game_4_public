@@ -254,6 +254,9 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.Property<Guid>("GameSessionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("MapId")
+                        .HasColumnType("text");
+
                     b.Property<int>("RoundNumber")
                         .HasColumnType("integer");
 

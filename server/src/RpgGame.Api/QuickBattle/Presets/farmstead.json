@@ -1,0 +1,20 @@
+{
+  // 3M.2 (SPRINT_3M PR 2): the first battle on a map file (Maps/farmstead.json). A preset that names a 'map' takes its
+  // size and walls from it (no 'grid'), and every combatant must stand on a floor cell. The goblins hold the farmhouse
+  // (doorways east and south) and the barn (door on the west); the party comes up from the south, past the low wall and
+  // a shed. (E2E: the Scout walks round the shed in round 1, out of every goblin's reach.)
+  "id": "farmstead",
+  "name": "Farmstead",
+  "description": "Walls and doorways: drive the goblins out of a farmhouse and its barn.",
+  "order": 10,
+  "map": "farmstead",
+  "combatants": [
+    { "name": "Bruiser",    "side": "party", "profile": "bruiser",    "at": [10, 17] },
+    { "name": "Skirmisher", "side": "party", "profile": "skirmisher", "at": [12, 17] },
+    { "name": "Scout",      "side": "party", "profile": "scout",      "at": [16, 17] },
+    { "name": "Goblin 1",   "side": "enemy", "profile": "grunt",      "at": [5, 4] },
+    { "name": "Goblin 2",   "side": "enemy", "profile": "grunt",      "at": [8, 6] },
+    { "name": "Goblin 3",   "side": "enemy", "profile": "grunt",      "at": [19, 4] },
+    { "name": "Goblin 4",   "side": "enemy", "profile": "grunt",      "at": [1, 10] }
+  ]
+}

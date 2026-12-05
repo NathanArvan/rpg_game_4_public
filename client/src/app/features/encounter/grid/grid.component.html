@@ -5,25 +5,35 @@
     class="grid-container"
     [gridWidth]="gridWidth()"
     [gridHeight]="gridHeight()"
+    [terrain]="terrain()"
     [partyCells]="partyCells()"
     [selectedCell]="selectedCell()">
     <div class="board" [style.width.px]="boardWidthPx()" [style.height.px]="boardHeightPx()">
       @let hl = highlights();
-      <div class="grid" [style.grid-template-columns]="gridColumns()">
+      <div class="grid" [style.grid-template-columns]="gridColumns()" (mouseleave)="onCellHover(null)">
         @for (cell of cells(); track cell.key) {
           <div
             class="cell"
-            [class]="hl.classes[cell.key] ?? ''"
+            [class]="cell.wall ? 'wall' : (hl.classes[cell.key] ?? '')"
             [attr.data-x]="cell.x"
             [attr.data-y]="cell.y"
-            [attr.title]="hl.titles[cell.key] ?? null"
-            (click)="onCellClick(cell)">
+            [attr.data-wall]="cell.wall ? '' : null"
+            [attr.title]="cell.wall ? 'Wall' : (hl.titles[cell.key] ?? null)"
+            (click)="onCellClick(cell)"
+            (mouseenter)="onCellHover(cell)">
             @if (hl.ghostSteps[cell.key]; as step) {
               <span class="ghost-step">{{ step }}</span>
             }
           </div>
         }
       </div>
+
+      <!-- The path a move to the hovered cell would walk (3M.2): dotted, dashed wider when it's a forecast. -->
+      @if (movePathPoints(); as points) {
+        <svg class="path-layer" [attr.width]="boardWidthPx()" [attr.height]="boardHeightPx()" aria-hidden="true">
+          <polyline [attr.points]="points" [class.forecast]="movePathForecast()" />
+        </svg>
+      }
 
       <!-- Tokens sit in their own layer so they glide between cells during playback. -->
       <div class="token-layer">

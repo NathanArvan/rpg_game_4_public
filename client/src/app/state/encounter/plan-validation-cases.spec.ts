@@ -18,6 +18,8 @@ interface SharedCase {
   cooldowns?: Record<string, number>;
   positions?: Record<string, number[]>;
   conditions?: { name: string; movement?: number; ap?: number; blocks?: string[] }[];
+  /** The map's terrain rows (3M.2); absent: the blank grid. */
+  terrain?: string[];
   queue: string[];
   expect: { error?: string; ap?: number; cells?: number };
 }
@@ -100,6 +102,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         positions: Object.fromEntries(Object.entries(c.positions ?? {}).map(([id, p]) => [id, at(p)])),
         gridWidth: file.grid.width,
         gridHeight: file.grid.height,
+        terrain: c.terrain,
       });
 
       if (c.expect.error !== undefined) {

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RpgGame.Api.CombatProfiles;
 using RpgGame.Api.Contracts.Hub;
+using RpgGame.Api.Maps;
 using RpgGame.Api.Models;
 using RpgGame.Domain.Entities;
 using RpgGame.Infrastructure.Data;
@@ -12,10 +13,11 @@ public class EncounterService(
     AppDbContext db,
     IRedisGameState redisState,
     CombatProfileCatalog profiles,
-    ILogger<EncounterService> logger) : IEncounterService
+    ILogger<EncounterService> logger,
+    MapCatalog? maps = null) : IEncounterService
 {
 
-    public async Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId)
+    public async Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId, string? mapId = null)
     {
         var gameSession = await db.GameSessions.FirstOrDefaultAsync(s => s.JoinCode == joinCode)
             ?? throw new GameActionException("Invalid join code.");
@@ -31,6 +33,12 @@ public class EncounterService(
 
         if (activeEncounter is not null)
             throw new GameActionException("An encounter is already active for this session.");
+
+        // The GM's map (3M.2, SPRINT_3M M7): a map file, or a blank 20×20 grid.
+        MapDefinition? mapFile = null;
+        if (!string.IsNullOrWhiteSpace(mapId))
+            mapFile = maps?.Find(mapId.Trim())
+                ?? throw new GameActionException($"Unknown map '{mapId}'.", isActionRejected: true);
 
         var sessionId = gameSession.Id.ToString();
         var playerEntries = await redisState.GetPlayersAsync(sessionId);
@@ -98,29 +106,33 @@ public class EncounterService(
             Status = EncounterStatus.Active,
             RoundNumber = 1,
             StartedAt = DateTimeOffset.UtcNow,
+            MapId = mapFile?.Id,
             Combatants = combatants,
         };
 
         db.Encounters.Add(encounter);
         await db.SaveChangesAsync();
 
-        const int gridWidth = 20;
-        const int gridHeight = 20;
+        var battleMap = mapFile?.Map ?? RpgGame.Rules.BattleMap.Open(20, 20);
         var positions = new Dictionary<string, Position>();
         var playerCombatants = combatants.Where(c => c.CombatantType == "player").ToList();
         var monsterCombatants = combatants.Where(c => c.CombatantType == "monster").ToList();
+        var taken = new HashSet<RpgGame.Rules.GridPosition>();
+        var playerCells = SpawnPlacement.Place(battleMap, mapFile?.PartySpawns ?? [], playerCombatants.Count, row: 0, taken);
+        var monsterCells = SpawnPlacement.Place(battleMap, mapFile?.EnemySpawns ?? [], monsterCombatants.Count, row: battleMap.Height - 1, taken);
         for (int i = 0; i < playerCombatants.Count; i++)
-            positions[playerCombatants[i].Id.ToString()] = new Position(Math.Min(i, gridWidth - 1), 0);
+            positions[playerCombatants[i].Id.ToString()] = new Position(playerCells[i].X, playerCells[i].Y);
         for (int i = 0; i < monsterCombatants.Count; i++)
-            positions[monsterCombatants[i].Id.ToString()] = new Position(Math.Min(i, gridWidth - 1), gridHeight - 1);
+            positions[monsterCombatants[i].Id.ToString()] = new Position(monsterCells[i].X, monsterCells[i].Y);
 
-        var mapEntry = new MapEntry(gridWidth, gridHeight, positions, new List<string>());
+        var mapEntry = new MapEntry(battleMap.Width, battleMap.Height, positions, new List<string>(),
+            MapId: mapFile?.Id, Terrain: mapFile is null ? null : battleMap.Terrain.ToList());
 
         // Everyone starts the encounter at their profile's full HP.
         var starts = combatants.Select(c => new CombatantStart(c, c.Profile!.MaxHp)).ToList();
 
         var result = await EncounterLaunch.PublishAsync(
-            redisState, gameSession.Id, encounter, starts, mapEntry, planningTimerEnabled: true);
+            redisState, gameSession.Id, encounter, starts, mapEntry, planningTimerEnabled: true, mapName: mapFile?.Name);
 
         await redisState.ClearPendingMonstersAsync(sessionId);
 
@@ -207,10 +219,11 @@ public class EncounterService(
         var occupied = new HashSet<(int, int)>(map.Positions.Values.Select(p => (p.X, p.Y)));
         logger.LogInformation("AddMonster: map found, occupiedCells={Count}", occupied.Count);
 
+        var battleMap = map.ToBattleMap();
         Position? spawnPos = null;
         for (int y = map.GridHeight - 1; y >= 0 && spawnPos is null; y--)
             for (int x = 0; x < map.GridWidth && spawnPos is null; x++)
-                if (!occupied.Contains((x, y)))
+                if (!occupied.Contains((x, y)) && !battleMap.IsWall(new RpgGame.Rules.GridPosition(x, y)))
                     spawnPos = new Position(x, y);
 
         spawnPos ??= new Position(0, 0); // fallback if grid is completely full

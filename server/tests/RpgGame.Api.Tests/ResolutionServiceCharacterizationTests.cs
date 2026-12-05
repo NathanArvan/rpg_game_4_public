@@ -102,6 +102,9 @@ public partial class ResolutionServiceTests
             return id;
         }
 
+        /// <summary>Terrain rows for the map (3M.2); null = a blank 20×20 map.</summary>
+        public List<string>? Terrain { get; set; }
+
         public void Move(string id, int x, int y) => _plans[id] = ActionJson("move", new PositionDto(x, y));
         public void Melee(string id, string target) => _plans[id] = ActionJson("melee_attack", targetId: target);
         public void Ranged(string id, string target) => _plans[id] = ActionJson("ranged_attack", targetId: target);
@@ -120,7 +123,8 @@ public partial class ResolutionServiceTests
             });
             await Db.SaveChangesAsync();
 
-            var map = new MapEntry(20, 20, new Dictionary<string, Position>(_positions), ["fog-a"]);
+            var map = new MapEntry(Terrain?[0].Length ?? 20, Terrain?.Count ?? 20, new Dictionary<string, Position>(_positions), ["fog-a"],
+                Terrain: Terrain);
             Redis = BuildMockRedis(EncounterId.ToString(), SessionId.ToString(), _plans, map, _hpByKey, _preDefeated);
             foreach (var (id, status) in _statuses)
                 Redis.Setup(r => r.GetStatusAsync(EncounterId.ToString(), id)).ReturnsAsync(status);
@@ -515,8 +519,10 @@ public partial class ResolutionServiceTests
     [Fact]
     public async Task Char_BlockedByStationaryOccupant_StopsShort()
     {
-        await using var s = new Scene();
         // The occupant is an enemy (a player): two monsters are allies, and an ally is passed through (SPRINT_3M B1).
+        // In a corridor: on an open map the path goes around a standing enemy (3M PR 2, M8), and the move is cut short
+        // when the route is planned, so it's still reported as blocked by it.
+        await using var s = new Scene { Terrain = [new string('.', 20)] };
         var a = s.Monster("Goblin A", (0, 0));
         var b = s.Player("Fighter", (2, 0));
         s.Move(a, 4, 0);
@@ -534,7 +540,8 @@ public partial class ResolutionServiceTests
     [Fact]
     public async Task Char_Quirk9_DefeatedCombatantStillBlocksCell()
     {
-        await using var s = new Scene();
+        // In a corridor (on an open map the path goes around the body, 3M PR 2).
+        await using var s = new Scene { Terrain = [new string('.', 20)] };
         var a = s.Monster("Goblin A", (0, 0));
         var corpse = s.Monster("Dead Goblin", (1, 0), hp: 0, defeated: true);
         s.Move(a, 2, 0);
@@ -586,8 +593,8 @@ public partial class ResolutionServiceTests
         await using var s = new Scene();
         var a = s.Monster("Goblin A", (0, 0));
         var b = s.Monster("Goblin B", (17, 5));
-        s.Move(a, 25, 0); // 25 cells: stops after 6
-        s.Move(b, 25, 5); // off the grid: stops at x = 19
+        s.Move(a, 15, 0); // 15 cells: stops after 6 (was 25, now off the grid, so a stay-put, 3M PR 2)
+        s.Move(b, 25, 5); // off the grid: no path, so it stays put (3M PR 2, M10; before, it walked to x = 19)
 
         var r = await s.Run(new ScriptedDice());
 
@@ -596,7 +603,7 @@ public partial class ResolutionServiceTests
         Assert.Equal(new PositionDto(6, 0), mvA.FinalPosition);
         Assert.Equal(7, mvA.Path.Count);
         Assert.False(mvA.WasBlocked);
-        Assert.Equal(new PositionDto(19, 5), mvs.Single(m => m.CombatantId == b).FinalPosition);
+        Assert.Equal(new PositionDto(17, 5), mvs.Single(m => m.CombatantId == b).FinalPosition);
     }
 
     [Fact]

@@ -133,6 +133,42 @@ test('Open Field: a 48×32 map opens on the party; Fit reaches the far side, Cen
   await expect(tokenAt(page, 3, 5)).toBeAttached();
 });
 
+test('Farmstead: walls take no clicks; the move highlight and the walk follow the path round the shed (3M.2)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Farmstead');
+  await fitMap(page);
+
+  // Scout (16,17), move 8; a 4×2 shed fills (15..18, 14..15). Goblins start too far away to reach it this round.
+  await tokenAt(page, 16, 17).click();
+  const actionBar = page.locator('.action-bar');
+  await expect(actionBar).toContainText('Planning for Scout');
+
+  // A wall cell: drawn on the map, never highlighted, and a click queues nothing.
+  await expect(cell(page, 16, 15)).toHaveClass(/wall/);
+  await cell(page, 16, 15).click();
+  await expect(actionBar.locator('.ap-budget')).toHaveText(/AP 0\/5/);
+
+  // (16,13) is 4 cells in a straight line but 7 round the shed: still in range, and hovering it previews the path.
+  await expect(cell(page, 16, 13)).toHaveClass(/in-range/);
+  await cell(page, 16, 13).hover();
+  await expect(cell(page, 14, 14)).toHaveClass(/path-preview/);
+  await expect(page.locator('.path-layer polyline')).toHaveCount(1);
+  await cell(page, 16, 13).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Move to (16, 13)');
+  // 1 cell of movement left after the detour: (16,11) is out of range now.
+  await expect(cell(page, 16, 11)).not.toHaveClass(/in-range/);
+
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: 'Scout moves to (16, 13)' })).toHaveCount(1);
+  await expectPlanningRound(page, 2, 20_000);
+  await expect(tokenAt(page, 16, 13)).toBeVisible();
+
+  // The round timeline counts the cells walked: the path round the shed, not the straight line.
+  const timeline = page.locator('app-round-timeline');
+  await timeline.locator('.tick-head', { hasText: 'T1' }).click();
+  await expect(timeline.locator('.details li', { hasText: 'Scout moves 7 cells to (16, 13)' })).toHaveCount(1);
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

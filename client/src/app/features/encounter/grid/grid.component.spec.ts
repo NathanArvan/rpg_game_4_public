@@ -442,18 +442,20 @@ describe('GridComponent', () => {
       grid.toggleAbility('dash');
 
       expect(grid.isInRange({ x: 5, y: 5 })).toBeFalse();
-      expect(grid.isAbilityMoveTarget({ x: 7, y: 5 })).toBeTrue();
-      expect(grid.isAbilityMoveTarget({ x: 8, y: 5 })).toBeFalse();
+      // Dash goes round the goblin at (6, 5) (3M.2: paths avoid standing enemies), so (7, 4) is 3 cells, (7, 5) more.
+      expect(grid.isAbilityMoveTarget({ x: 7, y: 4 })).toBeTrue();
+      expect(grid.isAbilityMoveTarget({ x: 7, y: 5 })).toBeFalse();
+      expect(grid.isAbilityMoveTarget({ x: 8, y: 4 })).toBeFalse();
       expect(grid.isInAbilityRange({ x: 5, y: 5 })).toBeFalse();
       expect(grid.armedConfirmLabel).toBeNull();
 
-      grid.onCellClick({ x: 7, y: 5 });
+      grid.onCellClick({ x: 7, y: 4 });
       expect(sent()).toEqual([
         jasmine.objectContaining({ type: 'move' }),
-        jasmine.objectContaining({ type: 'ability', abilityId: 'dash', targetCell: { x: 7, y: 5 } }),
+        jasmine.objectContaining({ type: 'ability', abilityId: 'dash', targetCell: { x: 7, y: 4 } }),
       ]);
       expect(grid.armedAbilityId).toBeNull();
-      expect(grid.plannedActionSummary).toBe('1. Move to (4, 5) → 2. Dash to (7, 5)');
+      expect(grid.plannedActionSummary).toBe('1. Move to (4, 5) → 2. Dash to (7, 4)');
       // Later moves start where the Dash ends; the budget is still spent.
       expect(grid.moveCellsLeft).toBe(0);
     });

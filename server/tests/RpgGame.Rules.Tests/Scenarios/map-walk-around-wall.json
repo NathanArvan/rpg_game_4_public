@@ -1,0 +1,19 @@
+{
+  // SPRINT_3M M8: a move is a path around walls. The wall is 3 cells long, so the hero goes over the top of it.
+  "description": "Map: a move walks around a wall",
+  "terrain": [
+    "........",
+    "...#....",
+    "...#....",
+    "...#....",
+    "........"
+  ],
+  "combatants": [ { "id": "Hero", "side": "party", "at": [1, 2] } ],
+  "plans": { "Hero": ["move 5,2"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [5, 2] },
+    "paths": { "Hero": [[1, 2], [2, 1], [2, 0], [3, 0], [4, 0], [5, 1], [5, 2]] },
+    "events": ["t1 Hero moves to 5,2"]
+  }
+}

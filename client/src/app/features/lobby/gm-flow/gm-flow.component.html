@@ -50,6 +50,14 @@
       </div>
     </div>
 
+    <div class="map-row">
+      <label for="gm-map">Map</label>
+      <select id="gm-map" [(ngModel)]="mapId" class="map-select" aria-label="Encounter map">
+        <option [ngValue]="null">Blank field (20×20)</option>
+        <option *ngFor="let m of maps$ | async" [ngValue]="m.id" [title]="m.description">{{ mapLabel(m) }}</option>
+      </select>
+    </div>
+
     <button
       (click)="startEncounter()"
       [disabled]="playerCount === 0"

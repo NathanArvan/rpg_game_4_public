@@ -9,6 +9,7 @@
  * specs use the same string for both.
  */
 import {
+  MapDto,
   AbilityConditionDto,
   AbilityDto,
   ActiveConditionDto,
@@ -130,6 +131,22 @@ export function makePeriodic(overrides: Partial<PeriodicResultDto> = {}): Period
 // --- Combatants ---
 
 /** A combatant row as the server sends it in PlanningPhaseStarted / ResolutionCompleted. Standing, 10/10 HP, 4 AP. */
+/** A blank 20×20 map with nobody on it (3M.2: no map file, all-floor terrain, floor and wall types). */
+export function makeMapDto(overrides: Partial<MapDto> = {}): MapDto {
+  const gridWidth = overrides.gridWidth ?? 20;
+  const gridHeight = overrides.gridHeight ?? 20;
+  return {
+    gridWidth, gridHeight, positions: {}, fogOfWar: [], mapId: null, mapName: null,
+    terrain: Array.from({ length: gridHeight }, () => '.'.repeat(gridWidth)),
+    terrainTypes: [
+      { code: '.', name: 'Floor', moveCost: 1, blocksMovement: false, blocksSight: false },
+      { code: '#', name: 'Wall', moveCost: null, blocksMovement: true, blocksSight: true },
+    ],
+    heights: null, leyPoints: [], aspects: null,
+    ...overrides,
+  };
+}
+
 export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> = {}): PlanningCombatantDto {
   const id = overrides.id ?? 'c1';
   return {

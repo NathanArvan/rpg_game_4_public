@@ -1,0 +1,23 @@
+{
+  // SPRINT_3M M8: a goblin standing in the only doorway walls the target off. The hero goes to the reachable cell
+  // closest to the target (in front of the doorway) and is reported as blocked by the goblin.
+  "description": "Map: an enemy in the doorway stops the move in front of it",
+  "terrain": [
+    "#########",
+    "#...#...#",
+    "#.......#",
+    "#...#...#",
+    "#########"
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [1, 2] },
+    { "id": "Goblin", "side": "enemy", "at": [4, 2] }
+  ],
+  "plans": { "Hero": ["move 7,2"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [3, 2] },
+    "paths": { "Hero": [[1, 2], [2, 2], [3, 2]] },
+    "events": ["t1 Hero moves to 3,2 (blocked by Goblin)"]
+  }
+}

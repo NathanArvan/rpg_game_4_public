@@ -94,6 +94,40 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_preset_on_a_map_file_sends_its_terrain_and_moves_walk_around_walls()
+    {
+        // 3M.2: it-walls is on Maps/it-walled.json, with a 3-cell wall between the Hero (1,2) and (5,2).
+        var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-walls");
+        var started = await _client.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
+        await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 1);
+        Assert.Equal(("it-walled", "IT: Walled", 7, 5), (started.Map.MapId, started.Map.MapName, started.Map.GridWidth, started.Map.GridHeight));
+        Assert.Equal("...#...", started.Map.Terrain[1]);
+        Assert.Contains(started.Map.TerrainTypes, t => t is { Code: "#", BlocksMovement: true });
+        var hero = started.Combatants.Single(c => c.CharacterName == "Hero").Id;
+
+        // A wall can't be a move's target.
+        await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Move(3, 2)), hero);
+        var rejected = await _client.NextAsync<ActionRejectedPayload>(Events.ActionRejected);
+        Assert.Equal("Can't reach (3, 2) from here.", rejected.Reason);
+
+        await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Move(5, 2)), hero);
+        await _client.InvokeAsync(Methods.LockIn, battle.JoinCode);
+        await _client.InvokeAsync(Methods.LockInEnemies, battle.JoinCode);
+
+        var round = await _client.NextAsync<ResolutionPayload>(Events.ResolutionCompleted);
+        var move = round.Ticks.SelectMany(t => t.Movements).Single(m => m.CombatantId == hero);
+        Assert.Equal([new(1, 2), new(2, 1), new(2, 0), new(3, 0), new(4, 0), new(5, 1), new(5, 2)], move.Path);
+
+        // The rewritten map entry keeps the terrain snapshot.
+        var active = await api.Redis.GetActiveEncounterAsync(battle.GameSessionId.ToString());
+        var map = await api.Redis.GetMapAsync(active!.EncounterId);
+        Assert.Equal(("it-walled", new PositionDto(5, 2)), (map!.MapId, new PositionDto(map.Positions[hero].X, map.Positions[hero].Y)));
+        Assert.Equal(started.Map.Terrain, map.Terrain);
+
+        ContractShape.AssertEventsMatch(_client.Events);
+    }
+
+    [Fact]
     public async Task Stepping_out_of_the_goblins_reach_draws_an_opportunity_attack_and_Disengage_doesnt()
     {
         // 3B.6 PR 1. it-duel: Hero (9,9) next to the manual Goblin (9,10), which defends (so it doesn't move and

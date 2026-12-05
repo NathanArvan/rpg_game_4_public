@@ -3,6 +3,9 @@ using RpgGame.Domain.Entities;
 namespace RpgGame.Api.QuickBattle;
 
 /// <summary>A ready-made battle loaded from <c>QuickBattle/Presets/*.json</c>.</summary>
+/// <param name="MapId">The map file it's fought on (3M.2), or null for a blank map of <see cref="GridWidth"/>×<see cref="GridHeight"/>.</param>
+/// <param name="MapName">The map's name, or null for a blank map.</param>
+/// <param name="Terrain">The map's terrain rows (blank: all floor).</param>
 public sealed record BattlePreset(
     string Id,
     string Name,
@@ -10,7 +13,10 @@ public sealed record BattlePreset(
     int Order,
     int GridWidth,
     int GridHeight,
-    IReadOnlyList<PresetCombatant> Combatants);
+    IReadOnlyList<PresetCombatant> Combatants,
+    string? MapId = null,
+    string? MapName = null,
+    IReadOnlyList<string>? Terrain = null);
 
 /// <param name="Side">"party" (controlled by the player) or "enemy".</param>
 /// <param name="Profile">The combatant's combat profile with the preset's overrides applied.</param>

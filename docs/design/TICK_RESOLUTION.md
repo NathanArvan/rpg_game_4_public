@@ -303,7 +303,7 @@ Opportunity attacks and Disengage landed in 3B.6 PR 1: after each lockstep movem
 
 ## Decision 6: Path-Based Movement ✅
 
-**Choice: Movement resolves cell-by-cell along the path from origin to destination, not as a teleport. The path is computed server-side using the shortest Chebyshev path. Each cell transition is a point where reactive triggers are evaluated.**
+**Choice: Movement resolves cell-by-cell along the path from origin to destination, not as a teleport. The path is computed server-side by the shared pathfinder (3M.2: shortest path around walls and combatants; before 3M.2, the shortest Chebyshev path). Each cell transition is a point where reactive triggers are evaluated.**
 
 ### Why Path-Based
 
@@ -313,9 +313,17 @@ The tick model requires knowing *which cells a combatant passes through* during 
 - Overwatch triggers (entering a watched zone).
 - Future: difficult terrain (costs extra movement to traverse), hazard cells (take damage when passing through), and chokepoint control.
 
-### Path Computation
+### Path Computation (3M.2, `SPRINT_3M.md` M8–M12)
 
-The server computes the shortest Chebyshev path from origin to destination. If multiple shortest paths exist, the server picks one deterministically (e.g., prefer cardinal directions over diagonals, break ties by north-first-then-east). The path is not player-chosen in 3A — the player picks the destination, and the server determines the route.
+`Pathfinder` (Rules) computes every path; the client's `rules/pathfinder.ts` is a line-for-line twin, and both run `contracts/pathfinding-cases.json`.
+
+- **Steps** go to any of the 8 neighbours that is on the map, not a wall and not blocked. A diagonal step also needs both orthogonal cells it passes between to be enterable: **no corner cutting** (past a wall or a blocking combatant).
+- **Cost:** 1 per step until terrain costs (3M PR 5); the budget is the sum of the path's step costs.
+- **Combatants:** routed from where everyone stands **at the start of the move's tick** (nobody re-routes mid-tick; someone stepping into the path during the tick still stops the mover, see Blocking). Standing enemies and bodies are obstacles; allies are passed through at no extra cost. When enemies wall the target off, the move goes to the reachable cell closest to the target (Chebyshev distance, then path cost, then most in line, then top-to-bottom, left-to-right) and is reported as blocked by the first of them on the map's own path. A target the map gives no path to stays put (planning rejects it: "Can't reach (x, y) from here.").
+- **Ties** (replaces quirk 8): among the cheapest paths, Dijkstra runs from the target (a distance-to-target field) and the walk from the start takes the neighbour still on a cheapest path, preferring the straight-line step `(sign dx, sign dy)`, then the two steps that keep one of its axes, then the rest, each group clockwise from north. On an open map with nobody in the way this is exactly the old Chebyshev path (diagonal while both axes differ, then straight).
+- **Moves to a target** (Charge) end on the free cell in reach of the target that is cheapest to walk to (`RoundResolver.DestinationNear`).
+
+The path is not player-chosen — the player picks the destination, and the server determines the route. The client previews it (a dotted line to the hovered cell; a forecast when the move resolves after the first tick).
 
 **Future consideration:** Player-chosen paths (drag a movement route on the grid) would allow intentional detours — e.g., "walk around the enemy instead of past them to avoid opportunity attacks." This is a planning UI enhancement for a later slice, not a resolution engine change. The engine already processes arbitrary paths; the only question is who generates them.
 

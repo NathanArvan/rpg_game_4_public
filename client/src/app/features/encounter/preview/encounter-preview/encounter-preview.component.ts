@@ -97,6 +97,18 @@ const MOCK_POSITIONS: Record<string, { x: number; y: number }> = {
   c4: { x: 33, y: 24 },
 };
 
+/**
+ * Mock terrain (3M.2): a walled hut with a doorway on its south side, and a wall across the field with a gap in it.
+ * '.' floor, '#' wall.
+ */
+const MOCK_TERRAIN: string[] = Array.from({ length: MOCK_MAP_HEIGHT }, (_, y) =>
+  Array.from({ length: MOCK_MAP_WIDTH }, (_, x) => {
+    const hutWall = x >= 12 && x <= 18 && y >= 5 && y <= 11 && (x === 12 || x === 18 || y === 5 || y === 11);
+    const hutDoor = y === 11 && x === 15;
+    const fieldWall = y === 18 && x >= 20 && x <= 34 && x !== 27;
+    return (hutWall && !hutDoor) || fieldWall ? '#' : '.';
+  }).join(''));
+
 /** Earlier rounds' log, oldest line first. */
 const MOCK_FEED = [
   '— Round 1 Resolution —',
@@ -224,7 +236,8 @@ export class EncounterPreviewComponent implements OnInit {
   private seedState(): void {
     this.store.dispatch(new EncounterStarted(ENCOUNTER_ID, COMBATANTS_DTO));
     // A map bigger than the screen, to try the camera (SPRINT_3M PR 1).
-    this.store.dispatch(new MapInitialized(ENCOUNTER_ID, MOCK_MAP_WIDTH, MOCK_MAP_HEIGHT, MOCK_POSITIONS));
+    this.store.dispatch(new MapInitialized(ENCOUNTER_ID, MOCK_MAP_WIDTH, MOCK_MAP_HEIGHT, MOCK_POSITIONS,
+      { mapId: 'preview', mapName: 'Preview Field', terrain: MOCK_TERRAIN }));
     this.store.dispatch(new PlanningPhaseStarted(4, 300, PLANNING_COMBATANTS));
     this.store.dispatch(new AddFeedBatch(MOCK_FEED));
     this.store.dispatch(new PlayerLockedIn('Isolde Blade'));

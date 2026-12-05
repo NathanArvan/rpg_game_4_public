@@ -47,7 +47,8 @@ public partial class PlanValidatorTests
             x.Name.ToLowerInvariant(), x.Name, Harmful: true, Tags: [],
             new Modifiers(Movement: x.Movement, Ap: x.Ap, Blocks: (x.Blocks ?? []).Select(b => Enum.Parse<BlockKind>(b, ignoreCase: true)).ToList())), 0)).ToList();
 
-        var check = PlanValidator.Validate(start, profile, queue, file.Grid.Width, file.Grid.Height,
+        var map = c.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(file.Grid.Width, file.Grid.Height);
+        var check = PlanValidator.Validate(start, profile, queue, map,
             cooldowns: c.Cooldowns, positions: positions, conditions: conditions);
 
         if (c.Expect.Error is { } error)
@@ -144,6 +145,7 @@ public partial class PlanValidatorTests
         public Dictionary<string, int>? Cooldowns { get; init; }
         public Dictionary<string, int[]>? Positions { get; init; }
         public List<ConditionCase>? Conditions { get; init; }
+        public List<string>? Terrain { get; init; }
         public List<string> Queue { get; init; } = [];
         public Expectation Expect { get; init; } = new(null, null, null);
 

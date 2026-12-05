@@ -14,7 +14,21 @@ public record ActiveEncounterEntry(
     List<CombatantRef> Combatants,
     bool PlanningTimerEnabled = true);
 public record Position(int X, int Y);
-public record MapEntry(int GridWidth, int GridHeight, Dictionary<string, Position> Positions, List<string> FogOfWar);
+/// <summary>The encounter's map in Redis (<c>encounter:map:{id}</c>).</summary>
+/// <param name="MapId">The map file it was copied from when the encounter started (3M.2), or null for a blank map.</param>
+/// <param name="Terrain">The terrain rows, snapshotted at the start (SPRINT_3M M6); null (encounters from before 3M.2) = blank.</param>
+public record MapEntry(
+    int GridWidth,
+    int GridHeight,
+    Dictionary<string, Position> Positions,
+    List<string> FogOfWar,
+    string? MapId = null,
+    List<string>? Terrain = null)
+{
+    /// <summary>The Rules map: the snapshotted terrain, or a blank map of the grid's size.</summary>
+    public RpgGame.Rules.BattleMap ToBattleMap() =>
+        Terrain is { Count: > 0 } rows ? RpgGame.Rules.BattleMap.Parse(rows) : RpgGame.Rules.BattleMap.Open(GridWidth, GridHeight);
+}
 
 /// <summary>
 /// A combatant's status beyond standing (3B.5): "downed" (with bleedout rounds left), "stable"

@@ -99,9 +99,17 @@ public class EnemyAiTests
     [Fact]
     public void PathThroughABody_IsAvoided()
     {
-        // Straight up would walk through the body at (0,16); go one column over instead.
-        var plans = Plan(C("hero", 0, 0), C("rock", 0, 16, defeated: true), C("g1", 0, 19));
-        Assert.Equal(Q(PlannedAction.Move(1, 13)), plans["g1"]);
+        // Straight up would walk through the body at (0,16). Since 3M PR 2 the walk is a path around it (without cutting
+        // its corner), so the goblin still reaches (0,13), the cell closest to the hero, in its 6 cells.
+        var combatants = new[] { C("hero", 0, 0), C("rock", 0, 16, defeated: true), C("g1", 0, 19) };
+        var plans = Plan(combatants);
+        Assert.Equal(Q(PlannedAction.Move(0, 13)), plans["g1"]);
+
+        var state = new EncounterState(20, 20,
+            combatants.Select(c => c with { Team = c.Id.StartsWith('g') ? "enemy" : "party" }).ToList());
+        var walk = RoundResolver.Resolve(state, plans, new ScriptedDice([])).Ticks[0].Movements.Single();
+        Assert.DoesNotContain(new GridPosition(0, 16), walk.Path);
+        Assert.Equal(new GridPosition(0, 13), walk.FinalPosition);
     }
 
     [Fact]
@@ -138,9 +146,9 @@ public class EnemyAiTests
             C("g1", 5, 7),
             C("g2", 5, 8));
         // g1 ignores the defeated hero next to it and the goblin behind it, and heads for "far",
-        // stepping around the body at (5,6) rather than walking straight through it.
-        // (4,1) is next to "far", so the goblin strikes with the AP left after the walk.
-        Assert.Equal(Q(PlannedAction.Move(4, 1), PlannedAction.Melee("far")), plans["g1"]);
+        // stepping around the body at (5,6) rather than walking straight through it. Since 3M PR 2 it can't cut the
+        // body's corner (M8), so the detour costs a cell more: it gets to (5,2), one short of reaching "far".
+        Assert.Equal(Q(PlannedAction.Move(5, 2)), plans["g1"]);
     }
 
     [Fact]
@@ -323,4 +331,25 @@ public class EnemyAiTests
         Assert.Empty(outcome.Ticks.SelectMany(t => t.Reactions));
         Assert.Equal(17, outcome.Next.Combatants.Single(c => c.Id == "hero").Hp);
     }
+
+    [Fact]
+    public void LargeMapWithWalls_PlansQuickly()
+    {
+        // SPRINT_3M Risks: the AI runs the pathfinder for every candidate cell; measure it on a 60×60 map with walls.
+        var rows = Enumerable.Range(0, 60).Select(y => y % 8 == 4 ? new string('#', 50) + new string('.', 10) : new string('.', 60)).ToList();
+        var goblins = Enumerable.Range(0, 10).Select(i => C($"g{i}", 5 + i * 4, 58)).ToList();
+        var heroes = new[] { C("hero1", 2, 1), C("hero2", 30, 1), C("hero3", 57, 2) };
+        var all = heroes.Concat(goblins).ToList();
+        var state = new EncounterState(BattleMap.Parse(rows), all);
+        var teams = all.ToDictionary(c => c.Id, c => c.Id.StartsWith('g') ? "enemy" : "party");
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var plans = EnemyAi.PlanRound(state, teams, goblins.Select(g => g.Id).ToList());
+        sw.Stop();
+
+        Assert.Equal(10, plans.Count);
+        Assert.All(plans.Values, q => Assert.Equal(ActionType.Move, q[0].Type));
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"10 AI plans on 60×60 took {sw.ElapsedMilliseconds} ms");
+    }
 }
+

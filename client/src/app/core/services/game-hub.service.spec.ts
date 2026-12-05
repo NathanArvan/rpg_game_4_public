@@ -15,7 +15,7 @@ import {
 import { MapInitialized } from '../../state/map/map.actions';
 import { AddFeedBatch } from '../../state/feed/feed.actions';
 import { BATTLE_START_LINE } from '../../features/encounter/feed/feed-format';
-import { makeAttack, makeCombatantDto, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
+import { makeAttack, makeCombatantDto, makeMapDto, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
 
 /** Stands in for the SignalR connection: keeps the registered handlers so a spec can play broadcasts. */
 class FakeConnection {
@@ -44,7 +44,7 @@ const payloads = {
   started: {
     encounterId: 'enc-1',
     combatants: [makeCombatantDto({ id: 'hero' })],
-    map: { gridWidth: 20, gridHeight: 20, positions: { hero: { x: 1, y: 2 } }, fogOfWar: [] },
+    map: makeMapDto({ positions: { hero: { x: 1, y: 2 } } }),
   },
   planning: { roundNumber: 2, planningTimerDurationSeconds: 0, combatants: [hero], apCosts: { move: 1 } },
   lockedIn: { characterName: 'Hero' },
@@ -109,7 +109,10 @@ describe('GameHubService', () => {
       ['EncounterStarted', payloads.started, () => [
         new EncounterStarted('enc-1', payloads.started.combatants),
         new AddFeedBatch([BATTLE_START_LINE]),
-        new MapInitialized('enc-1', 20, 20, payloads.started.map.positions),
+        new MapInitialized('enc-1', 20, 20, payloads.started.map.positions, {
+          mapId: payloads.started.map.mapId, mapName: payloads.started.map.mapName, terrain: payloads.started.map.terrain,
+          terrainTypes: payloads.started.map.terrainTypes, leyPoints: payloads.started.map.leyPoints, heights: payloads.started.map.heights,
+        }),
       ]],
       ['PlanningPhaseStarted', payloads.planning, () => [new PlanningPhaseStarted(2, 0, [hero], { move: 1 })]],
       ['PlayerLockedIn', payloads.lockedIn, () => [new PlayerLockedIn('Hero')]],
@@ -214,7 +217,8 @@ describe('GameHubService', () => {
     const queue: PlannedActionArray = { actions: [] };
     const calls: [string, () => Promise<unknown>, string, unknown[]][] = [
       ['joinSession', () => hub.joinSession('ABC123', 'Ann', 'ch1'), 'JoinSession', ['ABC123', 'Ann', 'ch1']],
-      ['startEncounter', () => hub.startEncounter('ABC123'), 'StartEncounter', ['ABC123']],
+      ['startEncounter', () => hub.startEncounter('ABC123'), 'StartEncounter', ['ABC123', null]],
+      ['startEncounter on a map', () => hub.startEncounter('ABC123', 'farmstead'), 'StartEncounter', ['ABC123', 'farmstead']],
       ['planAction', () => hub.planAction('ABC123', queue, 'c1'), 'PlanAction', ['ABC123', queue, 'c1']],
       ['getQuickBattlePresets', () => hub.getQuickBattlePresets(), 'GetQuickBattlePresets', []],
       ['startQuickBattle', () => hub.startQuickBattle('skirmish'), 'StartQuickBattle', ['skirmish']],

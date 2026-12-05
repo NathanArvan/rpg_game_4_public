@@ -1,12 +1,14 @@
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
+import { BattleGrid, blankGrid, findPath, gridFromTerrain, inBounds, NO_OBSTACLES, PathObstacles, pathCost } from '../../rules/pathfinder';
 import { Position } from '../map/map.state.model';
 
 /**
  * Action-point helpers for planning a queue of actions (roadmap 3B.2). They mirror the server's
  * PlanValidator so the UI only offers plans the server will accept:
  *  - the queue's total AP cost must fit the combatant's maxAp;
- *  - all of a round's moves share the combatant's movementRange cells, each move measured from
- *    where the previous queued move ends;
+ *  - all of a round's moves share the combatant's movementRange cells, each move measured along its
+ *    path around walls (3M.2, rules/pathfinder.ts) from where the previous queued move ends; a wall or
+ *    walled-off cell can't be reached;
  *  - an ability (3B.3) costs its own AP, can't be queued while on cooldown, and one with a
  *    cooldown can be queued at most once per round;
  *  - an ability that moves (Dash, Charge) moves the planner too: a move to a cell within its
@@ -204,44 +206,58 @@ export function chebyshev(a: Position, b: Position): number {
 /** Melee reach (the server's RulesConfig.MeleeReach): how close a move to a target gets. */
 export const MELEE_REACH = 1;
 
-/** The shortest king-move path from `from` to `to` (diagonal steps first), origin included; mirrors the server's. */
-export function chebyshevPath(from: Position, to: Position): Position[] {
-  const path = [from];
-  let { x, y } = from;
-  while (x !== to.x || y !== to.y) {
-    x += Math.sign(to.x - x);
-    y += Math.sign(to.y - y);
-    path.push({ x, y });
-  }
-  return path;
+/**
+ * Movement cells from `from` to `to` along the map's path (3M.2, SPRINT_3M M10), ignoring everyone else; null when the
+ * map gives no path. Without a map, the open-grid (Chebyshev) distance.
+ */
+export function moveCost(grid: BattleGrid | undefined, from: Position, to: Position): number | null {
+  return grid ? pathCost(grid, from, to) : chebyshev(from, to);
+}
+
+/** The server's message for a wall or walled-off target (SPRINT_3M M10). */
+export function cantReachError(cell: Position): string {
+  return `Can't reach (${cell.x}, ${cell.y}) from here.`;
 }
 
 /**
- * Where a move to a target (Charge) is expected to end, and the cells it covers: toward the
- * target's current position until within melee reach, at most `cap` cells (mirrors the server's
- * PlanValidator estimate; the real cell is picked when the round resolves).
+ * Where a move to a target (Charge) is expected to end, the cells it covers and the path it walks: along the map's path
+ * toward the target's current position until within melee reach, at most `cap` cells (mirrors the server's
+ * PlanValidator estimate; the real cell is picked when the round resolves). With `obstacles`, the path goes around
+ * them (the planning preview).
  */
-export function estimateMoveToTarget(from: Position, target: Position, cap: number): { end: Position; cells: number } {
-  const cells = Math.max(0, Math.min(cap, chebyshev(from, target) - MELEE_REACH));
-  const path = chebyshevPath(from, target);
-  return { end: path[Math.min(cells, path.length - 1)], cells };
+export function estimateMoveToTarget(
+  from: Position, target: Position, cap: number, grid?: BattleGrid, obstacles: PathObstacles = NO_OBSTACLES,
+): { end: Position; cells: number; path: Position[] } {
+  const map = grid ?? blankGrid(Math.max(from.x, target.x) + 1, Math.max(from.y, target.y) + 1);
+  const full = findPath(map, from, target, { blocked: withoutKey(obstacles.blocked, target), noEnd: obstacles.noEnd }) ?? [from];
+  const toReach = full.findIndex(c => chebyshev(c, target) <= MELEE_REACH);
+  const cells = Math.min(cap, toReach < 0 ? 0 : toReach);
+  return { end: full[cells], cells, path: full.slice(0, cells + 1) };
+}
+
+function withoutKey(keys: ReadonlySet<string>, p: Position): ReadonlySet<string> {
+  const key = `${p.x},${p.y}`;
+  if (!keys.has(key)) return keys;
+  const copy = new Set(keys);
+  copy.delete(key);
+  return copy;
 }
 
 /**
  * Walks a queue the way the server's PlanValidator does: where each move (plain or by an ability)
- * leaves the planner, and how many of the round's movement cells they use. Ability moves off the
- * budget (Dash) move the planner without using cells; a move to a target is estimated from the
+ * leaves the planner, and how many of the round's movement cells they use, measured along the map's paths (3M.2).
+ * Ability moves off the budget (Dash) move the planner without using cells; a move to a target is estimated from the
  * target's current position (`positions`), capped at its maxCells and the budget left.
  */
 export function walkQueue(
   start: Position | undefined, queue: readonly PlannedActionEntry[], abilities: readonly AbilityDto[] = [],
-  movementRange = Infinity, positions: Readonly<Record<string, Position>> = {},
+  movementRange = Infinity, positions: Readonly<Record<string, Position>> = {}, grid?: BattleGrid,
 ): { position: Position | undefined; cells: number } {
   let pos = start;
   let cells = 0;
   for (const a of queue) {
     if (isMoveType(a.type) && a.targetCell) {
-      if (pos) cells += chebyshev(pos, a.targetCell);
+      if (pos) cells += moveCost(grid, pos, a.targetCell) ?? chebyshev(pos, a.targetCell);
       pos = a.targetCell;
       continue;
     }
@@ -249,13 +265,13 @@ export function walkQueue(
     if (!move || !pos) continue;
     if (move.to === 'cell') {
       if (!a.targetCell) continue;
-      if (move.usesMovementBudget) cells += chebyshev(pos, a.targetCell);
+      if (move.usesMovementBudget) cells += moveCost(grid, pos, a.targetCell) ?? chebyshev(pos, a.targetCell);
       pos = a.targetCell;
     } else {
       const target = a.targetCombatantId ? positions[a.targetCombatantId] : undefined;
       if (!target) continue;
       const cap = move.usesMovementBudget ? Math.min(move.maxCells, Math.max(0, movementRange - cells)) : move.maxCells;
-      const estimate = estimateMoveToTarget(pos, target, cap);
+      const estimate = estimateMoveToTarget(pos, target, cap, grid);
       if (move.usesMovementBudget) cells += estimate.cells;
       pos = estimate.end;
     }
@@ -266,32 +282,32 @@ export function walkQueue(
 /** Where the combatant would stand after its queued moves (ignoring anyone who might block it). */
 export function projectedPosition(
   start: Position | undefined, queue: readonly PlannedActionEntry[], abilities: readonly AbilityDto[] = [],
-  movementRange = Infinity, positions: Readonly<Record<string, Position>> = {},
+  movementRange = Infinity, positions: Readonly<Record<string, Position>> = {}, grid?: BattleGrid,
 ): Position | undefined {
-  return walkQueue(start, queue, abilities, movementRange, positions).position;
+  return walkQueue(start, queue, abilities, movementRange, positions, grid).position;
 }
 
 /** Cells of the round's movement budget the queued moves cover, each measured from where the previous one ends. */
 export function moveCellsUsed(
   start: Position | undefined, queue: readonly PlannedActionEntry[], abilities: readonly AbilityDto[] = [],
-  movementRange = Infinity, positions: Readonly<Record<string, Position>> = {},
+  movementRange = Infinity, positions: Readonly<Record<string, Position>> = {}, grid?: BattleGrid,
 ): number {
-  return walkQueue(start, queue, abilities, movementRange, positions).cells;
+  return walkQueue(start, queue, abilities, movementRange, positions, grid).cells;
 }
 
 /**
  * Why a move-to-cell ability (Dash) can't go to `cell` from where the queue's moves end, or null
- * (mirrors the server's PlanValidator): on the grid, within its maxCells, and within the budget
- * left if it uses the movement budget.
+ * (mirrors the server's PlanValidator): on the map, reachable, within its maxCells along the path, and within the
+ * budget left if it uses the movement budget.
  */
 export function abilityCellError(
-  ability: AbilityDto, from: Position, cell: Position, cellsUsed: number, movementRange: number,
-  gridWidth: number, gridHeight: number,
+  ability: AbilityDto, from: Position, cell: Position, cellsUsed: number, movementRange: number, grid: BattleGrid,
 ): string | null {
   const move = ability.move;
   if (!move || move.to !== 'cell') return `${ability.name} doesn't take a target cell.`;
-  if (!onGrid(cell, gridWidth, gridHeight)) return outOfBoundsError(gridWidth, gridHeight);
-  const steps = chebyshev(from, cell);
+  if (!inBounds(grid, cell)) return outOfBoundsError(grid.width, grid.height);
+  const steps = pathCost(grid, from, cell);
+  if (steps === null) return cantReachError(cell);
   if (steps > move.maxCells) return `${ability.name} moves at most ${move.maxCells} ${move.maxCells === 1 ? 'square' : 'squares'}.`;
   if (move.usesMovementBudget && cellsUsed + steps > movementRange)
     return `Moves this round exceed maximum range (${movementRange} squares).`;
@@ -328,6 +344,8 @@ export interface PlanFacts {
   positions?: Readonly<Record<string, Position>>;
   gridWidth: number;
   gridHeight: number;
+  /** The map's terrain rows (3M.2); empty or absent: a blank gridWidth × gridHeight map. */
+  terrain?: readonly string[];
   /** AP per basic action type; defaults to {@link DEFAULT_AP_COSTS}. */
   costs?: Readonly<Record<string, number>>;
   /** What the planner's conditions stop it doing this round (3B.4 PR 3). maxAp / movementRange are already the effective values. */
@@ -353,7 +371,8 @@ export interface PlanCheck {
 export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFacts): PlanCheck {
   const costs = facts.costs ?? DEFAULT_AP_COSTS;
   const positions = facts.positions ?? {};
-  const { gridWidth: w, gridHeight: h, movementRange } = facts;
+  const { movementRange } = facts;
+  const grid = facts.terrain?.length ? gridFromTerrain(facts.terrain) : blankGrid(facts.gridWidth, facts.gridHeight);
   const stun = blockOf(facts.blocks, 'all');
   if (queue.length > 0 && stun) return { error: `This combatant is ${stun.conditionName} and can't act this round.`, ap: 0, cells: 0 };
   const root = blockOf(facts.blocks, 'move');
@@ -361,7 +380,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
   for (let i = 0; i < queue.length; i++) {
     const action = queue[i];
     const before = queue.slice(0, i);
-    const walked = walkQueue(facts.start, before, facts.abilities, movementRange, positions);
+    const walked = walkQueue(facts.start, before, facts.abilities, movementRange, positions, grid);
     const fail = (error: string): PlanCheck => ({ error, ap, cells: walked.cells });
     if (queuedPrepared(before, facts.abilities)) return fail(PREPARED_NOT_LAST);
 
@@ -386,7 +405,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
       if (!walked.position) return fail('Current position not found.');
       if (ability.move.to === 'cell') {
         if (!action.targetCell) return fail(`${ability.name} needs a target cell.`);
-        const cellError = abilityCellError(ability, walked.position, action.targetCell, walked.cells, movementRange, w, h);
+        const cellError = abilityCellError(ability, walked.position, action.targetCell, walked.cells, movementRange, grid);
         if (cellError) return fail(cellError);
       }
       continue;
@@ -394,16 +413,14 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
 
     if (!isMoveType(action.type)) continue;
     if (!action.targetCell) return fail('Move action requires a target cell.');
-    if (!onGrid(action.targetCell, w, h)) return fail(outOfBoundsError(w, h));
+    if (!inBounds(grid, action.targetCell)) return fail(outOfBoundsError(grid.width, grid.height));
     if (!walked.position) return fail('Current position not found.');
-    if (walked.cells + chebyshev(walked.position, action.targetCell) > movementRange)
+    const cost = pathCost(grid, walked.position, action.targetCell);
+    if (cost === null) return fail(cantReachError(action.targetCell));
+    if (walked.cells + cost > movementRange)
       return fail(`Moves this round exceed maximum range (${movementRange} squares).`);
   }
-  return { error: null, ap, cells: walkQueue(facts.start, queue, facts.abilities, movementRange, positions).cells };
-}
-
-function onGrid(cell: Position, gridWidth: number, gridHeight: number): boolean {
-  return cell.x >= 0 && cell.y >= 0 && cell.x < gridWidth && cell.y < gridHeight;
+  return { error: null, ap, cells: walkQueue(facts.start, queue, facts.abilities, movementRange, positions, grid).cells };
 }
 
 /** The server's message for a cell off the grid. */

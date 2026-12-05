@@ -101,6 +101,16 @@ export interface CreateCharacterRequest {
   combatProfile?: string | null;
 }
 
+export interface MapSummaryDto {
+  id?: string | null;
+  name?: string | null;
+  description?: string | null;
+  /** @format int32 */
+  width?: number;
+  /** @format int32 */
+  height?: number;
+}
+
 export interface RegisterRequest {
   username?: string | null;
   displayName?: string | null;

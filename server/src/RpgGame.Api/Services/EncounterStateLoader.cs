@@ -24,7 +24,7 @@ internal sealed record LoadedEncounter(
     Dictionary<string, CombatantRecord> Records)
 {
     public EncounterState ToRulesState() =>
-        new(Map.GridWidth, Map.GridHeight, Records.Values.Select(r => r.State).ToList());
+        new(Map.ToBattleMap(), Records.Values.Select(r => r.State).ToList());
 }
 
 /// <summary>

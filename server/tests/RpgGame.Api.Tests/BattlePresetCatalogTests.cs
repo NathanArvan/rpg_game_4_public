@@ -1,5 +1,7 @@
 using RpgGame.Api.CombatProfiles;
+using RpgGame.Api.Maps;
 using RpgGame.Api.QuickBattle;
+using RpgGame.Rules;
 
 namespace RpgGame.Api.Tests;
 
@@ -26,7 +28,63 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "rescue");
         Assert.Contains(catalog.All, p => p.Id == "reactions");
         Assert.Contains(catalog.All, p => p.Id == "open-field");
+        Assert.Contains(catalog.All, p => p.Id == "farmstead");
         Assert.Equal("skirmish", catalog.All[0].Id); // default in the menu
+    }
+
+    // ----- Maps (3M.2) -----
+
+    private MapCatalog Maps()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, "maps")).FullName;
+        File.WriteAllText(Path.Combine(dir, "yard.json"), """
+            { "id": "yard", "name": "Yard", "terrain": ["......", "..##..", "......", "......", "......"] }
+            """);
+        return new MapCatalog(dir);
+    }
+
+    [Fact]
+    public void PresetOnAMap_TakesItsSizeAndTerrain()
+    {
+        Write("p.json", """
+            { "id": "p", "name": "P", "map": "yard", "combatants": [
+                { "name": "Hero", "side": "party", "profile": "scout", "at": [0, 0] },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [5, 4] } ] }
+            """);
+        var preset = Assert.Single(new BattlePresetCatalog(_dir, TestProfiles.Catalog, Maps()).All);
+        Assert.Equal(("yard", "Yard", 6, 5), (preset.MapId, preset.MapName, preset.GridWidth, preset.GridHeight));
+        Assert.Equal("..##..", preset.Terrain![1]);
+    }
+
+    [Theory]
+    [InlineData("\"map\": \"nowhere\",", "[0, 0]", "'map' must name a map file")]
+    [InlineData("\"map\": \"yard\", \"grid\": [6, 5],", "[0, 0]", "give 'map' or 'grid', not both")]
+    [InlineData("\"map\": \"yard\",", "[2, 1]", "'at' [2, 1] is a wall")]
+    [InlineData("\"map\": \"yard\",", "[6, 0]", "outside the grid")]
+    public void PresetOnAMap_Broken_Fails(string mapField, string heroAt, string expected)
+    {
+        Write("p.json", $$"""
+            { "id": "p", "name": "P", {{mapField}} "combatants": [
+                { "name": "Hero", "side": "party", "profile": "scout", "at": {{heroAt}} },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [5, 4] } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog, Maps()));
+        Assert.Contains("p.json", ex.Message);
+        Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void ShippedPresets_EveryPartyMemberCanReachAnEnemy()
+    {
+        // SPRINT_3M M5: a warning in the test suite rather than a startup failure.
+        foreach (var preset in BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog).All)
+        {
+            var map = preset.Terrain is { } rows ? BattleMap.Parse(rows) : BattleMap.Open(preset.GridWidth, preset.GridHeight);
+            var enemies = preset.Combatants.Where(c => c.Side == BattlePresetCatalog.Enemy).Select(c => new GridPosition(c.X, c.Y)).ToList();
+            foreach (var hero in preset.Combatants.Where(c => c.Side == BattlePresetCatalog.Party))
+                Assert.True(enemies.Any(e => Pathfinder.Path(map, new GridPosition(hero.X, hero.Y), e) is not null),
+                    $"{preset.Id}: {hero.Name} can't reach any enemy");
+        }
     }
 
     [Fact]

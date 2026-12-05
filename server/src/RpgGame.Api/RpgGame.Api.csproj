@@ -33,6 +33,8 @@
   <ItemGroup>
     <!-- Quick Battle presets are read at startup from the output folder -->
     <Content Update="QuickBattle/Presets/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Map files (3M.2), also read at startup -->
+    <Content Update="Maps/*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Combat profile presets (3B.1), also read at startup -->
     <Content Update="CombatProfiles/*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Ability definitions (3B.3), also read at startup -->
