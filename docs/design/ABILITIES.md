@@ -158,6 +158,7 @@ This fills the pipeline's existing `abilityModifier` slot:
 
 ```
 die + statModifier(0) + weaponBonus(0) + abilityModifier(bonus, bonusIfMoved) + resonanceBonus + leyBonus
+# 3M.5 (LEY_LINES.md): resonanceBonus / leyBonus are removed; Channeling's bonus arrives through the condition modifiers
 → × multiplier → × 2 if crit (still always false)
 ```
 
@@ -213,6 +214,8 @@ The roadmap and `MAGIC_SYSTEM.md` put ley points and resonance in 3B.3. Two thin
 2. The new families (multi-target, charge, heal, dash) already make abilities meaningful without resonance.
 
 So 3B.3 builds only the ability side: `tags[]` (including resonance tags), the `resonanceBonus` / `leyBonus` pipeline slots (always 0), and `resonanceScaling` in the schema (parsed, not applied). The map side (resonance profile, ley points, channeling, rendering, the bonus preview, and applying `resonanceScaling`) is a new slice, **3M.5 Ley Points & Resonance**, which runs right after 3M.2 so it lands once, in the map file format.
+
+> **Changed by `LEY_LINES.md` (2026-12-05):** the 3M.5 design spike merged ley points and resonance into one concept. `resonanceScaling` is replaced by a `channeled` block (extra effects on strong matching ley energy) and a `requiresChanneling` flag; the `resonanceBonus` / `leyBonus` slots are removed (Channeling is a derived condition, so its bonus goes through `ConditionMath`); what ley energy does depends on each profile's ley affinities, not on ability tags. Tags still matter: an ability sharing a ley point's aspect counts its power one higher. The slice is renamed **3M.5 Ley Points**.
 
 ### A13. Enemy AI: minimal ability use ✅
 

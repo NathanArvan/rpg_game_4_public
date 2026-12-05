@@ -79,7 +79,7 @@ The old resonance profile made a whole map "flame 2". **Dropped as a separate th
 ## 4. Map format
 
 ```jsonc
-"ley": [
+"leyPoints": [
   { "id": "heart",  "shape": "point", "at": [12, 9],  "power": 3 },                         // raw, one cell
   { "id": "forge",  "shape": "area",  "at": [4, 15],  "radius": 1, "power": 2, "aspect": "flame" },
   { "id": "river",  "shape": "line",  "path": [[0, 6], [9, 6], [14, 11]], "power": 1, "aspect": "water" }
@@ -95,7 +95,7 @@ The old resonance profile made a whole map "flame 2". **Dropped as a separate th
 
 - Ids are unique within the map and appear in tooltips, the feed and 3D.4 events.
 - Validation in `MapCatalog`: power 1–3, a known aspect, cells on the map, at least one floor cell per ley point.
-- Copied into `encounter:map:{encounterId}` as `ley` (list) when the encounter starts, and sent on `MapDto`. The per-cell lookup is rebuilt from it wherever it's needed (Rules, client), so 3D.4 only ever changes the list.
+- Copied into `encounter:map:{encounterId}` as `leyPoints` (list) when the encounter starts, and sent on `MapDto.LeyPoints`. The per-cell lookup is rebuilt from it wherever it's needed (Rules, client), so 3D.4 only ever changes the list.
 
 ## 5. What ley energy does: affinities
 
@@ -243,11 +243,11 @@ This reverses the logged "no penalties, only bonuses" decision, from 3D.4.
 
 **Rules:** `BattleMap.Ley` (list) and a per-cell lookup (power + aspects, with the overlap rules); the opposed-pairs table; `AffinityDefinition` (`perPower` modifiers); `CombatProfile.Affinities`; Channeling computed after Movement and at reaction steps, summed over affinities into one `ActiveCondition` read through `ConditionMath`; new modifiers `cooldownReduction` (total cap −2), `healingDone`; the aspect +1; `AbilityDefinition.Channeled` and `RequiresChanneling` (and its `PlanValidator` rule, with shared cases in `contracts/plan-validation-cases.json`); remove the `resonanceBonus` / `leyBonus` slots (Channeling arrives through the condition modifiers instead); `EnemyAi` tie-break.
 
-**Api:** `Ley/affinities.json` + `AffinityCatalog`; aspects and opposed pairs as data; `profiles.json` `leyAffinities` and the preset override; snapshot on the profile JSONB (migration, model snapshot only); `MapCatalog` `ley`; Redis map entry and `MapDto.Ley`; `AbilityCatalog`: `shadow` removed, `channeled` / `requiresChanneling` replace `resonanceScaling` (Firebolt's data rewritten; its tests updated).
+**Api:** `Ley/affinities.json` + `AffinityCatalog`; aspects and opposed pairs as data; `profiles.json` `leyAffinities` and the preset override; snapshot on the profile JSONB (migration, model snapshot only); `MapCatalog` `leyPoints`; Redis map entry and `MapDto.LeyPoints`; `AbilityCatalog`: `shadow` removed, `channeled` / `requiresChanneling` replace `resonanceScaling` (Firebolt's data rewritten; its tests updated).
 
 **Client:** canvas glow and bands; tooltips; Channeling preview on the action bar and ability tooltips (own and enemies'); condition chip style; `requiresChanneling` in `plan-queue.ts`.
 
-**Docs:** `MAGIC_SYSTEM.md` (point its Ley Points / Resonance sections here), `GAME_DESIGN.md` §"environmental magic", `ABILITIES.md` (damage pipeline slots, A12), `ROADMAP_STRATEGIC.md` (3M.5 retitled, 3D.4 additions, Redis contract, Combat Profile Values table gets `LeyAffinities`, decisions log: affinities, "no penalties" reversed from 3D.4), `SPRINT_3M.md` (M15–M19 and PR 4), `SPRINT_3B4.md` R8 note.
+**Docs:** `MAGIC_SYSTEM.md` (point its Ley Points / Resonance sections here), `GAME_DESIGN.md` §"Environmental Magic" (rewritten), `ABILITIES.md` (damage pipeline slots, A12), `ROADMAP_STRATEGIC.md` (3M.5 retitled, 3D.4 additions, Redis contract, Combat Profile Values table gets `LeyAffinities`, decisions log: affinities, "no penalties" reversed from 3D.4), `SPRINT_3M.md` (M15–M19 and PR 4), `SPRINT_3B4.md` R8 note.
 
 ## 13. Decisions (locked 2026-12-05)
 

@@ -1,8 +1,10 @@
 # Magic System — Environmental Magic Design
 
-> **Status:** Draft. This document defines the environmental magic layer — how magic exists in the world, how the battlefield expresses it, and how it interacts with the ability system. The question of *internal* magic sources (how individual characters connect to environmental magic) is explicitly deferred to post-playtesting.
+> **Status:** Partly superseded (2026-12-05). The **Ley Points** and **Resonance** design here (and the map schema, rendering, pipeline, tuning and open questions built on them) is replaced by `LEY_LINES.md` (locked): ley points and resonance are merged into one concept, ley points with a power and an optional aspect, and each character's **ley affinities** decide what Channeling does for it. This doc keeps its history, the design identity, and the deferred **internal magic sources** section (which `LEY_LINES.md` §11 treats as candidates for richer affinities).
 >
-> **Depends on:** `GAME_DESIGN.md` (design philosophy), `ROADMAP_STRATEGIC.md` (slices 3B.3 Abilities, 3M.5 Ley Points & Resonance, 3B.4 Conditions, 3D.4 Dynamic Environments), `DESIGN_SPIKE.md` (resolution pipeline, damage pipeline).
+> **Original status:** Draft. This document defines the environmental magic layer — how magic exists in the world, how the battlefield expresses it, and how it interacts with the ability system. The question of *internal* magic sources (how individual characters connect to environmental magic) is explicitly deferred to post-playtesting.
+>
+> **Depends on:** `GAME_DESIGN.md` (design philosophy), `ROADMAP_STRATEGIC.md` (slices 3B.3 Abilities, 3M.5 Ley Points, 3B.4 Conditions, 3D.4 Dynamic Environments), `DESIGN_SPIKE.md` (resolution pipeline, damage pipeline).
 >
 > **Core principle:** Magic is an external force that exists in the world. The battlefield is a magical landscape. Characters have abilities that interact with that landscape. The environment amplifies, restricts, enables, or transforms what those abilities can do.
 
@@ -21,6 +23,8 @@ These two systems are orthogonal. Ley points govern *how much* magical energy is
 ---
 
 ## Ley Points
+
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
 
 ### What They Are
 
@@ -73,6 +77,8 @@ The GM doesn't need to place ley points on every map. A mundane battlefield with
 ---
 
 ## Resonance
+
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
 
 ### What It Is
 
@@ -189,6 +195,8 @@ This creates distinct ley point identities. The party might control a generic le
 
 ## Ability Tags & the Magic Pipeline
 
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
+
 ### How Abilities Connect to the Environment
 
 The existing ability definition schema (from Slice 3B.3) already includes `tags[]`. Resonance tags are a subset of those tags. An ability's tags serve double duty:
@@ -246,6 +254,8 @@ The pipeline above is framed in terms of damage, but the same structure applies 
 ---
 
 ## Encounter Map Schema Changes
+
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
 
 ### Map Definition
 
@@ -324,6 +334,8 @@ This table doesn't exist yet. It's a natural fit alongside Slice 3D.4 (Dynamic E
 ---
 
 ## Client Rendering
+
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
 
 ### Ley Point Visualization
 
@@ -467,6 +479,8 @@ These are starting points, not commitments. The internal source system will be d
 
 ## Tuning Parameters
 
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
+
 All values below are starting points. They're centralized here so they can be adjusted during playtesting without hunting through code.
 
 | Parameter | Default | Notes |
@@ -485,6 +499,8 @@ All values below are starting points. They're centralized here so they can be ad
 ---
 
 ## Implementation Sequencing
+
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
 
 Environmental magic doesn't need its own roadmap phase — it integrates into existing slices. Here's when each piece lands:
 
@@ -509,6 +525,8 @@ The minimum viable environmental magic is: base resonance profile on the map (in
 ---
 
 ## Open Questions
+
+> **Superseded (2026-12-05)** by `LEY_LINES.md` for 3M.5. Kept as history and as input for 3D.4.
 
 1. **Should abilities without resonance tags benefit from ley points?** A basic melee attack has no resonance tag. Does standing on a ley point boost it? Current lean: yes, at a reduced rate. Ley points amplify all combat actions, but magical (tagged) abilities benefit more. This avoids making ley points useless for martial characters.
 
