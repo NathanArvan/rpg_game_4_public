@@ -58,6 +58,11 @@
       </select>
     </div>
 
+    <label class="fog-row" title="Each player sees only what their character sees; you see everything">
+      <input type="checkbox" [(ngModel)]="fogOfWar" data-testid="gm-fog-of-war" />
+      Fog of war
+    </label>
+
     <button
       (click)="startEncounter()"
       [disabled]="playerCount === 0"

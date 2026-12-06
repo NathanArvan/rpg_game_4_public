@@ -102,6 +102,8 @@ public sealed class BattlePresetCatalog
                 Fail($"{who}: 'ap' must be between {CombatProfileCatalog.MinAp} and {CombatProfileCatalog.MaxApLimit}");
             if (c.ConditionResist is < 0 or > CombatProfileCatalog.MaxConditionResist)
                 Fail($"{who}: 'conditionResist' must be between 0 and {CombatProfileCatalog.MaxConditionResist}");
+            if (c.Vision is < CombatProfileCatalog.MinVision or > RulesConfig.MaxVisionRange)
+                Fail($"{who}: 'vision' must be between {CombatProfileCatalog.MinVision} and {RulesConfig.MaxVisionRange}");
             if (c.Damage is not null)
             {
                 try { DamageDie.Parse(c.Damage); }
@@ -125,6 +127,7 @@ public sealed class BattlePresetCatalog
             profile.BaseDamage = c.Damage?.Trim() ?? profile.BaseDamage;
             profile.MaxAp = c.Ap ?? profile.MaxAp;
             profile.ConditionResist = c.ConditionResist ?? profile.ConditionResist;
+            profile.VisionRange = c.Vision ?? profile.VisionRange; // 3C
             if (c.OpportunityAttacks is { } oa) profile.OpportunityAttacks = oa ? null : false; // 3B.6
             profile.CanBeDowned = c.Downs; // null: by side (party goes down, enemies die) (3B.5)
             if (c.Abilities is not null) // replaces the profile's loadout (3B.3)
@@ -154,6 +157,7 @@ public sealed class BattlePresetCatalog
         {
             LeyPoints = battleMap.LeySpecs,
             Heights = battleMap.Heights,
+            FogOfWar = dto.Fog ?? false,
         };
     }
 
@@ -166,6 +170,8 @@ public sealed class BattlePresetCatalog
         public int[]? Grid { get; set; }
         /// <summary>A map file's id (3M.2); its size and walls replace 'grid'.</summary>
         public string? Map { get; set; }
+        /// <summary>Fog of war (3C, SPRINT_3C V5); default false.</summary>
+        public bool? Fog { get; set; }
         public List<CombatantDto>? Combatants { get; set; }
     }
 
@@ -188,6 +194,8 @@ public sealed class BattlePresetCatalog
         public int? ConditionResist { get; set; }
         /// <summary>Makes passive opportunity attacks (3B.6); unset: the profile's (default yes).</summary>
         public bool? OpportunityAttacks { get; set; }
+        /// <summary>Vision range in cells (3C); unset: the profile's.</summary>
+        public int? Vision { get; set; }
         /// <summary>Goes Downed at 0 HP (true) or dies (false); unset: by side (3B.5).</summary>
         public bool? Downs { get; set; }
         /// <summary>Ability ids replacing the profile's loadout (3B.3).</summary>

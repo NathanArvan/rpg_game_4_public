@@ -585,11 +585,13 @@ public class PlanningServiceTests
             Statuses[id] = new CombatantStatusEntry(status, status == "downed" ? 2 : 0);
         }
 
-        public PartyFixture()
+        /// <param name="fog">Fog of war (3C PR 1): the encounter row is saved too, so the planner's view can be loaded.</param>
+        public PartyFixture(bool fog = false)
         {
             Db = CreateDb();
             Db.GameSessions.Add(new GameSession { Id = SessionId, CampaignId = Guid.NewGuid(), JoinCode = JoinCode, StartedAt = DateTimeOffset.UtcNow });
             var encounterGuid = Guid.Parse(EncounterId);
+            if (fog) Db.Encounters.Add(new Encounter { Id = encounterGuid, GameSessionId = SessionId, FogOfWar = true });
             foreach (var (id, name, type) in new[] { (Bruiser, "Bruiser", "player"), (Scout, "Scout", "player"), (Goblin, "Goblin", "monster") })
                 Db.EncounterCombatants.Add(new EncounterCombatant { Id = Guid.Parse(id), EncounterId = encounterGuid, UserId = UserId, CharacterName = name, CombatantType = type });
             Db.SaveChanges();
@@ -600,7 +602,7 @@ public class PlanningServiceTests
                 new(Bruiser, UserId, "player"),
                 new(Scout, UserId, "player"),
                 new(Goblin, UserId, "monster", IsAiControlled: true),
-            }, PlanningTimerEnabled: false);
+            }, PlanningTimerEnabled: false, FogOfWar: fog);
             Redis.Setup(r => r.GetActiveEncounterAsync(SessionId.ToString())).ReturnsAsync(active);
             Redis.Setup(r => r.GetMapAsync(EncounterId)).ReturnsAsync(new MapEntry(20, 20, new Dictionary<string, Position>
             {
@@ -621,10 +623,61 @@ public class PlanningServiceTests
         }
 
         public PlanningService Service() => new(Db, Redis.Object, NullLogger<PlanningService>.Instance);
+
+        /// <summary>Replaces the default open 20×20 map (and everyone's positions).</summary>
+        public void SetMap(MapEntry map) => Redis.Setup(r => r.GetMapAsync(EncounterId)).ReturnsAsync(map);
     }
 
     private static PlannedActionArray Move(int x, int y) => new([new PlannedActionEntry("move", new PositionDto(x, y), null)]);
     private static PlannedActionArray Targeting(string type, string target) => new([new PlannedActionEntry(type, null, target)]);
+
+    // ----- Fog of war: planning against what you know (3C PR 1, SPRINT_3C V9) -----
+
+    [Fact]
+    public async Task Fog_AnEnemyNobodyInThePlayersPartySees_IsAnUnknownTarget()
+    {
+        var f = new PartyFixture(fog: true); // the goblin is 12 cells from the bruiser, 12 from the scout; vision 8
+        var ex = await Assert.ThrowsAsync<GameActionException>(
+            () => f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Targeting("ranged_attack", f.Goblin), f.Bruiser));
+        Assert.Equal("Unknown target.", ex.Message);
+        Assert.Empty(f.Plans);
+
+        // The same words as an id that doesn't exist, so probing ids reveals nothing.
+        var missing = await Assert.ThrowsAsync<GameActionException>(
+            () => f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Targeting("ranged_attack", Guid.NewGuid().ToString()), f.Bruiser));
+        Assert.Equal(ex.Message, missing.Message);
+    }
+
+    [Fact]
+    public async Task Fog_AnEnemyOneOfTheirCharactersSees_CanBeTargeted_ByAnyOfThem()
+    {
+        var f = new PartyFixture(fog: true);
+        f.SetMap(new MapEntry(20, 20, new Dictionary<string, Position>
+        {
+            [f.Bruiser] = new(8, 2), [f.Scout] = new(19, 19), [f.Goblin] = new(8, 9), // 7 from the bruiser
+        }, []));
+        await f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Targeting("ranged_attack", f.Goblin), f.Scout);
+        Assert.Contains("ranged_attack", f.Plans[f.Scout]);
+    }
+
+    [Fact]
+    public async Task Fog_AnUnseenEnemyDoesntBlockAPlannedPath()
+    {
+        // A one-cell corridor down column 8 with a thicket at (8, 3): the goblin at (8, 5) is out of the party's sight.
+        var rows = Enumerable.Range(0, 20).Select(y =>
+            new string(Enumerable.Range(0, 20).Select(x => x == 8 && y is >= 2 and <= 8 ? (y == 3 ? 'T' : '.') : '#').ToArray())).ToList();
+        MapEntry Corridor(PartyFixture f) => new(20, 20, new Dictionary<string, Position>
+        {
+            [f.Bruiser] = new(8, 2), [f.Scout] = new(12, 2), [f.Goblin] = new(8, 5),
+        }, [], Terrain: rows);
+
+        // The planner doesn't know it's there: the plan is accepted (resolution blocks it, as always). Planning measures
+        // plain moves against the map only; the filtered positions matter for Charge's estimate.
+        var fogged = new PartyFixture(fog: true);
+        fogged.SetMap(Corridor(fogged));
+        await fogged.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Move(8, 7), fogged.Bruiser);
+        Assert.Contains("move", fogged.Plans[fogged.Bruiser]);
+    }
 
     // ----- Conditions at planning (3B.4 PR 3) -----
 

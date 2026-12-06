@@ -1,0 +1,38 @@
+{
+  "about": [
+      "Vision cases shared by the server and the client (SPRINT_3C V2, A3).",
+      "The server's Vision.Sees (server/tests/RpgGame.Rules.Tests/VisionTests.cs) and the client's vision.ts",
+      "(client/src/app/rules/vision-cases.spec.ts) both run every case, so a rule only one side has fails CI.",
+      "A case: the map as 'terrain' rows (codes from contracts/terrain-types.json) or a blank 'grid' [w, h], optional 'heights'",
+      "rows (one digit 0-9 per cell); from, 'vision' (the viewer's range in cells), to; 'sees'.",
+      "The rule: 'to' is within 'vision' (Chebyshev) plus +1 for each level 'from' stands above 'to' (at most +3), and the line of",
+      "sight from 'from' to 'to' is clear (contracts/line-of-sight-cases.json). A viewer always sees its own cell; vision 0 sees",
+      "nothing else.",
+      "A new vision rule: add rows here first."
+  ],
+  "cases": [
+    {"name": "own cell", "grid": [5, 5], "from": [2, 2], "vision": 0, "to": [2, 2], "sees": true},
+    {"name": "vision 0 sees nothing else", "grid": [5, 5], "from": [2, 2], "vision": 0, "to": [2, 3], "sees": false},
+    {"name": "adjacent with vision 1", "grid": [5, 5], "from": [2, 2], "vision": 1, "to": [3, 3], "sees": true},
+    {"name": "two away with vision 1", "grid": [5, 5], "from": [2, 2], "vision": 1, "to": [4, 2], "sees": false},
+    {"name": "exactly at range, straight", "grid": [12, 3], "from": [0, 1], "vision": 8, "to": [8, 1], "sees": true},
+    {"name": "one past range, straight", "grid": [12, 3], "from": [0, 1], "vision": 8, "to": [9, 1], "sees": false},
+    {"name": "range is Chebyshev: a long diagonal at range", "grid": [10, 10], "from": [0, 0], "vision": 6, "to": [6, 6], "sees": true},
+    {"name": "range is Chebyshev: a knight-ish offset at range", "grid": [10, 10], "from": [0, 0], "vision": 6, "to": [6, 3], "sees": true},
+    {"name": "a wall hides a cell in range", "terrain": ["..#.."], "from": [0, 0], "vision": 8, "to": [4, 0], "sees": false},
+    {"name": "a thicket hides a cell in range", "terrain": ["..T.."], "from": [0, 0], "vision": 8, "to": [4, 0], "sees": false},
+    {"name": "deep water and chasms don't hide", "terrain": [".=x.."], "from": [0, 0], "vision": 8, "to": [4, 0], "sees": true},
+    {"name": "you see into a thicket next to you", "terrain": [".T..."], "from": [0, 0], "vision": 8, "to": [1, 0], "sees": true},
+    {"name": "you see the wall itself", "terrain": ["..#.."], "from": [0, 0], "vision": 8, "to": [2, 0], "sees": true},
+    {"name": "diagonal neighbour past one wall corner", "terrain": ["..", "#."], "from": [0, 0], "vision": 1, "to": [1, 1], "sees": true},
+    {"name": "diagonal neighbour between two wall corners", "terrain": [".#", "#."], "from": [0, 0], "vision": 1, "to": [1, 1], "sees": false},
+    {"name": "high ground: +1 range a level above", "grid": [8, 1], "heights": ["10000000"], "from": [0, 0], "vision": 4, "to": [5, 0], "sees": true},
+    {"name": "high ground: not +2 for one level", "grid": [8, 1], "heights": ["10000000"], "from": [0, 0], "vision": 4, "to": [6, 0], "sees": false},
+    {"name": "high ground: +3 at most", "grid": [12, 1], "heights": ["900000000000"], "from": [0, 0], "vision": 4, "to": [7, 0], "sees": true},
+    {"name": "high ground: no +4 even nine levels up", "grid": [12, 1], "heights": ["900000000000"], "from": [0, 0], "vision": 4, "to": [8, 0], "sees": false},
+    {"name": "low ground: no penalty looking up", "grid": [8, 1], "heights": ["00002000"], "from": [0, 0], "vision": 4, "to": [4, 0], "sees": true},
+    {"name": "low ground: the bonus is the viewer's, not the target's", "grid": [8, 1], "heights": ["00000200"], "from": [0, 0], "vision": 4, "to": [5, 0], "sees": false},
+    {"name": "a ridge hides the valley behind it", "terrain": ["......"], "heights": ["001000"], "from": [0, 0], "vision": 8, "to": [4, 0], "sees": false},
+    {"name": "a tower sees over the ridge and further", "terrain": ["........"], "heights": ["30100000"], "from": [0, 0], "vision": 4, "to": [7, 0], "sees": true}
+  ]
+}

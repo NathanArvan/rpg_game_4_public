@@ -19,7 +19,7 @@ import {
   SelectMyCombatant,
   SetMyPlannedAction,
 } from './encounter.actions';
-import { Combatant, DEFAULT_MOVEMENT_RANGE, EncounterOutcome, EncounterStateModel, toStatus } from './encounter.model';
+import { Combatant, DEFAULT_MOVEMENT_RANGE, DEFAULT_VISION_RANGE, EncounterOutcome, EncounterStateModel, toStatus } from './encounter.model';
 import { DEFAULT_AP_COSTS, DEFAULT_MAX_AP } from './plan-queue';
 import { CombatantDto, PlannedActionEntry, PlanningCombatantDto, TickResult } from '../../contracts/hub-contracts.generated';
 import { MonsterAddedPayload } from '../../contracts/hub-contracts.generated';
@@ -151,6 +151,7 @@ export class EncounterState {
       conditions: c.conditions ?? [],
       opportunityAttacks: c.opportunityAttacks ?? true,
       leyAffinities: c.leyAffinities ?? [],
+      visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
     }));
     ctx.patchState({ encounterId, combatants: mapped, active: true });
   }
@@ -185,6 +186,7 @@ export class EncounterState {
       conditions: c.conditions ?? [],
       opportunityAttacks: c.opportunityAttacks ?? true,
       leyAffinities: c.leyAffinities ?? [],
+      visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
     }));
     ctx.patchState({
       roundPhase: 'planning',
@@ -315,6 +317,7 @@ export class EncounterState {
       conditions: payload.monster.conditions ?? [],
       opportunityAttacks: payload.monster.opportunityAttacks ?? true,
       leyAffinities: payload.monster.leyAffinities ?? [],
+      visionRange: payload.monster.visionRange ?? DEFAULT_VISION_RANGE,
     };
     ctx.patchState({ combatants: [...state.combatants, monster] });
   }

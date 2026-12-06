@@ -20,6 +20,7 @@ import { TerrainTypeDto } from '../../contracts/hub-contracts.generated';
     leyPoints: [],
     aspects: null,
     heights: null,
+    fogOfWar: false,
   },
 })
 @Injectable()
@@ -67,6 +68,12 @@ export class MapState {
     return state.heights;
   }
 
+  /** Fog of war is on (3C): the viewer sees only what their characters see. */
+  @Selector()
+  static fogOfWar(state: MapStateModel): boolean {
+    return state.fogOfWar;
+  }
+
   @Selector()
   static mapName(state: MapStateModel): string | null {
     return state.mapName;
@@ -102,6 +109,7 @@ export class MapState {
       aspects: details.aspects ?? null,
       // A map with every cell at 0 is flat: stored as no heights (3M PR 6).
       heights: details.heights?.some(row => row.some(h => h !== 0)) ? details.heights.map(row => [...row]) : null,
+      fogOfWar: details.fogOfWar ?? false,
     });
   }
 

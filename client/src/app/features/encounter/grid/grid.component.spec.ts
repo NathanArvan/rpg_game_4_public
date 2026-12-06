@@ -82,6 +82,38 @@ describe('GridComponent', () => {
     expect(grid.isInRange({ x: 9, y: 10 })).toBeFalse();
   });
 
+  describe('fog of war (3C PR 1)', () => {
+    const place = (fogOfWar: boolean) => store.dispatch(new MapInitialized('enc-1', 20, 20, {
+      bruiser: { x: 0, y: 0 }, scout: { x: 0, y: 2 }, goblin: { x: 5, y: 0 },
+    }, { fogOfWar }));
+
+    it('lights only what my characters see, and every other cell reads "Out of sight"', () => {
+      place(true);
+      const lit = grid.litCells()!;
+      expect(lit.has('8,0')).toBeTrue();   // 8 from the bruiser: vision 8
+      expect(lit.has('9,0')).toBeFalse();
+      expect(lit.has('5,0')).toBeTrue();   // the goblin's cell
+      expect(grid.cellTitles()['9,0']).toContain('Out of sight');
+      expect(grid.cellTitles()['3,0']).toBeUndefined();
+    });
+
+    it('nothing is fogged without fog of war', () => {
+      place(false);
+      expect(grid.litCells()).toBeNull();
+      expect(grid.cellTitles()['9,0']).toBeUndefined();
+    });
+
+    it('the GM sees everything, and through the party\'s eyes with Party vision on', () => {
+      grid.isGm = true;
+      place(true);
+      expect(grid.partyVisionAvailable()).toBeTrue();
+      expect(grid.litCells()).toBeNull();
+      grid.partyVision.set(true);
+      expect(grid.litCells()!.has('8,0')).toBeTrue();
+      expect(grid.litCells()!.has('9,0')).toBeFalse();
+    });
+  });
+
   describe('action points (3B.2)', () => {
     beforeEach(() => {
       store.dispatch(new PlanningPhaseStarted(1, 0, [

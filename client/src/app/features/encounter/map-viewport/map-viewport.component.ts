@@ -1,6 +1,6 @@
 import {
   AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, NgZone, ViewChild, computed,
-  effect, inject, input, signal, untracked,
+  effect, inject, input, model, signal, untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Actions, ofActionDispatched } from '@ngxs/store';
@@ -12,7 +12,7 @@ import {
   Camera, DRAG_THRESHOLD_PX, Size, boardSize, cellCenter, centerOnPoint, clampPan, fitCamera, followTarget, isCellInView,
   lerpCamera, startCamera, zoomAround,
 } from './camera';
-import { DEFAULT_PALETTE, MapPalette, drawMap, readPalette, terrainLegend } from './map-render';
+import { DEFAULT_PALETTE, FOG_LEGEND_ENTRY, MapPalette, drawMap, readPalette, terrainLegend } from './map-render';
 import { TerrainInfo } from '../../../rules/pathfinder';
 import { EMPTY_LEY_FIELD, LeyField, LeyPointSpec } from '../../../rules/ley-field';
 
@@ -69,6 +69,17 @@ export class MapViewportComponent implements AfterViewInit {
   readonly showHeights = signal(false);
   /** The map has heights (3M PR 6): the toolbar offers the Heights overlay. */
   readonly hasHeights = computed(() => !!this.heights()?.some(row => row.some(h => h !== 0)));
+  /**
+   * The cells the viewer sees with fog of war on (3C, `cellKey`s); the canvas fogs the rest. Null: no fog (off, or the
+   * GM's full view).
+   */
+  readonly lit = input<ReadonlySet<string> | null>(null);
+  /** Fog of war is on (3C): the legend lists fogged cells. */
+  readonly fogOfWar = input(false);
+  /** Offer the GM's 👁 Party vision toggle (3C, SPRINT_3C V14): a fogged encounter seen by the GM. */
+  readonly partyVisionAvailable = input(false);
+  /** The GM is looking through the party's eyes (the toggle's state). */
+  readonly partyVision = model(false);
   /** Where the user's combatants stand: framed at the start when the whole map doesn't fit. */
   readonly partyCells = input<Position[]>([]);
   /** Where the character being planned for stands: C and ◎ centre on it. */
@@ -97,7 +108,10 @@ export class MapViewportComponent implements AfterViewInit {
   readonly overflowsY = computed(() => this.board().height * this.camera().zoom > this.viewSize().height + 1);
   readonly zoomPercent = computed(() => Math.round(this.camera().zoom * 100));
   /** The terrain types this map uses (3M PR 5), for the legend: swatch, name and what it costs. */
-  readonly legend = computed(() => terrainLegend(this.terrain(), this.terrainTypes()));
+  readonly legend = computed(() => {
+    const terrain = terrainLegend(this.terrain(), this.terrainTypes());
+    return this.fogOfWar() ? [...terrain, FOG_LEGEND_ENTRY] : terrain;
+  });
   /** The terrain legend is showing (view state). */
   readonly legendOpen = signal(false);
 
@@ -134,6 +148,7 @@ export class MapViewportComponent implements AfterViewInit {
       this.ley();
       this.heights();
       this.showHeights();
+      this.lit();
       untracked(() => this.scheduleDraw());
     });
 
@@ -367,7 +382,7 @@ export class MapViewportComponent implements AfterViewInit {
     if (!ctx) return;
     drawMap(ctx, {
       width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain(), ley: this.ley(), leyPoints: this.leyPoints(),
-      heights: this.heights(), showHeights: this.showHeights(),
+      heights: this.heights(), showHeights: this.showHeights(), lit: this.lit(),
     }, this.camera(), view, this.palette, ratio);
   }
 }

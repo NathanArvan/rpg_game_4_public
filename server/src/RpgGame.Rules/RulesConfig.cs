@@ -19,6 +19,15 @@ public sealed record RulesConfig
     /// <summary>Smallest map side, in cells (SPRINT_3M M1).</summary>
     public const int MinGridSize = 5;
 
+    /// <summary>Vision range of a profile that doesn't set one (SPRINT_3C V3).</summary>
+    public const int DefaultVisionRange = 8;
+
+    /// <summary>Largest vision range a profile may have (SPRINT_3C V3).</summary>
+    public const int MaxVisionRange = 20;
+
+    /// <summary>How far a Downed or Stable combatant sees (SPRINT_3C V1): adjacent cells only.</summary>
+    public const int DownedVisionRange = 1;
+
     /// <summary>
     /// The twelve ley aspects (SPRINT_3M M15 (a), LEY_LINES.md §7.1), sent to the client on the map. A catalog file from
     /// 3D.4, when aspects gain effects of their own.

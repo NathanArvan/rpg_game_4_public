@@ -1,6 +1,7 @@
 namespace RpgGame.Api.Services;
 
-public record AiLockIn(string CombatantId, string CharacterName);
+/// <param name="IsParty">A party combatant (one that can't act this round); AI combatants are always enemies.</param>
+public record AiLockIn(string CombatantId, string CharacterName, bool IsParty = false);
 
 /// <param name="LockedIn">The combatants locked in, for the PlayerLockedIn broadcast.</param>
 /// <param name="AllLockedIn">Every standing combatant is now locked in, so the round can resolve.</param>

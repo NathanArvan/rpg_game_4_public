@@ -11,7 +11,11 @@
     [leyPoints]="leyPoints()"
     [heights]="heights()"
     [partyCells]="partyCells()"
-    [selectedCell]="selectedCell()">
+    [selectedCell]="selectedCell()"
+    [lit]="litCells()"
+    [fogOfWar]="fogOfWar()"
+    [partyVisionAvailable]="partyVisionAvailable()"
+    [(partyVision)]="partyVision">
     <div class="board" [style.width.px]="boardWidthPx()" [style.height.px]="boardHeightPx()">
       @let hl = highlights();
       <div class="grid" [style.grid-template-columns]="gridColumns()" (mouseleave)="onCellHover(null)">

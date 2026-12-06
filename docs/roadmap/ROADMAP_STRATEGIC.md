@@ -187,7 +187,9 @@ Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, kno
 
 *Sprint plan: `SPRINT_3C.md` — four PRs (vision & planning fog → per-viewer playback → information sharing → hidden enemies & ambush); decisions V1–V14, S1–S8, H1–H10, A1–A3 locked 2026-12-06.*
 
-### ⬜ Slice 3C.1 — Vision Ranges & Fog of War
+### 🟨 Slice 3C.1 — Vision Ranges & Fog of War
+
+*PR 1 (vision & planning fog) is done: vision ranges, the shared vision rule, per-viewer planning payloads, the GM fog toggle, and the Fog preset on the Night Camp map. PR 2 (per-viewer playback) is next.*
 
 Delivers: Each character has a vision range (`VisionRange` on the combat profile). Cells outside range **or out of line of sight** are fogged per-player. Different players see different amounts of the map. Server computes per-player visibility and filters all broadcasts per-recipient. GM always sees everything. Ley points are visible through fog.
 

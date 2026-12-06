@@ -6,13 +6,17 @@ public record CombatantRef(string Id, string UserId, string CombatantType = "pla
 /// <summary>A monster staged in the lobby before the encounter starts.</summary>
 /// <param name="Profile">Combat profile id; null (entries from before 3B.1) means the default enemy profile.</param>
 public record PendingMonster(string Name, bool IsAiControlled, string? Profile = null);
+/// <param name="FogOfWar">Fog of war (3C, SPRINT_3C V5): each viewer is sent only what they may know.</param>
+/// <param name="GmUserId">The GM, who sees everything (3C, SPRINT_3C V1); null in Quick Battle, whose user is a party viewer.</param>
 public record ActiveEncounterEntry(
     string EncounterId,
     string RoundPhase,
     int RoundNumber,
     DateTimeOffset PlanningTimerExpiresAt,
     List<CombatantRef> Combatants,
-    bool PlanningTimerEnabled = true);
+    bool PlanningTimerEnabled = true,
+    bool FogOfWar = false,
+    string? GmUserId = null);
 public record Position(int X, int Y);
 /// <summary>The encounter's map in Redis (<c>encounter:map:{id}</c>).</summary>
 /// <param name="MapId">The map file it was copied from when the encounter started (3M.2), or null for a blank map.</param>

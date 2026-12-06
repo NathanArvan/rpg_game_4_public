@@ -142,7 +142,7 @@ Options considered:
 
 **Symmetry:** with A (and 3M.2's walls), if A can see B then B can see A. Keep that property: simultaneous play would get confusing if a shot could only go one way.
 
-**3C.1 hook:** vision uses the same function. Whether high ground also **extends vision range** (e.g. +1 `VisionRange` per level above the surrounding area) is left for the 3C.1 sprint.
+**3C.1 hook:** vision uses the same function. Whether high ground also **extends vision range** (e.g. +1 `VisionRange` per level above the surrounding area) is left for the 3C.1 sprint. *Decided (SPRINT_3C V2, built in 3C PR 1):* yes. Vision gets the same range bonus as attacks (+1 per level above the target, max +3), and `Vision.Sees` reuses `Elevation.WithinRange`.
 
 ## 7. Display
 
@@ -227,7 +227,7 @@ Scenario tests (`Scenarios/`) gain the same `terrain` / `heights` fields so rule
 | Multi-storey buildings (floors stacked on the same cell), stairs between floors | Needs several heights per cell; not planned |
 | Flying / levitating combatants | A condition or ability; ignores slope costs and cliffs |
 | Low walls, parapets, seeing over walls from high ground | Cover, 3D.2 |
-| High ground extending vision range | 3C.1 sprint decision |
+| High ground extending vision range | Decided in 3C.1: yes, the same +1 a level (max +3) as ranges (SPRINT_3C V2) |
 | Terrain that changes height mid-fight (collapse, earthworks) | 3D.4 |
 | Wind resonance from elevation (`MAGIC_SYSTEM.md`) | Resonance zones, 3D.4 |
 

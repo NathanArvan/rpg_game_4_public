@@ -19,6 +19,8 @@ public record PlanningPhaseStartedPayload(
 /// <param name="BaseMaxAp">The profile's AP, before conditions.</param>
 /// <param name="Blocks">What the combatant's conditions stop it doing this round (3B.4 PR 3).</param>
 /// <param name="OpportunityAttacks">Strikes enemies that step out of its reach (3B.6): the client's threat preview reads it.</param>
+/// <param name="VisionRange">How far it sees, in cells (3C): the client draws the fog from its allies' vision.</param>
+/// <param name="Perception">Spotting bonus (3C PR 4); 0 until then.</param>
 public record PlanningCombatantDto(
     string Id,
     string UserId,
@@ -41,4 +43,6 @@ public record PlanningCombatantDto(
     int BaseMaxAp = 4,
     IReadOnlyList<ConditionBlockDto>? Blocks = null,
     bool OpportunityAttacks = true,
-    IReadOnlyList<LeyAffinityDto>? LeyAffinities = null);
+    IReadOnlyList<LeyAffinityDto>? LeyAffinities = null,
+    int VisionRange = 8,
+    int Perception = 0);

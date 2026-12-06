@@ -11,7 +11,8 @@ import { TerrainInfo, describeTerrain } from '../../../rules/pathfinder';
  * with power; line-shaped ones as a band along their cells; two aspects in a cell striped); PR 5 the terrain types (a
  * fill and a pattern per type: water ripples, rough dots, thicket hatching, a dark chasm); PR 6 the heights (each level
  * a step lighter, a thick dark line along cliff edges, chevrons pointing uphill on slope edges, and an optional overlay
- * of each cell's level).
+ * of each cell's level). 3C PR 1: fog of war, a dark wash over every cell the viewer doesn't see (terrain and ley glow
+ * stay readable underneath).
  */
 
 export interface MapLayers {
@@ -27,6 +28,27 @@ export interface MapLayers {
   heights?: readonly (readonly number[])[] | null;
   /** Print each cell's height level on it (the viewport's Heights toggle, 3M PR 6). */
   showHeights?: boolean;
+  /**
+   * The cells the viewer sees (3C, `cellKey`s); every other cell is fogged. Absent or null: no fog (fog of war off, or the
+   * GM's full view).
+   */
+  lit?: ReadonlySet<string> | null;
+}
+
+/** How dark a fogged cell is drawn (3C PR 1): dark enough to read as "out of sight", light enough to see the terrain. */
+export const FOG_COLOR = 'rgba(20, 24, 38, 0.55)';
+
+/** The legend row for fogged cells (3C PR 1), shown when fog of war is on. */
+export const FOG_LEGEND_ENTRY: LegendEntry = { code: 'fog', fill: FOG_COLOR, ink: '#141826', text: 'Fogged — out of sight' };
+
+/** The visible cells that are fogged (3C PR 1): in the camera's range and not lit. None without fog. */
+export function visibleFog(map: MapLayers, range: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number }[] {
+  const cells: { x: number; y: number }[] = [];
+  if (!map.lit) return cells;
+  for (let y = range.y0; y <= range.y1; y++)
+    for (let x = range.x0; x <= range.x1; x++)
+      if (!map.lit.has(`${x},${y}`)) cells.push({ x, y });
+  return cells;
 }
 
 /** How much lighter a cell of this height is drawn (3M PR 6, ELEVATION.md §7): a white wash, a step per level. */
@@ -212,11 +234,22 @@ export function drawMap(
   drawWalls(ctx, map, cam, range, size, palette);
   drawHeightEdges(ctx, map, cam, range, size, palette);
   if (map.showHeights) drawHeightNumbers(ctx, map, cam, range, size, palette);
+  drawFog(ctx, map, cam, range, size);
 
   // The map's edge.
   ctx.strokeStyle = palette.edge;
   ctx.lineWidth = 2;
   ctx.strokeRect(cam.x - 1, cam.y - 1, map.width * size + 2, map.height * size + 2);
+}
+
+/** Fog of war (3C PR 1): a dark wash over each visible cell the viewer doesn't see. */
+function drawFog(
+  ctx: CanvasRenderingContext2D, map: MapLayers, cam: Camera, range: { x0: number; y0: number; x1: number; y1: number }, size: number,
+): void {
+  const cells = visibleFog(map, range);
+  if (cells.length === 0) return;
+  ctx.fillStyle = FOG_COLOR;
+  for (const { x, y } of cells) ctx.fillRect(cam.x + x * size, cam.y + y * size, size, size);
 }
 
 /** The visible ley cells (3M.5), in visible-range order. */

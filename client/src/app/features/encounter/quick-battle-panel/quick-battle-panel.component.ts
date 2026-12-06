@@ -6,6 +6,7 @@ import { GameHubService } from '../../../core/services/game-hub.service';
 import { QuickBattleService } from '../../../core/services/quick-battle.service';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { SessionState } from '../../../state/session/session.state';
+import { MapState } from '../../../state/map/map.state';
 
 /** Debug controls shown during a Quick Battle (the user is the GM behind the scenes). */
 @Component({
@@ -20,10 +21,13 @@ export class QuickBattlePanelComponent {
 
   presetId$: Observable<string | null>;
   isPlanning$: Observable<boolean>;
+  /** The battle is fogged (3C). */
+  fogOfWar$: Observable<boolean>;
 
   constructor(private store: Store, private hub: GameHubService, private quickBattle: QuickBattleService) {
     this.presetId$ = store.select(SessionState.quickBattlePresetId);
     this.isPlanning$ = store.select(EncounterState.isPlanning);
+    this.fogOfWar$ = store.select(MapState.fogOfWar);
   }
 
   forceResolve(): void {

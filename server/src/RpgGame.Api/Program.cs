@@ -88,6 +88,7 @@ builder.Services.AddScoped<IPlanningService, PlanningService>();
 builder.Services.AddSingleton(DiceSetup.Create(builder.Configuration, builder.Environment));
 builder.Services.AddScoped<IResolutionService, ResolutionService>();
 builder.Services.AddSingleton<IPlanningTimer, PlanningTimerService>();
+builder.Services.AddScoped<IViewerBroadcaster, ViewerBroadcaster>();
 builder.Services.AddScoped<IRoundOrchestrator, RoundOrchestrator>();
 builder.Services.AddScoped<IAiPlanningService, AiPlanningService>();
 builder.Services.AddSingleton(_ => RpgGame.Api.CombatProfiles.CombatProfileCatalog.FromAppDirectory());

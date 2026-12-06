@@ -265,6 +265,24 @@ test('Hill Fort: the Bruiser attacks down the slope with "+2 high ground" (3M PR
     .toHaveCount(1, { timeout: 20_000 });
 });
 
+test('Fog: only the enemies the party sees are on screen, and fogged cells are out of sight (3C PR 1)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Fog');
+  await fitMap(page);
+  await expect(page.getByTestId('fog-badge')).toBeVisible();
+
+  // The Skirmisher (15,13) sees the Goblin Sentry (15,6) through the north gate; nobody sees the Goblin Lurker (3,2).
+  await expect(tokenAt(page, 15, 6)).toBeVisible();
+  await expect(tokenAt(page, 3, 2)).toHaveCount(0);
+  const tracker = page.locator('app-encounter-tracker');
+  await expect(tracker).toContainText('Goblin Sentry');
+  await expect(tracker).not.toContainText('Goblin Lurker');
+
+  // A fogged cell says so; a lit one doesn't.
+  await expect(cell(page, 3, 2)).toHaveAttribute('title', /Out of sight/);
+  await expect(cell(page, 15, 8)).not.toHaveAttribute('title', /Out of sight/);
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

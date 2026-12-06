@@ -27,15 +27,27 @@ public sealed class HubClient : IAsyncDisposable
     private readonly HashSet<int> _taken = [];
     private readonly Lock _lock = new();
 
-    private HubClient(HubConnection connection, string userName)
+    private HubClient(HubConnection connection, string userName, string token)
     {
         _connection = connection;
         UserName = userName;
+        Token = token;
         foreach (var name in AllEventNames)
             _connection.On<JsonElement>(name, payload => { lock (_lock) _events.Add(new ReceivedEvent(name, payload.Clone())); });
     }
 
     public string UserName { get; }
+
+    /// <summary>The user's JWT, for REST calls as this user (<see cref="Http"/>).</summary>
+    public string Token { get; }
+
+    /// <summary>An HTTP client that calls the API as this user.</summary>
+    public HttpClient Http(ApiFactory api)
+    {
+        var http = api.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
+        return http;
+    }
 
     /// <summary>Every event name in <see cref="HubEvents.Events"/>.</summary>
     public static IReadOnlyList<string> AllEventNames { get; } = typeof(HubEvents.Events)
@@ -74,7 +86,7 @@ public sealed class HubClient : IAsyncDisposable
             })
             .Build();
 
-        var client = new HubClient(connection, userName);
+        var client = new HubClient(connection, userName, token);
         await connection.StartAsync();
         return client;
     }

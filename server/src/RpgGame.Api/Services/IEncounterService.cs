@@ -5,7 +5,8 @@ namespace RpgGame.Api.Services;
 public interface IEncounterService
 {
     /// <param name="mapId">A map file's id (3M.2), or null for a blank 20×20 map.</param>
-    Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId, string? mapId = null);
+    /// <param name="fogOfWar">Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees.</param>
+    Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId, string? mapId = null, bool fogOfWar = false);
     Task<AddMonsterResult> AddMonsterAsync(string joinCode, string gmUserId, string monsterName, bool isAiControlled, string? profileId = null);
 
     /// <summary>

@@ -23,6 +23,7 @@ import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/re
 import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
+import { visibleCells, visionRangeOf } from '../../../rules/vision';
 import { MapViewportComponent } from '../map-viewport/map-viewport.component';
 import { CELL_PX } from '../map-viewport/camera';
 
@@ -30,6 +31,9 @@ interface Cell {
   x: number;
   y: number;
 }
+
+/** The tooltip line on a fogged cell (3C PR 1). */
+export const OUT_OF_SIGHT = 'Out of sight';
 
 /** A cell of the board's (transparent) cell layer, with its lookup key into the precomputed highlights. */
 interface CellView extends Cell {
@@ -115,6 +119,29 @@ export class GridComponent implements OnInit {
   /** The map's ley points compiled per cell (3M.5). */
   readonly leyField = this.store.selectSignal(MapState.leyField);
   readonly leyPoints = this.store.selectSignal(MapState.leyPoints);
+  /** Fog of war is on (3C). */
+  readonly fogOfWar = this.store.selectSignal(MapState.fogOfWar);
+  /** The GM is looking through the party's eyes (the viewport's 👁 Party vision toggle, 3C V14). */
+  readonly partyVision = signal(false);
+  /** Offer the GM the Party vision toggle: only in a fogged encounter. */
+  readonly partyVisionAvailable = computed(() => this.isGmS() && this.fogOfWar());
+  /**
+   * The cells this viewer sees (3C PR 1, SPRINT_3C V4): every cell one of their own characters sees (the GM with Party
+   * vision on: the whole party's), worked out with the server's vision rule (rules/vision.ts). Null when nothing is
+   * fogged: fog of war off, or the GM's full view. The server sends only the enemies on lit cells.
+   */
+  readonly litCells = computed<ReadonlySet<string> | null>(() => {
+    if (!this.fogOfWar()) return null;
+    const gm = this.isGmS();
+    if (gm && !this.partyVision()) return null;
+    const userId = this.myUserIdS();
+    const positions = this.positionsS();
+    const eyes = this.combatantsS()
+      .filter(c => gm ? c.combatantType === 'player' : isControlledBy(c, userId))
+      .filter(c => !!positions[c.id])
+      .map(c => ({ cell: positions[c.id], range: visionRangeOf(c) }));
+    return visibleCells(this.grid(), eyes);
+  });
   private readonly myPlansS = this.store.selectSignal(EncounterState.myPlannedActions);
   private readonly selectedIdS = this.store.selectSignal(EncounterState.selectedCombatantId);
   private readonly gmSelectedEnemyIdS = this.store.selectSignal(EncounterState.gmSelectedEnemyId);
@@ -325,16 +352,30 @@ export class GridComponent implements OnInit {
     return titles;
   });
 
-  /** Every cell's tooltip: the highlight's (move range, threats, …), the terrain's and the ley cell's. */
+  /** "Out of sight" on every fogged cell (3C PR 1). */
+  private readonly fogTitles = computed<Record<string, string>>(() => {
+    const lit = this.litCells();
+    const titles: Record<string, string> = {};
+    if (!lit) return titles;
+    for (let y = 0; y < this.gridHeight(); y++)
+      for (let x = 0; x < this.gridWidth(); x++) {
+        const key = cellKey(x, y);
+        if (!lit.has(key)) titles[key] = OUT_OF_SIGHT;
+      }
+    return titles;
+  });
+
+  /** Every cell's tooltip: the highlight's (move range, threats, …), the terrain's, the ley cell's and the fog's. */
   readonly cellTitles = computed<Partial<Record<string, string>>>(() => {
     const highlightTitles = this.highlights().titles;
     const ley = this.leyTitles();
     const terrain = this.terrainTitles();
-    if (Object.keys(ley).length === 0 && Object.keys(terrain).length === 0) return highlightTitles;
+    const fog = this.fogTitles();
+    if (Object.keys(ley).length === 0 && Object.keys(terrain).length === 0 && Object.keys(fog).length === 0) return highlightTitles;
     const merged: Partial<Record<string, string>> = {};
-    const keys = new Set([...Object.keys(highlightTitles), ...Object.keys(terrain), ...Object.keys(ley)]);
+    const keys = new Set([...Object.keys(highlightTitles), ...Object.keys(terrain), ...Object.keys(ley), ...Object.keys(fog)]);
     for (const key of keys) {
-      const parts = [highlightTitles[key], terrain[key], ley[key]].filter((t): t is string => !!t);
+      const parts = [highlightTitles[key], terrain[key], ley[key], fog[key]].filter((t): t is string => !!t);
       if (parts.length > 0) merged[key] = parts.join('\n');
     }
     return merged;

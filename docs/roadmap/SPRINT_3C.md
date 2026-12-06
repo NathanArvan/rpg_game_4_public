@@ -2,7 +2,7 @@
 
 > **Purpose:** Implementation guide for Phase 3C (slices 3C.1, 3C.2, 3C.3). Hand this to Claude Code alongside `CLAUDE.md`. Like `SPRINT_3M.md`, this doc covers a whole **phase**: the three slices share one vision rule, one way of working out who saw what during a round, and one per-viewer delivery path, and each slice builds on the one before it. The decisions are below: V1–V14 for vision and fog, S1–S8 for information sharing, H1–H10 for hidden enemies, A1–A3 for all slices. They are all locked (2026-12-06): treat them as settled and note any change made during implementation here, as the earlier sprint docs did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3C). The pillar itself is in `GAME_DESIGN.md` ("Per-Player Hidden Information"). Hooks left for this phase are in `ABILITIES.md` ("Perception and concealment"), `ELEVATION.md` §6 (vision and high ground), `LEY_LINES.md` L17 (enemies' affinities) and `SPRINT_3B6.md` (hiding enemy prepared reactions).
 >
-> **Status:** ⬜ Not started. All decisions locked 2026-12-06: the eight that had real alternatives (V1 downed sight, V2 high ground and vision, V5 fog setting, S1 sharing model, S4 ghost expiry, S8 how to test callout, H3 spot difficulty, H6 ambush bonus) were chosen explicitly, as recommended; the rest were accepted as written.
+> **Status:** 🟨 In progress. PR 1 (vision & planning fog) is done, see [What changed in PR 1](#what-changed-in-pr-1); PRs 2–4 to come. All decisions locked 2026-12-06: the eight that had real alternatives (V1 downed sight, V2 high ground and vision, V5 fog setting, S1 sharing model, S4 ghost expiry, S8 how to test callout, H3 spot difficulty, H6 ambush bonus) were chosen explicitly, as recommended; the rest were accepted as written.
 >
 > **Goal:** Each player's screen shows only what their characters can perceive. Every combatant has a **vision range**. Cells beyond it, or out of line of sight (walls, thickets, higher ground: the 3M function), are fogged. Enemies in the fog aren't drawn, and the server never sends them. Different players see different parts of the battle, during planning and during playback. An enemy can walk out of the fog, strike, and vanish again. Allies can **share what they see**, automatically or by spending AP on a **Call Out**, and what you no longer see stays on the map as a fading **last known position**. Enemies can also be **hidden**: invisible even inside your vision until someone spots them or they attack, which makes real ambushes possible. The GM always sees everything. Each piece can be tried in a new Quick Battle, and 3C.2 in a two-player session.
 
@@ -369,6 +369,19 @@ New map **`night-camp.json`**: a camp ringed by walls and thickets with two appr
 **Done when:** in the Fog Quick Battle, the planning screen shows only the enemies your party sees, fogged cells are dark, a target you can't see can't be planned against (and the server agrees), and a GM + player session shows the GM everything and the player only their character's view.
 
 ---
+
+### What changed in PR 1
+
+Built as planned, with these differences:
+
+- **One migration**, `AddVisionAndFogOfWar` (`Encounter.FogOfWar`). `visionRange` lives in the profile JSON, so it needed no column. This replaces `AddVisionRange` + `AddFogOfWar`.
+- **Viewer groups are per user:** `session:{sid}:user:{uid}`, which every connection joins in `JoinSession` / `StartQuickBattle`. The GM's group is the GM user's group. `ActiveEncounterEntry.GmUserId` records who that is (null in Quick Battle, which has no GM viewer), so there's no separate GM group. Viewers are the connected users, plus owners of party combatants, plus the GM.
+- **Fog off is unchanged:** one send to `session:{sid}`, as before. `ViewerBroadcaster` loads the full state (`EncounterStateLoader`) and filters only when the encounter is fogged.
+- **"Unknown target."** replaces "Target combatant not found." for every missing target, fog or not. That way a planner can't tell a hidden enemy from a wrong id.
+- **Lobby staging** (`MonsterAdded` before the encounter starts) still goes to the whole session, because the GM announces the roster at the table. The integration tests' leak check starts at `EncounterStarted`. Mid-fight spawns are filtered.
+- **Deferred to PR 2:** `MovementResult.PathSteps` and the nullable ids/names on results. They only matter once playback is filtered, so the wire changes there instead.
+- **Client:** `rules/vision.ts` (`sees`, `visionRangeOf`, `visibleCells`) is pinned by `contracts/vision-cases.json`. `MapState.fogOfWar`. The grid's `litCells` (own characters; the GM's with 👁 Party vision, from all party combatants) feeds the canvas's fog wash (`map-render.ts`), the "Fogged — out of sight" legend row and "Out of sight" cell tooltips. The GM flow has a **Fog of war** checkbox (off by default), and the Quick Battle panel shows a 🌫 Fog badge.
+- **Content:** the **Night Camp** map (30×22: a walled camp with two gates, hedges, tents, a rise) and the **Fog** preset (`fog: true`). The Skirmisher sees the Goblin Sentry through the north gate and the Bruiser sees the Goblin Scout at the west gate. The Lurker, the Archer and the Ogre start unseen.
 
 ## PR 2 — Per-viewer playback (3C.1)
 

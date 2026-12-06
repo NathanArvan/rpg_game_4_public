@@ -46,6 +46,10 @@ public class CombatProfileValues
     /// (and rows stored before 3M.5) means none.
     /// </summary>
     public List<AffinityValues>? LeyAffinities { get; set; }
+    /// <summary>
+    /// How far the combatant sees, in cells (Phase 3C, SPRINT_3C V3). Null on rows stored before 3C: the default 8.
+    /// </summary>
+    public int? VisionRange { get; set; }
 
     /// <summary>A deep copy (each combatant row needs its own instance). Copies every field, so keep it in step with them.</summary>
     public CombatProfileValues Copy() => new()
@@ -65,5 +69,6 @@ public class CombatProfileValues
         ConditionResist = ConditionResist,
         OpportunityAttacks = OpportunityAttacks,
         LeyAffinities = LeyAffinities?.Select(a => a.Copy()).ToList(),
+        VisionRange = VisionRange,
     };
 }

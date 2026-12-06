@@ -43,7 +43,7 @@ public class RedisSessionStateTests(RedisFixture redis)
         var expires = new DateTimeOffset(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
         var entry = new ActiveEncounterEntry("enc-1", "planning", 1, expires,
             [new CombatantRef("c1", "u1"), new CombatantRef("c2", "gm", "monster", IsAiControlled: true)],
-            PlanningTimerEnabled: false);
+            PlanningTimerEnabled: false, FogOfWar: true, GmUserId: "gm"); // 3C PR 1
 
         Assert.Null(await redis.State.GetActiveEncounterAsync(sessionId));
         await redis.State.SetActiveEncounterAsync(sessionId, entry);

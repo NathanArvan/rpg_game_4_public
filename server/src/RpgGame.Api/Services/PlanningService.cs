@@ -35,7 +35,10 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         if (await redisState.IsDefeatedAsync(activeEncounter.EncounterId, combatantRef.Id))
             throw new GameActionException("You are defeated.", isActionRejected: true);
 
-        var apSpent = await ValidateAndStorePlan(action, combatantRef.Id, activeEncounter);
+        // Fog of war (3C, SPRINT_3C V9): plan against what this player knows. Anyone else is an unknown target, and
+        // unseen enemies don't block planned paths (at resolution they do, as always).
+        var known = activeEncounter.FogOfWar ? await KnownToAsync(activeEncounter, userId) : null;
+        var apSpent = await ValidateAndStorePlan(action, combatantRef.Id, activeEncounter, known);
 
         logger.LogInformation("PlanAction: user={UserId} combatant={CombatantId} actions={Actions} ap={ApSpent}",
             userId, combatantRef.Id, Describe(action), apSpent);
@@ -163,10 +166,12 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
     /// budget come from <see cref="PlanValidator"/>, the same rules the resolver applies.
     /// </summary>
     /// <returns>AP the stored queue costs.</returns>
+    /// <param name="known">The combatants the planner knows about (fog of war, 3C V9); null = everyone.</param>
     private async Task<int> ValidateAndStorePlan(
         PlannedActionArray action,
         string combatantId,
-        ActiveEncounterEntry activeEncounter)
+        ActiveEncounterEntry activeEncounter,
+        IReadOnlySet<string>? known = null)
     {
         var encounterId = activeEncounter.EncounterId;
 
@@ -184,7 +189,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         }
 
         foreach (var entry in action.Actions)
-            await ValidateActionEntry(entry, combatantId, activeEncounter);
+            await ValidateActionEntry(entry, combatantId, activeEncounter, known);
 
         // The map matters for moves (bounds and the starting cell), including abilities that move (Dash, Charge; checked
         // against the profile below), and for Channeling where the queue starts (budgets, abilities that need it, 3M.5).
@@ -201,14 +206,16 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         var cooldowns = queue.Any(a => a.Type == ActionType.Ability)
             ? await redisState.GetCooldownsAsync(encounterId, combatantId) ?? []
             : [];
-        var positions = map?.Positions.ToDictionary(kv => kv.Key, kv => new GridPosition(kv.Value.X, kv.Value.Y));
+        var positions = map?.Positions
+            .Where(kv => known is null || known.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => new GridPosition(kv.Value.X, kv.Value.Y));
         var check = PlanValidator.Validate(start, rulesProfile, queue,
             map?.ToBattleMap() ?? BattleMap.Open(1, 1), cooldowns: cooldowns, positions: positions, conditions: budget.Conditions);
         if (!check.IsValid)
             throw new GameActionException(check.Error!, isActionRejected: true);
 
         foreach (var entry in queue.Where(a => a.Type == ActionType.Ability))
-            await ValidateAbilityTargets(entry, rulesProfile.FindAbility(entry.AbilityId)!, combatantId, activeEncounter);
+            await ValidateAbilityTargets(entry, rulesProfile.FindAbility(entry.AbilityId)!, combatantId, activeEncounter, known);
 
         await redisState.SetPlannedActionAsync(encounterId, combatantId, JsonSerializer.Serialize(action, _jsonOptions));
         return check.ApSpent;
@@ -251,7 +258,8 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
     private async Task ValidateActionEntry(
         PlannedActionEntry entry,
         string combatantId,
-        ActiveEncounterEntry activeEncounter)
+        ActiveEncounterEntry activeEncounter,
+        IReadOnlySet<string>? known)
     {
         switch (entry.Type)
         {
@@ -269,8 +277,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
                 if (entry.TargetCombatantId == combatantId)
                     throw new GameActionException("You cannot target yourself.", isActionRejected: true);
 
-                var targetRef = activeEncounter.Combatants.FirstOrDefault(c => c.Id == entry.TargetCombatantId)
-                    ?? throw new GameActionException("Target combatant not found.", isActionRejected: true);
+                FindTarget(activeEncounter, entry.TargetCombatantId, known);
 
                 // A downed or stable target can still be attacked: a hit finishes it off (3B.5).
                 if (await TargetStatusAsync(activeEncounter, entry.TargetCombatantId) == CombatantStatus.Dead)
@@ -284,8 +291,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
                 if (entry.TargetCombatantId == combatantId)
                     throw new GameActionException("You cannot stabilize yourself.", isActionRejected: true);
 
-                var target = activeEncounter.Combatants.FirstOrDefault(c => c.Id == entry.TargetCombatantId)
-                    ?? throw new GameActionException("Target combatant not found.", isActionRejected: true);
+                var target = FindTarget(activeEncounter, entry.TargetCombatantId, known);
                 var self = activeEncounter.Combatants.FirstOrDefault(c => c.Id == combatantId);
                 if (self is not null && self.CombatantType != target.CombatantType)
                     throw new GameActionException("You can only stabilize an ally.", isActionRejected: true);
@@ -316,14 +322,14 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
     /// the same split the rules engine's teams use. Range is checked at resolution.
     /// </summary>
     private async Task ValidateAbilityTargets(
-        PlannedAction entry, AbilityDefinition ability, string combatantId, ActiveEncounterEntry activeEncounter)
+        PlannedAction entry, AbilityDefinition ability, string combatantId, ActiveEncounterEntry activeEncounter,
+        IReadOnlySet<string>? known)
     {
         var self = activeEncounter.Combatants.FirstOrDefault(c => c.Id == combatantId);
         var targetIds = entry.TargetCombatantIds ?? (entry.TargetCombatantId is { } one ? [one] : []);
         foreach (var targetId in targetIds)
         {
-            var target = activeEncounter.Combatants.FirstOrDefault(c => c.Id == targetId)
-                ?? throw new GameActionException("Target combatant not found.", isActionRejected: true);
+            var target = FindTarget(activeEncounter, targetId, known);
 
             bool isSelf = targetId == combatantId;
             bool sameSide = self is null || self.CombatantType == target.CombatantType;
@@ -348,6 +354,27 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
             if (ability.Targeting.Filter == TargetFilter.DownedAlly && status != CombatantStatus.Downed)
                 throw new GameActionException($"{ability.Name} can only target a downed ally.", isActionRejected: true);
         }
+    }
+
+    /// <summary>
+    /// A planned target: in the encounter and, with fog of war, known to the planner (3C V9). Both failures read the same,
+    /// so probing ids reveals nothing.
+    /// </summary>
+    private static CombatantRef FindTarget(ActiveEncounterEntry activeEncounter, string targetId, IReadOnlySet<string>? known) =>
+        (known is null || known.Contains(targetId)
+            ? activeEncounter.Combatants.FirstOrDefault(c => c.Id == targetId)
+            : null)
+        ?? throw new GameActionException(UnknownTarget, isActionRejected: true);
+
+    internal const string UnknownTarget = "Unknown target.";
+
+    /// <summary>What a player knows at the start of the round (3C V9): every ally, and the enemies their characters see.</summary>
+    private async Task<IReadOnlySet<string>?> KnownToAsync(ActiveEncounterEntry activeEncounter, string userId)
+    {
+        var encounterGuid = GuidParser.TryParse(activeEncounter.EncounterId);
+        if (encounterGuid is null) return null;
+        var state = (await EncounterStateLoader.LoadAsync(db, redisState, encounterGuid.Value)).ToRulesState();
+        return PlanningViewFilter.KnownIds(state, ViewerScope.ViewerFor(activeEncounter, userId));
     }
 
     private async Task<CombatantStatus> TargetStatusAsync(ActiveEncounterEntry activeEncounter, string targetId) =>

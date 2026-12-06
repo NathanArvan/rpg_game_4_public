@@ -23,6 +23,9 @@ public sealed record BattlePreset(
 
     /// <summary>The map's height rows (3M.4); null for a flat map.</summary>
     public IReadOnlyList<string>? Heights { get; init; }
+
+    /// <summary>Fog of war (Phase 3C, SPRINT_3C V5): each viewer is sent only what their characters see. Default off.</summary>
+    public bool FogOfWar { get; init; }
 }
 
 /// <param name="Side">"party" (controlled by the player) or "enemy".</param>

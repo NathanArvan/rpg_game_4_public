@@ -13,6 +13,7 @@ public class GameHub(
     IRoundOrchestrator roundOrchestrator,
     IAiPlanningService aiPlanningSvc,
     IQuickBattleService quickBattleSvc,
+    IViewerBroadcaster broadcaster,
     ILogger<GameHub> logger) : Hub
 {
     public override Task OnConnectedAsync()
@@ -29,6 +30,8 @@ public class GameHub(
 
         var groupName = $"session:{r.SessionId}";
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+        // The caller's own group (3C, SPRINT_3C V11): fogged broadcasts are sent per viewer.
+        await Groups.AddToGroupAsync(Context.ConnectionId, ViewerScope.Group(r.SessionId, Context.UserIdentifier!));
 
         foreach (var p in r.ExistingPlayerPayloads)
             await Clients.Caller.SendAsync(HubEvents.Events.PlayerPresenceChanged, p);
@@ -38,12 +41,12 @@ public class GameHub(
     }
 
     /// <param name="mapId">The map to fight on (3M.2): a map file's id, or null for a blank 20×20 map.</param>
-    public async Task StartEncounter(string joinCode, string? mapId)
+    /// <param name="fogOfWar">Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees.</param>
+    public async Task StartEncounter(string joinCode, string? mapId, bool fogOfWar = false)
     {
-        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId);
-        var groupName = $"session:{r.SessionId}";
+        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId, fogOfWar);
 
-        await Clients.Group(groupName).SendAsync(HubEvents.Events.EncounterStarted, r.Payload);
+        await broadcaster.EncounterStartedAsync(r.SessionId, r.Payload);
         await roundOrchestrator.StartPlanningPhaseAsync(Guid.Parse(r.Payload.EncounterId), r.SessionId, r.PlanningPayload);
     }
 
@@ -66,8 +69,9 @@ public class GameHub(
         }
         var groupName = $"session:{r.Session.GameSessionId}";
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+        await Groups.AddToGroupAsync(Context.ConnectionId, ViewerScope.Group(r.Session.GameSessionId, Context.UserIdentifier!));
 
-        await Clients.Group(groupName).SendAsync(HubEvents.Events.EncounterStarted, r.Encounter.Payload);
+        await broadcaster.EncounterStartedAsync(r.Session.GameSessionId, r.Encounter.Payload);
         await roundOrchestrator.StartPlanningPhaseAsync(
             Guid.Parse(r.Encounter.Payload.EncounterId), r.Session.GameSessionId, r.Encounter.PlanningPayload);
         return r.Session;
@@ -92,12 +96,10 @@ public class GameHub(
         try
         {
             var result = await planningSvc.LockInAsync(joinCode, Context.UserIdentifier!);
-            var groupName = $"session:{result.SessionId}";
 
             var names = result.LockedInNames ?? [result.CharacterName];
             logger.LogInformation("LockIn: {Names} locked in (allLockedIn={AllLockedIn})", string.Join(", ", names), result.AllLockedIn);
-            foreach (var name in names)
-                await Clients.Group(groupName).SendAsync(HubEvents.Events.PlayerLockedIn, new PlayerLockedInPayload(name));
+            await broadcaster.LockedInAsync(result.SessionId, names.Select(name => new LockInNotice(name, IsParty: true)));
 
             if (result.AllLockedIn)
                 await roundOrchestrator.ResolveAndAdvanceAsync(Guid.Parse(result.EncounterId), result.SessionId);
@@ -139,17 +141,18 @@ public class GameHub(
         try
         {
             var r = await encounterSvc.AddMonsterAsync(joinCode, Context.UserIdentifier!, monsterName, isAiControlled, profileId);
-            var groupName = $"session:{r.SessionId}";
-            logger.LogInformation("AddMonster hub: broadcasting MonsterAdded to group {GroupName}", groupName);
-            await Clients.Group(groupName).SendAsync(HubEvents.Events.MonsterAdded,
-                new MonsterAddedPayload(r.MonsterDto, r.SpawnPosition));
+            logger.LogInformation("AddMonster hub: broadcasting MonsterAdded to session {SessionId}", r.SessionId);
+            var added = new MonsterAddedPayload(r.MonsterDto, r.SpawnPosition);
+            if (string.IsNullOrEmpty(r.EncounterId)) // staged in the lobby: no encounter, no fog
+                await broadcaster.ToSessionAsync(r.SessionId, HubEvents.Events.MonsterAdded, added);
+            else
+                await broadcaster.MonsterAddedAsync(r.SessionId, Guid.Parse(r.EncounterId), added);
 
             // Added mid-round (monsters can only be added during planning): an AI monster plans now.
             if (isAiControlled && !string.IsNullOrEmpty(r.EncounterId))
             {
                 var lockIns = await aiPlanningSvc.PlanAndLockInAsync(Guid.Parse(r.EncounterId), r.MonsterDto.Id);
-                foreach (var lockIn in lockIns)
-                    await Clients.Group(groupName).SendAsync(HubEvents.Events.PlayerLockedIn, new PlayerLockedInPayload(lockIn.CharacterName));
+                await broadcaster.LockedInAsync(r.SessionId, lockIns.Select(l => new LockInNotice(l.CharacterName, l.IsParty)));
             }
         }
         catch (GameActionException ex) when (ex.IsActionRejected)
@@ -187,10 +190,9 @@ public class GameHub(
         try
         {
             var result = await planningSvc.LockInEnemiesAsync(joinCode, Context.UserIdentifier!);
-            var groupName = $"session:{result.SessionId}";
 
             logger.LogInformation("LockInEnemies: GM locked in enemies (allLockedIn={AllLockedIn})", result.AllLockedIn);
-            await Clients.Group(groupName).SendAsync(HubEvents.Events.PlayerLockedIn, new PlayerLockedInPayload(result.CharacterName));
+            await broadcaster.LockedInAsync(result.SessionId, [new LockInNotice(result.CharacterName, IsParty: false)]);
 
             if (result.AllLockedIn)
                 await roundOrchestrator.ResolveAndAdvanceAsync(Guid.Parse(result.EncounterId), result.SessionId);
