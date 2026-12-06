@@ -42,9 +42,11 @@ public class GameHub(
 
     /// <param name="mapId">The map to fight on (3M.2): a map file's id, or null for a blank 20×20 map.</param>
     /// <param name="fogOfWar">Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees.</param>
-    public async Task StartEncounter(string joinCode, string? mapId, bool fogOfWar = false)
+    /// <param name="intelSharing">With fog (3C.2, SPRINT_3C S1): "shared" (allies see what any of them sees, the default) or
+    /// "callout" (each player sees through their own characters, plus what allies Call Out).</param>
+    public async Task StartEncounter(string joinCode, string? mapId, bool fogOfWar = false, string? intelSharing = null)
     {
-        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId, fogOfWar);
+        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId, fogOfWar, intelSharing);
 
         await broadcaster.EncounterStartedAsync(r.SessionId, r.Payload);
         await roundOrchestrator.StartPlanningPhaseAsync(Guid.Parse(r.Payload.EncounterId), r.SessionId, r.PlanningPayload);

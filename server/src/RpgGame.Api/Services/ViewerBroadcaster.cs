@@ -61,9 +61,16 @@ public sealed class ViewerBroadcaster(
             await ToSessionAsync(sessionId, HubEvents.Events.PlanningPhaseStarted, payload);
             return;
         }
+        // Each player's last known enemy positions (3C.2, SPRINT_3C S4, S7).
+        var intel = await redisState.GetIntelAsync(encounterId.ToString()) ?? [];
         foreach (var viewer in fogged.Viewers)
-            await ToViewerAsync(sessionId, viewer, HubEvents.Events.PlanningPhaseStarted,
-                PlanningViewFilter.ForViewer(payload, PlanningViewFilter.KnownIds(fogged.State, viewer)));
+        {
+            var known = PlanningViewFilter.KnownIds(fogged.State, viewer);
+            var copy = PlanningViewFilter.ForViewer(payload, known);
+            if (!viewer.IsGm)
+                copy = copy with { Intel = PlanningViewFilter.Intel(intel.GetValueOrDefault(viewer.IntelKey), known, payload.RoundNumber) };
+            await ToViewerAsync(sessionId, viewer, HubEvents.Events.PlanningPhaseStarted, copy);
+        }
     }
 
     public async Task ResolutionCompletedAsync(Guid sessionId, ResolvedRound round)

@@ -569,6 +569,7 @@ public class PlanningServiceTests
         public readonly HashSet<string> Defeated = [];
         public readonly Dictionary<string, CombatantStatusEntry> Statuses = [];
         public readonly Dictionary<string, List<ActiveConditionValues>> Conditions = [];
+        public readonly Dictionary<string, List<IntelEntry>> Intel = [];
 
         /// <summary>Puts a shipped condition on a combatant for this planning phase (3B.4 PR 3).</summary>
         public void Give(string id, string conditionId) =>
@@ -586,7 +587,9 @@ public class PlanningServiceTests
         }
 
         /// <param name="fog">Fog of war (3C PR 1): the encounter row is saved too, so the planner's view can be loaded.</param>
-        public PartyFixture(bool fog = false)
+        /// <param name="intelSharing">"shared" or "callout" (3C PR 3).</param>
+        /// <param name="round">The planning phase's round number.</param>
+        public PartyFixture(bool fog = false, string intelSharing = "shared", int round = 1)
         {
             Db = CreateDb();
             Db.GameSessions.Add(new GameSession { Id = SessionId, CampaignId = Guid.NewGuid(), JoinCode = JoinCode, StartedAt = DateTimeOffset.UtcNow });
@@ -597,12 +600,12 @@ public class PlanningServiceTests
             Db.SaveChanges();
 
             // The user owns the goblin's row too (Quick Battle), but it's a monster: not theirs to plan.
-            var active = new ActiveEncounterEntry(EncounterId, "planning", 1, DateTimeOffset.UtcNow, new List<CombatantRef>
+            var active = new ActiveEncounterEntry(EncounterId, "planning", round, DateTimeOffset.UtcNow, new List<CombatantRef>
             {
                 new(Bruiser, UserId, "player"),
                 new(Scout, UserId, "player"),
                 new(Goblin, UserId, "monster", IsAiControlled: true),
-            }, PlanningTimerEnabled: false, FogOfWar: fog);
+            }, PlanningTimerEnabled: false, FogOfWar: fog, IntelSharing: intelSharing);
             Redis.Setup(r => r.GetActiveEncounterAsync(SessionId.ToString())).ReturnsAsync(active);
             Redis.Setup(r => r.GetMapAsync(EncounterId)).ReturnsAsync(new MapEntry(20, 20, new Dictionary<string, Position>
             {
@@ -618,6 +621,7 @@ public class PlanningServiceTests
                 .ReturnsAsync((string _, string id) => Conditions.TryGetValue(id, out var c) ? c : []);
             Redis.Setup(r => r.AddLockedInAsync(EncounterId, It.IsAny<string>()))
                 .Callback<string, string>((_, id) => Locked.Add(id)).Returns(Task.CompletedTask);
+            Redis.Setup(r => r.GetIntelAsync(EncounterId)).ReturnsAsync(() => Intel);
             Redis.Setup(r => r.AddLockedInBatchAsync(EncounterId, It.IsAny<IEnumerable<string>>()))
                 .Callback<string, IEnumerable<string>>((_, ids) => Locked.UnionWith(ids)).Returns(Task.CompletedTask);
         }
@@ -677,6 +681,57 @@ public class PlanningServiceTests
         fogged.SetMap(Corridor(fogged));
         await fogged.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Move(8, 7), fogged.Bruiser);
         Assert.Contains("move", fogged.Plans[fogged.Bruiser]);
+    }
+
+    // ----- Information sharing (3C PR 3, SPRINT_3C S2, S5) -----
+
+    private static PlannedActionArray Queue(params PlannedActionEntry[] entries) => new(entries.ToList());
+
+    [Theory]
+    [InlineData(false, "shared")]
+    [InlineData(true, "shared")]
+    public async Task CallOut_IsRefused_UnlessTheEncounterUsesCallouts(bool fog, string intel)
+    {
+        var f = new PartyFixture(fog, intel);
+        var ex = await Assert.ThrowsAsync<GameActionException>(
+            () => f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Queue(new PlannedActionEntry("call_out", null, null)), f.Bruiser));
+        Assert.Equal("Call Out isn't used in this encounter.", ex.Message);
+    }
+
+    [Fact]
+    public async Task CallOut_InACalloutEncounter_IsStored_AndCostsOneAp()
+    {
+        var f = new PartyFixture(fog: true, intelSharing: "callout");
+        await f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId,
+            Queue(new PlannedActionEntry("call_out", null, null), new PlannedActionEntry("move", new PositionDto(8, 4), null), new PlannedActionEntry("defend", null, null)), f.Bruiser);
+        Assert.Contains("call_out", f.Plans[f.Bruiser]);
+    }
+
+    [Fact]
+    public async Task Fog_AnEnemyKnownFromLastRoundsIntel_CanBeTargeted_ButOlderIntelCant()
+    {
+        // The goblin is out of the party's sight; a Call Out last round (round 2) put it on the player's map.
+        var f = new PartyFixture(fog: true, intelSharing: "callout", round: 3);
+        f.Intel[$"user:{PartyFixture.UserId}"] = [new IntelEntry(f.Goblin, "Goblin", new Position(8, 13), 2, 0, "reported", "Ally")];
+        await f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Targeting("ranged_attack", f.Goblin), f.Bruiser);
+        Assert.Contains("ranged_attack", f.Plans[f.Bruiser]);
+
+        var stale = new PartyFixture(fog: true, intelSharing: "callout", round: 4);
+        stale.Intel[$"user:{PartyFixture.UserId}"] = [new IntelEntry(stale.Goblin, "Goblin", new Position(8, 13), 2, 0, "reported", "Ally")];
+        var ex = await Assert.ThrowsAsync<GameActionException>(
+            () => stale.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Targeting("ranged_attack", stale.Goblin), stale.Bruiser));
+        Assert.Equal("Unknown target.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Fog_AnIntelTargetThatDiedOutOfSight_IsStillAccepted()
+    {
+        // The planner can't know it died: rejecting it as defeated would tell them. The resolver wastes the attack.
+        var f = new PartyFixture(fog: true, round: 3);
+        f.SetStatus(f.Goblin, "dead");
+        f.Intel["party"] = [new IntelEntry(f.Goblin, "Goblin", new Position(8, 13), 2, 0, "seen")];
+        await f.Service().PlanActionAsync(PartyFixture.JoinCode, PartyFixture.UserId, Targeting("ranged_attack", f.Goblin), f.Bruiser);
+        Assert.Contains("ranged_attack", f.Plans[f.Bruiser]);
     }
 
     // ----- Conditions at planning (3B.4 PR 3) -----

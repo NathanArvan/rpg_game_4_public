@@ -15,6 +15,7 @@ internal static class RulesWireMapping
         "stabilize" => ActionType.Stabilize,
         "ability" => ActionType.Ability,
         "disengage" => ActionType.Disengage,
+        "call_out" => ActionType.CallOut,
         _ => null,
     };
 
@@ -46,6 +47,7 @@ internal static class RulesWireMapping
         ActionType.Stabilize => "stabilize",
         ActionType.Ability => "ability",
         ActionType.Disengage => "disengage",
+        ActionType.CallOut => "call_out",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
@@ -70,12 +72,13 @@ internal static class RulesWireMapping
 
     /// <summary>
     /// AP cost of every basic action type, keyed by its wire string, for the planning payload.
-    /// Abilities carry their own cost (3B.3), so "ability" isn't listed.
+    /// Abilities carry their own cost (3B.3), so "ability" isn't listed. "call_out" is listed only when the encounter lets
+    /// allies Call Out (3C.2, SPRINT_3C S2): the client shows the button only then.
     /// </summary>
-    public static Dictionary<string, int> ApCosts(RulesConfig? config = null)
+    public static Dictionary<string, int> ApCosts(bool callOut = false, RulesConfig? config = null)
     {
         config ??= RulesConfig.Default;
-        return RulesConfig.BasicActionTypes.ToDictionary(ToWire, config.ApCost);
+        return RulesConfig.BasicActionTypes.Where(t => callOut || t != ActionType.CallOut).ToDictionary(ToWire, config.ApCost);
     }
 
     /// <summary>Why an attack was wasted, as a wire string; null when it wasn't.</summary>

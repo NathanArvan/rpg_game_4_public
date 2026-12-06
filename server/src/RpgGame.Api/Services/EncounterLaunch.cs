@@ -36,7 +36,8 @@ internal static class EncounterLaunch
                 s.Combatant.Id.ToString(), s.Combatant.UserId, s.Combatant.CombatantType, s.Combatant.IsAiControlled)).ToList(),
             planningTimerEnabled,
             encounter.FogOfWar,
-            gmUserId);
+            gmUserId,
+            encounter.FogOfWar ? encounter.IntelSharing : RpgGame.Domain.Entities.IntelSharingModes.Shared);
 
         await redisState.SetActiveEncounterAsync(sessionIdStr, activeEncounterEntry);
         await redisState.SetMapAsync(encounter.Id.ToString(), map);
@@ -55,8 +56,8 @@ internal static class EncounterLaunch
 
         return new EncounterStartedResult(
             sessionId,
-            new EncounterStartedPayload(encounter.Id.ToString(), combatantDtos, mapDto, encounter.FogOfWar),
-            new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts()));
+            new EncounterStartedPayload(encounter.Id.ToString(), combatantDtos, mapDto, encounter.FogOfWar, activeEncounterEntry.IntelSharing),
+            new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts(activeEncounterEntry.CallOutAllowed)));
     }
 
     /// <summary>The wire map (SPRINT_3M M6): size, positions, the terrain snapshot, the terrain table, the heights by row

@@ -153,6 +153,20 @@ public class ResolutionService(
         await redisState.ClearPlannedActionsAsync(encounterIdStr);
         await redisState.ClearLockedInAsync(encounterIdStr);
 
+        // Last known enemy positions (3C.2, SPRINT_3C S4, S6): fogged encounters only, one list per viewer key.
+        var sightings = new Lazy<RoundSightings>(() => RoundSightings.Build(state, outcome));
+        if (activeEncounter is { FogOfWar: true })
+        {
+            var intel = await redisState.GetIntelAsync(encounterIdStr) ?? [];
+            foreach (var (key, sources) in ViewerScope.IntelKeys(activeEncounter))
+            {
+                var before = intel.GetValueOrDefault(key) ?? [];
+                var after = IntelTracker.Update(before, sources, state, outcome, sightings.Value, roundNumber);
+                if (!after.SequenceEqual(before))
+                    await redisState.SetIntelAsync(encounterIdStr, key, after);
+            }
+        }
+
         // Transition to between_rounds — Hub will transition to planning after the broadcast delay
         if (activeEncounter is not null)
         {
@@ -162,7 +176,7 @@ public class ResolutionService(
 
         logger.LogInformation("ResolveRound: COMPLETE — newRound={NewRound}, defeated={DefeatedIds}",
             newRoundNumber, string.Join(", ", outcome.DefeatedThisRound));
-        return new ResolvedRound(payload, new ResolutionViews(payload, builder, state, outcome));
+        return new ResolvedRound(payload, new ResolutionViews(payload, builder, state, outcome, sightings));
     }
 
     // ----- Inbound mapping -----
@@ -314,6 +328,21 @@ public class ResolutionService(
                     OccurredAt = now,
                     EventType = "action_blocked",
                     Payload = JsonSerializer.Serialize(new { blocked.CombatantId, blocked.ActionType, blocked.AbilityId, blocked.ConditionId }, _jsonOptions),
+                });
+            }
+            foreach (var call in tick.CallOuts ?? [])
+            {
+                events.Add(new GameEvent
+                {
+                    Id = Guid.NewGuid(),
+                    EncounterId = encounterId,
+                    OccurredAt = now,
+                    EventType = "call_out",
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        call.CallerId,
+                        Reported = call.Reported.Select(r => new { r.CombatantId, r.Position, r.Status }),
+                    }, _jsonOptions),
                 });
             }
             foreach (var attack in tick.Attacks)

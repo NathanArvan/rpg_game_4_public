@@ -95,6 +95,7 @@ toward it, then melee with the AP left if the walk ends next to it. Give combata
 | `"ranged ID"` | Ranged attack, unlimited range |
 | `"defend"` | No mechanical effect yet |
 | `"stabilize ID"` | Stops an adjacent **Downed** combatant bleeding out (they become Stable). Resolves with the effects, after the tick's attacks |
+| `"call_out"` | 1 AP, no target (3C PR 3): in the tick's Effects phase, reports every non-dead enemy the caller sees (vision + line of sight from where everyone stands after the tick's movement), with its status before the tick's attacks. Scenarios don't check `callOutAllowed` (the Api's planning does) |
 | `"ability ABILITY ID"` | Uses one of the combatant's abilities (3B.3) on the target. It takes one queue slot and costs the ability's own AP. Its attacks and heals resolve with the tick's other attacks, one hit roll per target |
 | `"ability ABILITY A,B"` | An ability with several chosen targets (`"kind": "combatants"`), in the order their rolls are made |
 | `"ability ABILITY"` | An ability that finds its own targets (`"kind": "auto"`) |
@@ -432,6 +433,7 @@ blocked actions, ability uses, prepared reactions starting to watch (3B.6), Defe
 | Attack | `t1 Hero melee Goblin: hit 4 (+2 high ground)`, `t1 Hero melee Goblin: miss (+2 high ground)` (3M.4: the bonus is part of the roll), `t1 Bruiser melee Goblin: hit 8 (+3 channeling)` (3M.5), `t1 Hero melee Goblin: hit 5`, `t1 Scout ranged G1: miss`, `t2 Bruiser cleave G2: wasted out_of_range`, `t1 Scout ranged Goblin: wasted no_line_of_sight`, `t1 Goblin melee Hero: finishing blow`, `t1 Kestrel charge Goblin: hit 8 (+3 moved)`, `t1 A melee B: hit 3 (-4 conditions)`; when the target falls, `, Hero downed` / `, Goblin dead` is added |
 | Heal | `t1 Mira ley_mend Hero: +7 (+2 channeling)` (3M.5), `t1 Mira mend Hero: +6`, `t1 Mira mend Hero: +6, revived`, `t1 Mira mend Hero: +4, too late`, `t1 Mira mend Hero: wasted out_of_range` |
 | Blocked (3B.4 PR 3) | `t2 Goblin stunned: melee Hero blocked`, `t1 Hero rooted: move 3,0 blocked` (first in the tick) |
+| Call Out (3C PR 3) | `t2 Scout calls out: Goblin 7,1`, `t1 Scout calls out: nothing`; a fallen enemy gets ` (downed)` / ` (stable)` after its cell |
 | Effect | `t1 Hero defends`, `t1 Knight stabilizes Archer`, `t1 Knight stabilizes Archer: wasted target_not_downed` |
 | Condition (3B.4) | `t1 Kestrel mark Goblin: marked applied (1)`, `t1 Kestrel mark Goblin: marked refreshed (2)`, `t1 A blinding_strike B: dazzled wasted missed`, `t1 Kestrel mark Brute: marked resisted`; Defend's: `t1 B defend B: guarded applied (0)`. The number is rounds left |
 | End of round | Periodic effects first (3B.4 PR 2): `end G burning: -3`, `end G burning: -1 (-2 conditions)`, `end Mira regenerating: +4`, `end Hero burning: -3, Hero downed`; then `end Hero bleeds, 1 left`, `end Hero bleeds out`, `end Goblin: marked expires` |

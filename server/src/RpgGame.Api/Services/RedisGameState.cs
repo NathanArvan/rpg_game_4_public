@@ -175,6 +175,33 @@ public class RedisGameState : IRedisGameState
             await db.HashSetAsync(key, combatantId, JsonSerializer.Serialize(conditions, _jsonOptions));
     }
 
+    // Intel (3C.2, SPRINT_3C S6): encounter:{id}:intel, viewer key ("party" or "user:{id}") → JSON list of last known
+    // enemy positions. Per encounter, like cooldowns and conditions; deleted when the encounter ends.
+    public async Task<Dictionary<string, List<IntelEntry>>> GetIntelAsync(string encounterId)
+    {
+        var db = _redis.GetDatabase();
+        var entries = await db.HashGetAllAsync($"encounter:{encounterId}:intel");
+        return entries.ToDictionary(
+            e => e.Name.ToString(),
+            e => JsonSerializer.Deserialize<List<IntelEntry>>(e.Value.ToString(), _jsonOptions) ?? []);
+    }
+
+    public async Task SetIntelAsync(string encounterId, string viewerKey, IReadOnlyList<IntelEntry> entries)
+    {
+        var db = _redis.GetDatabase();
+        var key = $"encounter:{encounterId}:intel";
+        if (entries.Count == 0)
+            await db.HashDeleteAsync(key, viewerKey);
+        else
+            await db.HashSetAsync(key, viewerKey, JsonSerializer.Serialize(entries, _jsonOptions));
+    }
+
+    public async Task ClearIntelAsync(string encounterId)
+    {
+        var db = _redis.GetDatabase();
+        await db.KeyDeleteAsync($"encounter:{encounterId}:intel");
+    }
+
     // --- Planning phase ---
 
     public async Task SetPlannedActionAsync(string encounterId, string combatantId, string actionJson)

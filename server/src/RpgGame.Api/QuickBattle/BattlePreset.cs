@@ -26,6 +26,10 @@ public sealed record BattlePreset(
 
     /// <summary>Fog of war (Phase 3C, SPRINT_3C V5): each viewer is sent only what their characters see. Default off.</summary>
     public bool FogOfWar { get; init; }
+
+    /// <summary>How allies share sight (3C.2, SPRINT_3C S1): "shared" or "callout". Quick Battle's one user sees all their
+    /// characters, so "callout" only matters for a preset played in a session (S8).</summary>
+    public string IntelSharing { get; init; } = RpgGame.Domain.Entities.IntelSharingModes.Shared;
 }
 
 /// <param name="Side">"party" (controlled by the player) or "enemy".</param>

@@ -1,5 +1,5 @@
 import { DEFAULT_AP_COSTS } from './plan-queue';
-import { CombatantDto, MonsterAddedPayload, PlanningCombatantDto, PlannedActionEntry, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
+import { CombatantDto, IntelDto, MonsterAddedPayload, PlanningCombatantDto, PlannedActionEntry, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
 
 export class MonsterAdded {
   static readonly type = '[Encounter] Monster Added';
@@ -36,7 +36,9 @@ export class PlanningPhaseStarted {
     public planningTimerDurationSeconds: number,
     public combatants: PlanningCombatantDto[],
     /** AP cost per action type; omitted → the default costs. */
-    public apCosts: Record<string, number> = { ...DEFAULT_AP_COSTS }
+    public apCosts: Record<string, number> = { ...DEFAULT_AP_COSTS },
+    /** Last known enemy positions (3C PR 3); none for the GM or without fog. */
+    public intel: IntelDto[] = [],
   ) {}
 }
 

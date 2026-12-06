@@ -54,7 +54,7 @@ public partial class PlanValidatorTests
         if (c.LeyPoints is { Count: > 0 } ley)
             map = map.WithLeyPoints(ley.Select(LeyFieldTests.ToSpec).ToList());
         var check = PlanValidator.Validate(start, profile, queue, map,
-            cooldowns: c.Cooldowns, positions: positions, conditions: conditions);
+            cooldowns: c.Cooldowns, positions: positions, conditions: conditions, callOutAllowed: c.CallOutAllowed);
 
         if (c.Expect.Error is { } error)
             Assert.Equal(error, check.Error);
@@ -115,6 +115,7 @@ public partial class PlanValidatorTests
             case "ranged": return PlannedAction.Ranged(parts[1]);
             case "stabilize": return PlannedAction.Stabilize(parts[1]);
             case "defend": return PlannedAction.Defend();
+            case "call_out": return PlannedAction.CallOut();
             case "ability":
                 string? one = null;
                 IReadOnlyList<string>? many = null;
@@ -157,6 +158,7 @@ public partial class PlanValidatorTests
         public List<string>? Heights { get; init; }
         public List<LeyFieldTests.LeyPointCase>? LeyPoints { get; init; }
         public List<AffinityCase>? Affinities { get; init; }
+        public bool CallOutAllowed { get; init; }
         public List<string> Queue { get; init; } = [];
         public Expectation Expect { get; init; } = new(null, null, null);
 

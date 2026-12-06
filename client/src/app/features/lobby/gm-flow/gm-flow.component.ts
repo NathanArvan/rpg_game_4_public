@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Store } from '@ngxs/store';
 import { Observable, map } from 'rxjs';
-import { GameHubService } from '../../../core/services/game-hub.service';
+import { GameHubService, IntelSharing } from '../../../core/services/game-hub.service';
 import { CampaignService } from '../../../core/services/campaign.service';
 import { CombatProfileService } from '../../../core/services/combat-profile.service';
 import { MapCatalogService } from '../../../core/services/map-catalog.service';
@@ -44,6 +44,11 @@ export class GmFlowComponent {
    * On by default since resolution playback is filtered too (3C PR 2).
    */
   fogOfWar = true;
+  /**
+   * With fog (3C PR 3, SPRINT_3C S1): `shared`, every player sees what any party member sees; `callout`, each sees through
+   * their own character, plus what allies report with a 📣 Call Out.
+   */
+  intelSharing: IntelSharing = 'shared';
   readonly mapLabel = MapCatalogService.label;
 
   constructor(
@@ -121,7 +126,7 @@ export class GmFlowComponent {
     if (!this.gmJoinCode) return;
     try {
       this.encounterError = '';
-      await this.hub.startEncounter(this.gmJoinCode, this.mapId, this.fogOfWar);
+      await this.hub.startEncounter(this.gmJoinCode, this.mapId, this.fogOfWar, this.fogOfWar ? this.intelSharing : 'shared');
     } catch (e: any) {
       console.error('[startEncounter] error:', e);
       this.encounterError = 'Failed to start encounter: ' + (e?.message ?? 'Unknown error');

@@ -47,7 +47,7 @@ describe('GmFlowComponent: map picker (3M.2)', () => {
 
   it('starts on a blank map by default', async () => {
     await fixture.componentInstance.startEncounter();
-    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, true);
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, true, 'shared');
   });
 
   it('starts on the picked map', async () => {
@@ -55,7 +55,7 @@ describe('GmFlowComponent: map picker (3M.2)', () => {
     select().dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.componentInstance.startEncounter();
-    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', 'farmstead', true);
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', 'farmstead', true, 'shared');
   });
 
   it('starts with fog of war by default, and without it when the box is unticked (3C PR 2)', async () => {
@@ -65,6 +65,19 @@ describe('GmFlowComponent: map picker (3M.2)', () => {
     box.click();
     fixture.detectChanges();
     await fixture.componentInstance.startEncounter();
-    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, false);
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, false, 'shared');
+    expect(fixture.nativeElement.querySelector('[data-testid="gm-intel-sharing"]')).toBeNull();
+  });
+
+  it('offers intel sharing with fog on, and starts a Call Out encounter when picked (3C PR 3)', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const callout = fixture.nativeElement.querySelector('[data-testid="gm-intel-callout"]') as HTMLInputElement;
+    expect((fixture.nativeElement.querySelector('[data-testid="gm-intel-shared"]') as HTMLInputElement)).toBeTruthy();
+    callout.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await fixture.componentInstance.startEncounter();
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, true, 'callout');
   });
 });

@@ -53,6 +53,7 @@ public class QuickBattleService(
             StartedAt = now,
             MapId = preset.MapId,
             FogOfWar = preset.FogOfWar,
+            IntelSharing = preset.IntelSharing,
             Combatants = placed.Select(x => x.Combatant).ToList(),
         };
 

@@ -1,11 +1,35 @@
 namespace RpgGame.Api.Contracts.Hub;
 
-/// <param name="ApCosts">AP cost per action type, keyed by wire type ("move", "melee_attack", …) (3B.2).</param>
+/// <param name="ApCosts">AP cost per action type, keyed by wire type ("move", "melee_attack", …) (3B.2). "call_out" only in an
+/// encounter where allies Call Out (3C.2).</param>
+/// <param name="Intel">The receiver's last known enemy positions (3C.2, SPRINT_3C S4, S7): enemies they no longer see, where
+/// they were last seen or reported. Null for the GM and when fog of war is off.</param>
 public record PlanningPhaseStartedPayload(
     int RoundNumber,
     int PlanningTimerDurationSeconds,
     IReadOnlyList<PlanningCombatantDto> Combatants,
-    Dictionary<string, int> ApCosts);
+    Dictionary<string, int> ApCosts,
+    IReadOnlyList<IntelDto>? Intel = null);
+
+/// <summary>
+/// A last known enemy position (3C.2, SPRINT_3C S4): drawn as a faded ghost token, "Last seen round 3" or "Reported by
+/// Kestrel, round 3". It goes when the enemy is seen again, its cell is seen empty, or after 3 rounds.
+/// </summary>
+/// <param name="Round">The round it was gathered in.</param>
+/// <param name="Tick">0-based tick of that round.</param>
+/// <param name="Source">"seen" or "reported".</param>
+/// <param name="ReporterName">Who called it out, for "reported".</param>
+/// <param name="Targetable">Gathered in the round just played, so it can be targeted this planning phase (S5); the attack is
+/// checked against where the enemy really is when it resolves.</param>
+public record IntelDto(
+    string CombatantId,
+    string Name,
+    PositionDto Cell,
+    int Round,
+    int Tick,
+    string Source,
+    string? ReporterName,
+    bool Targetable);
 
 /// <param name="IsDefeated">Out of the fight: downed, stable or dead.</param>
 /// <param name="Status">"standing", "downed", "stable" or "dead" (3B.5).</param>

@@ -1,6 +1,6 @@
 import { AttackResult, CombatantQueueDto, HealResult, MovementResult, QueuedActionDto, ResolutionPayload, TickResult } from '../../../contracts/hub-contracts.generated';
 import {
-  makeAbilityUse, makeAttack, makeBlocked, makeConditionResult, makeEffect, makeHeal, makeMove, makePayload, makePlanningCombatant, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick, makeUnusedReaction, makeWatching,
+  makeAbilityUse, makeAttack, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeHeal, makeMove, makePayload, makePlanningCombatant, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick, makeUnusedReaction, makeWatching,
 } from '../../../testing/builders';
 import { attackDetail, buildLanes, healDetail } from './round-lanes';
 
@@ -26,6 +26,13 @@ const tick = (tickIndex: number, parts: Partial<TickResult> = {}): TickResult =>
 const payload = (queues: CombatantQueueDto[], ...ticks: TickResult[]): ResolutionPayload => makePayload({ queues, ticks });
 
 describe('buildLanes', () => {
+  it('shows a Call Out (3C PR 3) with what it reported', () => {
+    const lanes = buildLanes(payload([q('k', 4, ['call_out', 1])],
+      tick(0, { callOuts: [makeCallOut({ callerId: 'k', feedText: 'k calls out: no enemies in sight' })] })));
+    expect(lanes[0].slots[0]).toEqual(jasmine.objectContaining({ kind: 'call_out', icon: '📣', label: 'Call Out (1 AP)' }));
+    expect(lanes[0].slots[0].detail).toBe('k calls out: no enemies in sight.');
+  });
+
   it('puts action i of every queue in column i: both first attacks, then both second attacks', () => {
     // Two 4-AP combatants trade two melee attacks each.
     const lanes = buildLanes(payload(

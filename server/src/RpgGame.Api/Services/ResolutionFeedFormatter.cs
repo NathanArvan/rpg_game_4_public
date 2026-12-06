@@ -107,6 +107,20 @@ internal static class ResolutionFeedFormatter
         ? $"{healerName}'s {abilityName} on someone out of sight fails — {WastedReasonText(heal.WastedReason)}"
         : $"{healerName}'s {abilityName} heals someone out of sight";
 
+    /// <summary>
+    /// A Call Out, as allies hear it (3C.2, SPRINT_3C S2): "Kestrel calls out: Goblin Archer at (14, 3), Ogre (down) at
+    /// (12, 6)", or "Kestrel calls out: no enemies in sight".
+    /// </summary>
+    public static string CallOut(string callerName, IEnumerable<(string Name, GridPosition Cell, CombatantStatus Status)> reported)
+    {
+        var parts = reported.Select(r =>
+            $"{r.Name}{(r.Status == CombatantStatus.Standing ? "" : " (down)")} at ({r.Cell.X}, {r.Cell.Y})").ToList();
+        return parts.Count == 0 ? $"{callerName} calls out: no enemies in sight" : $"{callerName} calls out: {string.Join(", ", parts)}";
+    }
+
+    /// <summary>An enemy's Call Out, as the other side hears it (3C.2, SPRINT_3C S2): "Kestrel shouts a warning".</summary>
+    public static string ShoutsAWarning(string callerName) => $"{callerName} shouts a warning";
+
     /// <summary>A prepared reaction starts watching (3B.6): "Brakka prepares Brace".</summary>
     public static string Watching(string combatantName, string abilityName) => $"{combatantName} prepares {abilityName}";
 

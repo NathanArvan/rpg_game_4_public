@@ -257,6 +257,10 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.Property<Guid>("GameSessionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("IntelSharing")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("MapId")
                         .HasColumnType("text");
 

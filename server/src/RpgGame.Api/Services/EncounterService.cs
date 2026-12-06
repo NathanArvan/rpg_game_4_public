@@ -17,8 +17,15 @@ public class EncounterService(
     MapCatalog? maps = null) : IEncounterService
 {
 
-    public async Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId, string? mapId = null, bool fogOfWar = false)
+    public async Task<EncounterStartedResult> StartEncounterAsync(
+        string joinCode, string userId, string? mapId = null, bool fogOfWar = false, string? intelSharing = null)
     {
+        // How allies share sight (3C.2, SPRINT_3C S1): only meaningful with fog; without it everyone sees everything.
+        var intel = string.IsNullOrWhiteSpace(intelSharing) ? IntelSharingModes.Shared : intelSharing.Trim();
+        if (!IntelSharingModes.IsValid(intel))
+            throw new GameActionException($"Unknown intel sharing mode '{intelSharing}'.", isActionRejected: true);
+        if (!fogOfWar) intel = IntelSharingModes.Shared;
+
         var gameSession = await db.GameSessions.FirstOrDefaultAsync(s => s.JoinCode == joinCode)
             ?? throw new GameActionException("Invalid join code.");
 
@@ -108,6 +115,7 @@ public class EncounterService(
             StartedAt = DateTimeOffset.UtcNow,
             MapId = mapFile?.Id,
             FogOfWar = fogOfWar,
+            IntelSharing = intel,
             Combatants = combatants,
         };
 
@@ -280,6 +288,7 @@ public class EncounterService(
         var encounterIdStr = encounterId.ToString();
         await redisState.ClearPlannedActionsAsync(encounterIdStr);
         await redisState.ClearLockedInAsync(encounterIdStr);
+        await redisState.ClearIntelAsync(encounterIdStr);
         await redisState.DeleteActiveEncounterAsync(encounter.GameSessionId.ToString());
 
         logger.LogInformation("EndEncounter: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",

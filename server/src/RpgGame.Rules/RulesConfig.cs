@@ -111,6 +111,15 @@ public sealed record RulesConfig
     /// <summary>AP cost of one Stabilize (3B.5): the same as an attack, so rescuing competes with attacking.</summary>
     public int StabilizeApCost { get; init; } = 2;
 
+    /// <summary>AP cost of one Call Out (3C.2, SPRINT_3C S2): sharing what you see costs time.</summary>
+    public int CallOutApCost { get; init; } = 1;
+
+    /// <summary>
+    /// Rounds a last known position (stale intel) stays on a player's map after the round it was gathered in (3C.2,
+    /// SPRINT_3C S4): gathered in round r, it's shown in the planning phases of rounds r+1 to r+3.
+    /// </summary>
+    public const int IntelExpiryRounds = 3;
+
     /// <summary>
     /// Rounds a Downed combatant has before dying: allies get this many planning phases to stabilize
     /// them (the round they fell in doesn't count). Flat for now; to come from a stat such as
@@ -135,6 +144,7 @@ public sealed record RulesConfig
         ActionType.Defend => DefendApCost,
         ActionType.Stabilize => StabilizeApCost,
         ActionType.Disengage => DisengageApCost,
+        ActionType.CallOut => CallOutApCost,
         ActionType.Ability => throw new ArgumentException("An ability's cost comes from its definition: use ApCost(action, profile).", nameof(type)),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown action type."),
     };

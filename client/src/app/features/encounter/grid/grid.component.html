@@ -86,6 +86,22 @@
             [style.animation-duration.ms]="auraMs"></span>
         </div>
 
+        <!-- Last known enemy positions (3C PR 3): dashed ghosts; a recent one can be clicked to attack where it was. -->
+        @for (ghost of intelGhosts; track ghost.combatantId) {
+          <div
+            class="token intel-token"
+            data-testid="intel-ghost"
+            [class.intel-reported]="ghost.source === 'reported'"
+            [class.intel-stale]="!ghost.targetable"
+            [attr.data-x]="ghost.cell.x"
+            [attr.data-y]="ghost.cell.y"
+            [style.transform]="tokenTransform(ghost.cell)"
+            [title]="intelTitle(ghost)"
+            (click)="onIntelClick(ghost)">
+            {{ ghost.name[0] }}<span class="intel-badge">{{ ghost.source === 'reported' ? '📣' : '?' }}</span>
+          </div>
+        }
+
         <!-- Floating damage / MISS text -->
         <div
           *ngFor="let f of floats; trackBy: trackKey"
@@ -138,6 +154,16 @@
           🛡 Defend
         </button>
         <button
+          *ngIf="callOutAllowed"
+          class="action-btn"
+          data-testid="call-out"
+          [class.active]="hasCallOutPlanned"
+          [disabled]="lockedIn || !canAffordCallOut"
+          title="1 AP: after this tick's movement, tell every ally where the enemies you see are"
+          (click)="planCallOut()">
+          📣 Call Out
+        </button>
+        <button
           class="action-btn"
           data-testid="disengage-toggle"
           [class.active]="disengageArmed"
@@ -177,6 +203,10 @@
     <div class="sight-warning" *ngIf="sightWarning as warning" data-testid="sight-warning"
          title="The server checks line of sight when the action resolves: if a wall still hides the target then, it's wasted.">
       🙈 {{ warning }}
+    </div>
+    <div class="sight-warning" *ngIf="intelWarning as warning" data-testid="intel-warning"
+         title="Intel from last round: the attack is checked against where the enemy really is when it resolves.">
+      🌫 {{ warning }}
     </div>
     <div class="planned-action-display" *ngIf="selectedPlan.length">
       Planned: <strong>{{ plannedActionSummary }}</strong>

@@ -266,6 +266,9 @@
 /* Fogged playback (3C PR 2): tokens fade in as they come into sight; one that goes out of it stays as a faded,
    dashed "last seen" ghost. */
 .fog-token { animation: token-fade-in 400ms ease-out; }
+.intel-token { background: #c62828; opacity: 0.45; border: 2px dashed #fff; }
+.intel-token.intel-stale { opacity: 0.25; cursor: default; }
+.intel-badge { position: absolute; top: -8px; right: -8px; font-size: 9px; }
 .ghost-token {
   opacity: 0.35;
   border-style: dashed;

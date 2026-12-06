@@ -116,3 +116,25 @@ button {
   margin: 0 0 8px;
   cursor: pointer;
 }
+
+.intel-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  padding: 4px 8px 6px;
+  border: 1px solid var(--border, #444);
+  border-radius: 4px;
+
+  legend {
+    font-size: 0.85em;
+    padding: 0 4px;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+}

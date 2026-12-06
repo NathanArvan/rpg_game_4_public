@@ -18,7 +18,8 @@
     "Ley points (3M PR 4): optional 'leyPoints' (as in a map file) and 'affinities' ([{ name, movement, ap }], per power).",
     "Channeling where the queue starts adds affinities x the cell's power to the budgets (the client receives the effective",
     "maxAp / movementRange from the server; its harness works them out first). An ability with 'requiresChanneling' needs",
-    "the moves queued before it to end on a ley cell."
+    "the moves queued before it to end on a ley cell.",
+    "Call Out (3C PR 3): 'call_out' (1 AP, no target) is allowed only with 'callOutAllowed': true (a \"callout\" encounter)."
   ],
   "grid": { "width": 20, "height": 20 },
   "defaults": { "maxAp": 4, "movementRange": 6, "start": [0, 0] },
@@ -246,6 +247,12 @@
     { "name": "map: Dash counts the path around a wall", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "abilities": ["dash"], "queue": ["ability dash @3,2"],
       "expect": { "error": "Dash moves at most 3 movement; (3, 2) costs 6." } },
     { "name": "map: a Charge estimate follows the path around a wall (5 cells to reach, not 2)", "terrain": ["......", "..#...", "..#...", "..#...", "......", ".####.", ".#..#.", ".####."], "start": [1, 2], "abilities": ["charge"],
-      "positions": { "g": [4, 2] }, "queue": ["ability charge g", "move 4,2"], "expect": { "ap": 4, "cells": 6 } }
+      "positions": { "g": [4, 2] }, "queue": ["ability charge g", "move 4,2"], "expect": { "ap": 4, "cells": 6 } },
+    { "name": "Call Out costs 1 AP in a callout encounter", "callOutAllowed": true,
+      "queue": ["move 2,0", "call_out", "defend"], "expect": { "ap": 3, "cells": 2 } },
+    { "name": "Call Out is refused when allies share sight", "queue": ["call_out"],
+      "expect": { "error": "Call Out isn't used in this encounter." } },
+    { "name": "Call Out counts toward the AP budget", "callOutAllowed": true, "maxAp": 2,
+      "queue": ["defend", "call_out", "call_out"], "expect": { "error": "Not enough AP: this plan costs 3 AP but only 2 AP are available." } }
   ]
 }

@@ -83,7 +83,20 @@ public sealed record TickOutcome(
     /// ability is used (its cooldown starts) whether or not it ever fires.
     /// </summary>
     public IReadOnlyList<PreparedReaction> Watching { get; init; } = [];
+
+    /// <summary>Call Outs this tick (3C.2, SPRINT_3C S2), resolved in the Effects phase, in plan order.</summary>
+    public IReadOnlyList<CallOutOutcome> CallOuts { get; init; } = [];
 }
+
+/// <summary>
+/// A Call Out (3C.2, SPRINT_3C S2): the enemies <see cref="CallerId"/> saw at the tick's Attack-phase moment (after its
+/// movement), reported to every ally. Dead enemies aren't reported.
+/// </summary>
+/// <param name="Reported">The enemies it saw, in combatant order, with where they stood and their status then.</param>
+public sealed record CallOutOutcome(string CallerId, IReadOnlyList<ReportedEnemy> Reported);
+
+/// <summary>One enemy a Call Out reported: where it stood and how it was doing when the caller saw it.</summary>
+public sealed record ReportedEnemy(string CombatantId, GridPosition Position, CombatantStatus Status);
 
 /// <summary>What kind of reaction fired (3B.6).</summary>
 public enum ReactionKind

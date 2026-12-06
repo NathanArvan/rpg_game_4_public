@@ -8,7 +8,7 @@ import { blankGrid, gridFromTerrain, parseHeights, TerrainInfo } from '../../rul
 /** The server's terrain table (3M PR 5), as MapDto.terrainTypes sends it. */
 const terrainTypes = (terrainFile as unknown as { terrainTypes: TerrainInfo[] }).terrainTypes;
 import { Position } from '../map/map.state.model';
-import { entry, validatePlan } from './plan-queue';
+import { DEFAULT_AP_COSTS, entry, validatePlan } from './plan-queue';
 
 /**
  * The plan-validation cases shared with the server (contracts/plan-validation-cases.json,
@@ -31,6 +31,8 @@ interface SharedCase {
   /** Ley points (3M.5), as in a map file, and the planner's affinities (per power). */
   leyPoints?: Parameters<typeof leyPointFromFile>[0][];
   affinities?: { name: string; movement: number; ap: number }[];
+  /** A "callout" encounter (3C PR 3): the server lists `call_out` among the AP costs. */
+  callOutAllowed?: boolean;
   queue: string[];
   expect: { error?: string; ap?: number; cells?: number };
 }
@@ -74,6 +76,7 @@ function parse(text: string): PlannedActionEntry {
     case 'ranged': return entry('ranged_attack', { targetCombatantId: rest[0] });
     case 'stabilize': return entry('stabilize', { targetCombatantId: rest[0] });
     case 'defend': return entry('defend');
+    case 'call_out': return entry('call_out');
     case 'ability': {
       const [abilityId, ...args] = rest;
       const fields: Partial<PlannedActionEntry> = { abilityId };
@@ -124,6 +127,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         terrain: c.terrain,
         terrainTypes,
         heights: parseHeights(c.heights),
+        costs: c.callOutAllowed ? { ...DEFAULT_AP_COSTS, call_out: 1 } : DEFAULT_AP_COSTS,
       });
 
       if (c.expect.error !== undefined) {
