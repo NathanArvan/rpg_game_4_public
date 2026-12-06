@@ -1,0 +1,22 @@
+{
+  // 3C PR 4 (SPRINT_3C H1–H8): the party sets the ambush. In the Woods with fog of war, the Scout starts Hidden in the
+  // north-middle clearing, by the hedge gap at (12–13, 5); the Bruiser and the Skirmisher hold the west end of the path. An
+  // AI goblin patrol walks down the path toward them, past the gap. The AI can't see or target a Hidden hero: shoot from
+  // hiding for +2 to hit (Twin Shot), then you're in plain sight. Hide again (1 AP, cooldown 2) only where no enemy sees you;
+  // a goblin that steps next to you spots you at once, the rest roll d20 + Perception ≥ 15 each tick.
+  "id": "lurkers",
+  "name": "Lurkers",
+  "description": "Hidden heroes: your Scout lies in wait in the woods as a goblin patrol comes down the path.",
+  "order": 16,
+  "map": "woods",
+  "fog": true,
+  "combatants": [
+    { "name": "Scout",       "side": "party", "profile": "scout",      "at": [13, 3], "hidden": true },
+    { "name": "Bruiser",     "side": "party", "profile": "bruiser",    "at": [1, 7] },
+    { "name": "Skirmisher",  "side": "party", "profile": "skirmisher", "at": [0, 6] },
+    { "name": "Goblin 1",    "side": "enemy", "profile": "grunt",      "at": [26, 6] },
+    { "name": "Goblin 2",    "side": "enemy", "profile": "grunt",      "at": [27, 7] },
+    { "name": "Goblin 3",    "side": "enemy", "profile": "grunt",      "at": [26, 8] },
+    { "name": "Goblin Archer", "side": "enemy", "profile": "grunt",    "at": [29, 7], "rangedAccuracy": 2, "abilities": ["twin_shot"] }
+  ]
+}

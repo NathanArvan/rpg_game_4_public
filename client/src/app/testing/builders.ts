@@ -10,7 +10,7 @@
  */
 import {
   MapDto,
-  CallOutResult,
+  CallOutResult, HideResult, RevealedResult, SpottedResult,
   IntelDto,
   TerrainTypeDto,
   LeyAffinityDto,
@@ -201,7 +201,7 @@ export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> =
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, status: 'standing', bleedoutRoundsLeft: 0, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [], visionRange: 8, perception: 0, position: null,
+    leyAffinities: [], visionRange: 8, perception: 0, position: null, isHidden: false,
     ...overrides,
   };
 }
@@ -213,7 +213,7 @@ export function makeCombatantDto(overrides: Partial<CombatantDto> = {}): Combata
     id, userId: 'me', characterId: '', characterName: id, currentHp: 10, maxHp: 10,
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, abilities: [], conditions: [], opportunityAttacks: true, leyAffinities: [],
-    visionRange: 8, perception: 0,
+    visionRange: 8, perception: 0, isHidden: false,
     ...overrides,
   };
 }
@@ -226,7 +226,7 @@ export function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
     status: 'standing', bleedoutRoundsLeft: 0, combatantType: 'player', isAiControlled: false,
     profileName: 'Test', movementRange: 6, maxAp: 4, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [], visionRange: 8,
+    leyAffinities: [], visionRange: 8, perception: 0, isHidden: false,
     ...overrides,
   };
 }
@@ -274,7 +274,7 @@ export function makeAttack(overrides: Partial<AttackResult> = {}): AttackResult 
 export function makeRoll(overrides: Partial<AttackRollDto> = {}): AttackRollDto {
   return {
     d20: 10, accuracy: 0, targetDodge: 10, conditionAccuracy: 0, conditionDodge: 0, reactionDodge: 0,
-    channelingAccuracy: 0, channelingDodge: 0, heightAccuracy: 0, ...overrides,
+    channelingAccuracy: 0, channelingDodge: 0, heightAccuracy: 0, ambushAccuracy: 0, ...overrides,
   };
 }
 
@@ -309,11 +309,29 @@ export function makeAbilityUse(overrides: Partial<AbilityUseResult> = {}): Abili
 export function makeTick(overrides: Partial<TickResult> = {}): TickResult {
   return {
     tickIndex: 0, movements: [], attacks: [], effects: [], abilityUses: [], heals: [], conditions: [], blocked: [],
-    reactions: [], watching: [], sightings: null, callOuts: null, ...overrides,
+    reactions: [], watching: [], sightings: null, callOuts: null, hides: null, revealed: null, spotted: null, ...overrides,
   };
 }
 
 /** A Call Out (3C PR 3); defaults to `a` reporting `b` standing at (3, 4). */
+/** A Hide attempt (3C PR 4). */
+export function makeHide(overrides: Partial<HideResult> = {}): HideResult {
+  return { combatantId: 'k', combatantName: 'k', success: true, seenById: null, seenByName: null, feedText: 'k hides', ...overrides };
+}
+
+/** A Hidden combatant giving itself away (3C PR 4). */
+export function makeRevealed(overrides: Partial<RevealedResult> = {}): RevealedResult {
+  return { combatantId: 'g', combatantName: 'g', step: 0, feedText: 'g springs from hiding!', ...overrides };
+}
+
+/** A Hidden combatant spotted at the end of a tick (3C PR 4). */
+export function makeSpotted(overrides: Partial<SpottedResult> = {}): SpottedResult {
+  return {
+    hiddenId: 'g', hiddenName: 'g', spotterId: 'k', spotterName: 'k', roll: null, perception: 0, automatic: true,
+    feedText: 'k spots g! (right next to it)', ...overrides,
+  };
+}
+
 export function makeCallOut(overrides: Partial<CallOutResult> = {}): CallOutResult {
   const callerId = overrides.callerId ?? 'a';
   return {

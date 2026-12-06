@@ -36,6 +36,9 @@ public sealed record CombatProfileDefinition(
     /// <summary>How far it sees, in cells (Phase 3C, SPRINT_3C V3).</summary>
     public int VisionRange { get; init; } = RulesConfig.DefaultVisionRange;
 
+    /// <summary>Bonus to spotting Hidden enemies (3C.3, SPRINT_3C H7). Stored only when above 0.</summary>
+    public int Perception { get; init; }
+
     /// <summary>Ley affinity ids from <c>Ley/affinities.json</c> (3M.5, SPRINT_3M M17).</summary>
     public IReadOnlyList<string> AffinityIds { get; init; } = [];
 
@@ -59,6 +62,7 @@ public sealed record CombatProfileDefinition(
         ConditionResist = ConditionResist,
         OpportunityAttacks = OpportunityAttacks ? null : false,
         VisionRange = VisionRange,
+        Perception = Perception == 0 ? null : Perception,
         // Stored only when there are some, so ordinary rows stay as they were.
         LeyAffinities = Affinities.Count == 0 ? null : Affinities.Select(a => a.Copy()).ToList(),
     };
@@ -91,6 +95,9 @@ public sealed class CombatProfileCatalog
     /// <summary>Smallest allowed <c>visionRange</c> (a profile's or a preset override's); the largest is
     /// <see cref="RulesConfig.MaxVisionRange"/>.</summary>
     public const int MinVision = 1;
+
+    /// <summary>Largest allowed <c>perception</c> (3C.3, SPRINT_3C H7); the smallest is 0.</summary>
+    public const int MaxPerception = 10;
 
     private readonly Dictionary<string, CombatProfileDefinition> _byId;
 
@@ -184,6 +191,7 @@ public sealed class CombatProfileCatalog
         if (p.ConditionResist is < 0 or > MaxConditionResist) Fail($"'conditionResist' must be between 0 and {MaxConditionResist}");
         if (p.VisionRange is < MinVision or > RulesConfig.MaxVisionRange)
             Fail($"'visionRange' must be between {MinVision} and {RulesConfig.MaxVisionRange}");
+        if (p.Perception is < 0 or > MaxPerception) Fail($"'perception' must be between 0 and {MaxPerception}");
 
         return new CombatProfileDefinition(
             p.Id!.Trim(), p.Name!.Trim(), p.Description?.Trim() ?? "", side,
@@ -195,6 +203,7 @@ public sealed class CombatProfileCatalog
             ConditionResist = p.ConditionResist ?? 0,
             OpportunityAttacks = p.OpportunityAttacks ?? true,
             VisionRange = p.VisionRange ?? RulesConfig.DefaultVisionRange,
+            Perception = p.Perception ?? 0,
             AffinityIds = p.LeyAffinities?.Select(id => id.Trim()).ToList() ?? [],
         };
     }
@@ -222,6 +231,7 @@ public sealed class CombatProfileCatalog
         public int? ConditionResist { get; set; }
         public bool? OpportunityAttacks { get; set; }
         public int? VisionRange { get; set; }
+        public int? Perception { get; set; }
         public List<string>? LeyAffinities { get; set; }
     }
 }
@@ -241,6 +251,7 @@ internal static class CombatProfileMapping
             ConditionResist = ConditionResist(v),
             OpportunityAttacks = OpportunityAttacks(v),
             VisionRange = VisionRange(v),
+            Perception = Perception(v),
             Affinities = v?.LeyAffinities?.Select(AffinityMapping.ToRules).ToList() ?? [],
         };
 
@@ -249,6 +260,9 @@ internal static class CombatProfileMapping
 
     /// <summary>Rows from before 3C have no VisionRange: the default 8.</summary>
     public static int VisionRange(CombatProfileValues? v) => v?.VisionRange ?? RulesConfig.DefaultVisionRange;
+
+    /// <summary>Rows from before 3C.3 (and rows with none) have no Perception: 0.</summary>
+    public static int Perception(CombatProfileValues? v) => v?.Perception ?? 0;
 
     /// <summary>Rows from before 3B.4 PR 2 have no ConditionResist: 0.</summary>
     public static int ConditionResist(CombatProfileValues? v) => v?.ConditionResist ?? 0;

@@ -90,9 +90,10 @@ public class EncounterService(
 
         // Inject any monsters staged before the encounter was started
         var pendingMonsters = await redisState.GetPendingMonstersAsync(sessionId);
+        var hiddenMonsters = new HashSet<EncounterCombatant>();
         foreach (var pending in pendingMonsters)
         {
-            combatants.Add(new EncounterCombatant
+            var monster = new EncounterCombatant
             {
                 Id = Guid.NewGuid(),
                 UserId = userId,
@@ -101,7 +102,10 @@ public class EncounterService(
                 CombatantType = "monster",
                 IsAiControlled = pending.IsAiControlled,
                 Profile = (profiles.Find(pending.Profile) ?? profiles.DefaultEnemy).Snapshot(),
-            });
+            };
+            combatants.Add(monster);
+            // Hidden only means something when players can't see everything (3C.3, SPRINT_3C H2).
+            if (pending.Hidden && fogOfWar) hiddenMonsters.Add(monster);
         }
 
         for (var i = 0; i < combatants.Count; i++) combatants[i].SortOrder = i;
@@ -140,7 +144,7 @@ public class EncounterService(
             Heights: battleMap.Heights?.ToList());
 
         // Everyone starts the encounter at their profile's full HP.
-        var starts = combatants.Select(c => new CombatantStart(c, c.Profile!.MaxHp)).ToList();
+        var starts = combatants.Select(c => new CombatantStart(c, c.Profile!.MaxHp, hiddenMonsters.Contains(c))).ToList();
 
         var result = await EncounterLaunch.PublishAsync(
             redisState, gameSession.Id, encounter, starts, mapEntry, planningTimerEnabled: true, mapName: mapFile?.Name,
@@ -152,7 +156,7 @@ public class EncounterService(
     }
 
     public async Task<AddMonsterResult> AddMonsterAsync(
-        string joinCode, string gmUserId, string monsterName, bool isAiControlled, string? profileId = null)
+        string joinCode, string gmUserId, string monsterName, bool isAiControlled, string? profileId = null, bool hidden = false)
     {
         logger.LogInformation("AddMonster: joinCode={JoinCode} gmUserId={GmUserId} monsterName={MonsterName}", joinCode, gmUserId, monsterName);
 
@@ -177,7 +181,7 @@ public class EncounterService(
 
         if (activeEncounter is null)
         {
-            await redisState.AddPendingMonsterAsync(sessionId, new PendingMonster(trimmedName, isAiControlled, profile.Id));
+            await redisState.AddPendingMonsterAsync(sessionId, new PendingMonster(trimmedName, isAiControlled, profile.Id, hidden));
             var staged = new EncounterCombatant
             {
                 Id = Guid.NewGuid(), // temporary: the real row is created when the encounter starts
@@ -187,7 +191,7 @@ public class EncounterService(
                 IsAiControlled = isAiControlled,
                 Profile = profile.Snapshot(),
             };
-            var tempDto = CombatantDtos.Planning(staged, profile.MaxHp);
+            var tempDto = CombatantDtos.Planning(staged, profile.MaxHp, hidden: hidden);
             logger.LogInformation("AddMonster: no active encounter — staged pending monster '{Name}'", trimmedName);
             return new AddMonsterResult(gameSession.Id, "", tempDto, new PositionDto(0, 0));
         }
@@ -252,9 +256,18 @@ public class EncounterService(
         activeEncounter.Combatants.Add(new CombatantRef(monsterId, gmUserId, "monster", isAiControlled));
         await redisState.SetActiveEncounterAsync(sessionId, activeEncounter);
 
+        // Hidden from the party (3C.3): only in a fogged encounter, where players see only what they're sent.
+        bool spawnsHidden = hidden && activeEncounter.FogOfWar;
+        if (spawnsHidden)
+        {
+            var hiddenIds = await redisState.GetHiddenAsync(activeEncounter.EncounterId);
+            hiddenIds.Add(monsterId);
+            await redisState.SetHiddenAsync(activeEncounter.EncounterId, hiddenIds);
+        }
+
         logger.LogInformation("AddMonster: Redis updated — map, HP seeded, encounter combatants updated");
 
-        var monsterDto = CombatantDtos.Planning(monster, profile.MaxHp);
+        var monsterDto = CombatantDtos.Planning(monster, profile.MaxHp, hidden: spawnsHidden);
         var spawnDto = new PositionDto(spawnPos.X, spawnPos.Y);
 
         logger.LogInformation("AddMonster: complete, returning MonsterAdded result");
@@ -289,6 +302,7 @@ public class EncounterService(
         await redisState.ClearPlannedActionsAsync(encounterIdStr);
         await redisState.ClearLockedInAsync(encounterIdStr);
         await redisState.ClearIntelAsync(encounterIdStr);
+        await redisState.SetHiddenAsync(encounterIdStr, []);
         await redisState.DeleteActiveEncounterAsync(encounter.GameSessionId.ToString());
 
         logger.LogInformation("EndEncounter: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",

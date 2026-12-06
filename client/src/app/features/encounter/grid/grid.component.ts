@@ -24,6 +24,7 @@ import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
 import { visibleCells, visionRangeOf } from '../../../rules/vision';
+import { HIDDEN_ID, isHideAbility, watchersOf } from '../../../rules/hiding';
 import { MapViewportComponent } from '../map-viewport/map-viewport.component';
 import { CELL_PX } from '../map-viewport/camera';
 
@@ -316,6 +317,21 @@ export class GridComponent implements OnInit {
     return leyAt(this.leyField(), this.walk(me, this.selectedPlan).position) ?? null;
   }
 
+  /**
+   * The enemies the planner knows of that would see where the selected character's queue leaves it (3C PR 4): its Hide
+   * button warns. Only for a character with a Hide ability.
+   */
+  get hideWatchers(): string[] {
+    const me = this.selected;
+    if (!me || !me.abilities.some(isHideAbility)) return [];
+    const positions = this.positionsS();
+    const enemies = this.combatantsS()
+      .filter(c => c.combatantType !== me.combatantType && c.status === 'standing' && !!positions[c.id])
+      .map(c => ({ name: c.characterName, cell: positions[c.id], range: visionRangeOf(c) }));
+    const at = this.walk(me, this.selectedPlan).position;
+    return at ? watchersOf(this.grid(), at, enemies) : [];
+  }
+
   /** "⚡ Channeling Heart (Ravager): +3 melee damage" for where the selected character's queue leaves it (3M.5), or null. */
   get channelingNote(): string | null {
     const me = this.selected;
@@ -546,6 +562,11 @@ export class GridComponent implements OnInit {
     return this.playback.watchingOf(combatant);
   }
 
+  /** Hidden from its enemies (3C PR 4), as playback shows it: a translucent token. */
+  shownHidden(combatant: Combatant): boolean {
+    return this.playback.hiddenOf(combatant);
+  }
+
   /** Conditions as shown (3B.4): playback reveals them as they land. */
   shownConditions(combatant: Combatant): ActiveConditionDto[] {
     return this.playback.conditionsOf(combatant);
@@ -557,7 +578,7 @@ export class GridComponent implements OnInit {
       : status === 'stable' ? ' — stable' : status === 'dead' ? ' — dead' : '';
     const conditions = this.playback.conditionsOf(combatant);
     const shown = conditions.length > 0
-      ? ` — ${conditions.map(c => c.condition.id === CHANNELING_ID ? c.condition.name : `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
+      ? ` — ${conditions.map(c => c.condition.id === CHANNELING_ID || c.condition.id === HIDDEN_ID ? c.condition.name : `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
       : '';
     const { outOfSight, highGround, acrossCliff } = this.highlights();
     const notes = [outOfSight.get(combatant.id), acrossCliff.get(combatant.id), highGround.get(combatant.id)]

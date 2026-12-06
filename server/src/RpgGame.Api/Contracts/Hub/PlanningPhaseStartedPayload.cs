@@ -44,9 +44,10 @@ public record IntelDto(
 /// <param name="Blocks">What the combatant's conditions stop it doing this round (3B.4 PR 3).</param>
 /// <param name="OpportunityAttacks">Strikes enemies that step out of its reach (3B.6): the client's threat preview reads it.</param>
 /// <param name="VisionRange">How far it sees, in cells (3C): the client draws the fog from its allies' vision.</param>
-/// <param name="Perception">Spotting bonus (3C PR 4); 0 until then.</param>
+/// <param name="Perception">Spotting bonus (3C PR 4): d20 + it ≥ 15 spots a Hidden enemy in sight.</param>
 /// <param name="Position">Where it stands (3C PR 2): an enemy that came into view without moving is placed from this. Null
 /// off the map.</param>
+/// <param name="IsHidden">Hidden from its enemies (3C PR 4). Only its own side and the GM are ever sent a Hidden combatant.</param>
 public record PlanningCombatantDto(
     string Id,
     string UserId,
@@ -72,4 +73,5 @@ public record PlanningCombatantDto(
     IReadOnlyList<LeyAffinityDto>? LeyAffinities = null,
     int VisionRange = 8,
     int Perception = 0,
-    PositionDto? Position = null);
+    PositionDto? Position = null,
+    bool IsHidden = false);

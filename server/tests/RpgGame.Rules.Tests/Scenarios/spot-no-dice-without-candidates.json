@@ -1,0 +1,21 @@
+{
+  // SPRINT_3C H3: spot dice are rolled only when a Hidden combatant has an enemy that sees it. The Goblin hides behind a wall,
+  // so the Hero's attack on the Dummy uses the only two dice, and nobody rolls to spot.
+  "description": "Spotting: no candidate spotter, no dice",
+  "terrain": [
+    "..........",
+    ".....#....",
+    ".........."
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [4, 1] },
+    { "id": "Dummy",  "side": "enemy", "at": [3, 1] },
+    { "id": "Goblin", "side": "enemy", "at": [6, 1], "hidden": true }
+  ],
+  "plans": { "Hero": ["melee Dummy"] },
+  "dice": [15, 4],
+  "expect": {
+    "hp": { "Dummy": 16 },
+    "hidden": ["Goblin"]
+  }
+}

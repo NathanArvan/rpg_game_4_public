@@ -91,6 +91,7 @@ export interface CombatantDto {
   leyAffinities: LeyAffinityDto[] | null;
   visionRange: number;
   perception: number;
+  isHidden: boolean;
 }
 
 export interface ConditionDto {
@@ -300,6 +301,7 @@ export interface PlanningCombatantDto {
   visionRange: number;
   perception: number;
   position: PositionDto | null;
+  isHidden: boolean;
 }
 
 export interface PlayerLockedInPayload {
@@ -389,6 +391,36 @@ export interface TickResult {
   watching: WatchingResult[] | null;
   sightings: SightingDto[] | null;
   callOuts: CallOutResult[] | null;
+  hides: HideResult[] | null;
+  revealed: RevealedResult[] | null;
+  spotted: SpottedResult[] | null;
+}
+
+export interface HideResult {
+  combatantId: string;
+  combatantName: string;
+  success: boolean;
+  seenById: string | null;
+  seenByName: string | null;
+  feedText: string;
+}
+
+export interface RevealedResult {
+  combatantId: string;
+  combatantName: string;
+  step: number;
+  feedText: string;
+}
+
+export interface SpottedResult {
+  hiddenId: string;
+  hiddenName: string;
+  spotterId: string | null;
+  spotterName: string | null;
+  roll: number | null;
+  perception: number;
+  automatic: boolean;
+  feedText: string;
 }
 
 export interface CallOutResult {
@@ -506,6 +538,7 @@ export interface AttackRollDto {
   channelingAccuracy: number;
   channelingDodge: number;
   heightAccuracy: number;
+  ambushAccuracy: number;
 }
 
 export interface EffectResult {

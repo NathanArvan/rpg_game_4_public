@@ -4,7 +4,8 @@ namespace RpgGame.Api.Contracts.Hub;
 /// <param name="Conditions">Conditions on the combatant (3B.4).</param>
 /// <param name="OpportunityAttacks">Strikes enemies that step out of its reach (3B.6).</param>
 /// <param name="VisionRange">How far it sees, in cells (3C): the client draws the fog from its allies' vision.</param>
-/// <param name="Perception">Spotting bonus (3C PR 4); 0 until then.</param>
+/// <param name="Perception">Spotting bonus (3C PR 4): d20 + it ≥ 15 spots a Hidden enemy in sight.</param>
+/// <param name="IsHidden">Hidden from its enemies (3C PR 4). Only its own side and the GM are ever sent a Hidden combatant.</param>
 public record CombatantDto(
     string Id,
     string UserId,
@@ -23,4 +24,5 @@ public record CombatantDto(
     bool OpportunityAttacks = true,
     IReadOnlyList<LeyAffinityDto>? LeyAffinities = null,
     int VisionRange = 8,
-    int Perception = 0);
+    int Perception = 0,
+    bool IsHidden = false);

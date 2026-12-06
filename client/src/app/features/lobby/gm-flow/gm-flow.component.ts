@@ -32,6 +32,8 @@ export class GmFlowComponent {
   encounterError = '';
   newMonsterName = '';
   newMonsterAi = true;
+  /** Stage the next monster Hidden from the party (3C PR 4); it only counts in a fogged encounter. */
+  newMonsterHidden = false;
   /** Combat profile for the next monster; null until the profile list loads (server default). */
   newMonsterProfileId: string | null = null;
   monsters$: Observable<Combatant[]>;
@@ -118,7 +120,7 @@ export class GmFlowComponent {
   async addMonster(): Promise<void> {
     const name = this.newMonsterName.trim();
     if (!name || !this.gmJoinCode) return;
-    await this.hub.addMonster(this.gmJoinCode, name, this.newMonsterAi, this.newMonsterProfileId);
+    await this.hub.addMonster(this.gmJoinCode, name, this.newMonsterAi, this.newMonsterProfileId, this.newMonsterHidden);
     this.newMonsterName = '';
   }
 

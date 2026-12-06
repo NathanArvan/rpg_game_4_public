@@ -198,6 +198,13 @@ public sealed record ModifyIncomingEffect(int Dodge) : AbilityEffect;
 public sealed record RedirectEffect : AbilityEffect;
 
 /// <summary>
+/// Hides the caster (3C.3, SPRINT_3C H2): resolved in the Effects phase, it makes the caster
+/// <see cref="CombatantState.Hidden"/> unless a standing enemy sees it then (wasted, <see cref="WastedReason.Seen"/>: you
+/// can't hide in plain sight). Self-targeted abilities only.
+/// </summary>
+public sealed record HideEffect : AbilityEffect;
+
+/// <summary>
 /// Extra effects an ability gains when its user is Channeling strong enough ley energy (SPRINT_3M M18): a power for that
 /// action (<see cref="Channeling.PowerFor"/>) of at least <paramref name="MinPower"/>, and <paramref name="Aspect"/> in the
 /// cell if one is given. They resolve as the ability's own effects do, after them.

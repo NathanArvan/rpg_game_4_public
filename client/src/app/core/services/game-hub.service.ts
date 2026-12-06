@@ -211,8 +211,9 @@ export class GameHubService {
   }
 
   /** @param profileId combat profile preset; null means the server's default enemy profile. */
-  async addMonster(joinCode: string, name: string, isAiControlled: boolean, profileId: string | null = null): Promise<void> {
-    await this.connection.invoke(HubEvents.Methods.AddMonster, joinCode, name, isAiControlled, profileId);
+  /** @param hidden stage it Hidden from the party (3C PR 4; fogged encounters only). */
+  async addMonster(joinCode: string, name: string, isAiControlled: boolean, profileId: string | null = null, hidden = false): Promise<void> {
+    await this.connection.invoke(HubEvents.Methods.AddMonster, joinCode, name, isAiControlled, profileId, hidden);
   }
 
   async planEnemyAction(joinCode: string, combatantId: string, action: PlannedActionArray): Promise<void> {

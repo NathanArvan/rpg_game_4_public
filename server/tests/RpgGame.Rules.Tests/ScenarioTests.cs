@@ -174,6 +174,7 @@ public partial class ScenarioTests
                 ConditionResist = c.ConditionResist ?? 0,
                 OpportunityAttacks = c.OpportunityAttacks ?? true,
                 VisionRange = c.Vision ?? RulesConfig.DefaultVisionRange,
+                Perception = c.Perception ?? 0,
                 Abilities = (c.Abilities ?? []).Select(id => abilities.TryGetValue(id, out var a) ? a
                     : throw new InvalidDataException($"{file}: combatant {c.Id} lists ability '{id}', which is neither in 'abilities' nor in Scenarios/library/abilities.json")).ToList(),
                 Affinities = (c.LeyAffinities ?? []).Select(id => affinities.TryGetValue(id, out var a) ? a
@@ -192,6 +193,7 @@ public partial class ScenarioTests
                 status == CombatantStatus.Downed ? c.Bleedout ?? RulesConfig.Default.BleedoutRounds : 0)
             {
                 Team = c.Side ?? "",
+                Hidden = c.Hidden ?? false,
                 Cooldowns = c.Cooldowns ?? [],
                 Conditions = (c.Conditions ?? []).Select(cc => new ActiveCondition(
                     conditions.TryGetValue(cc.Id, out var def) ? def
@@ -401,6 +403,7 @@ public partial class ScenarioTests
                 e.RequiresHit ?? all.Any(x => x.Kind == "attack")),
             "modify_incoming" => new ModifyIncomingEffect(e.Dodge ?? 0),
             "redirect" => new RedirectEffect(),
+            "hide" => new HideEffect(),
             _ => throw new InvalidDataException($"{where}: unknown effect kind '{e.Kind}'"),
         }).ToList();
 
@@ -578,6 +581,8 @@ public partial class ScenarioTests
                 o.Ticks.SelectMany(t => t.Heals.Select(h => Key(t.Index + 1,
                     HealKey(h.HealerId, h.TargetId, h.Amount, h.Revived, h.Wasted ? Snake(h.WastedReason) : null)))), failures);
 
+        if (e.Hidden is { } hidden)
+            CompareSets("hidden at the end of the round", hidden, o.Next.Combatants.Where(c => c.Hidden).Select(c => c.Id), failures);
         if (e.Revived is { } revived)
             CompareSets("revived (back up at end of round)", revived, o.RevivedThisRound, failures);
 
@@ -683,6 +688,15 @@ public partial class ScenarioTests
                     : $"{at} {e.CombatantId} stabilizes {e.TargetId}");
             foreach (var c in t.Conditions.Where(c => c.AbilityId is not null))
                 log.Add(ConditionLine(at, c));
+            // Hiding (3C PR 4): "t1 Goblin hides" / "t1 Goblin can't hide: seen by Hero"; reveals; spot checks at the end of the tick.
+            foreach (var h in t.Hides)
+                log.Add(h.Success ? $"{at} {h.CombatantId} hides" : $"{at} {h.CombatantId} can't hide: seen by {h.SeenById}");
+            foreach (var r in t.Revealed)
+                log.Add($"{at} {r.CombatantId} reveals itself");
+            foreach (var sc in t.SpotChecks)
+                log.Add(sc.Automatic ? $"{at} {sc.HiddenId} spotted by {sc.SpotterId} (adjacent)"
+                    : sc.Success ? $"{at} {sc.SpotterId} spots {sc.HiddenId}: {sc.Total} ≥ {RulesConfig.SpotDifficulty}"
+                    : $"{at} {sc.SpotterId} fails to spot {sc.HiddenId}: {sc.Total} < {RulesConfig.SpotDifficulty}");
             // Call Out (3C PR 3): "t2 Scout calls out: Goblin 4,1, Ogre 6,2 (downed)" / "t2 Scout calls out: nothing".
             foreach (var c in t.CallOuts)
                 log.Add($"{at} {c.CallerId} calls out: " + (c.Reported.Count == 0 ? "nothing" : string.Join(", ", c.Reported.Select(r =>
@@ -717,6 +731,8 @@ public partial class ScenarioTests
             result += $" ({a.ChannelingDamage:+#;-#} channeling)";
         if (a.Roll is { HeightAccuracy: > 0 } roll)
             result += $" (+{roll.HeightAccuracy} high ground)"; // on a hit or a miss: it's part of the roll (SPRINT_3M M22)
+        if (a.Roll is { AmbushAccuracy: > 0 } ambush)
+            result += $" (+{ambush.AmbushAccuracy} ambush)"; // SPRINT_3C H6
         return result;
     }
 
@@ -970,6 +986,10 @@ public partial class ScenarioTests
         public bool? OpportunityAttacks { get; set; }
         /// <summary>Vision range in cells (3C; default 8). Doesn't change how a round resolves.</summary>
         public int? Vision { get; set; }
+        /// <summary>Spotting bonus (3C.3; default 0).</summary>
+        public int? Perception { get; set; }
+        /// <summary>Starts the round Hidden from its enemies (3C.3).</summary>
+        public bool? Hidden { get; set; }
         /// <summary>Ley affinity ids (3M.5) from the scenario's 'affinities' block or the library.</summary>
         public List<string>? LeyAffinities { get; set; }
     }
@@ -1011,6 +1031,8 @@ public partial class ScenarioTests
         public Dictionary<string, Dictionary<string, int>>? Conditions { get; set; }
         /// <summary>The exact set of combatants who were down at the start and are standing at the end.</summary>
         public List<string>? Revived { get; set; }
+        /// <summary>The exact set of combatants Hidden at the end of the round (3C.3).</summary>
+        public List<string>? Hidden { get; set; }
         /// <summary>Lines of the event log (see <see cref="EventLog"/>) that must happen, in this order.</summary>
         public List<string>? Events { get; set; }
     }

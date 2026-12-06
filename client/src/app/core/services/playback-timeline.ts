@@ -1,6 +1,6 @@
 import {
-  ActiveConditionDto, ConditionDto, ConditionResult, MovementResult, PositionDto, ReactionResult, ResolutionPayload, SightingDto,
-  TickResult,
+  ActiveConditionDto, ConditionDto, ConditionResult, MovementResult, PositionDto, ReactionResult, ResolutionPayload,
+  RevealedResult, SightingDto, TickResult,
 } from '../../contracts/hub-contracts.generated';
 import { CombatantStatus, toStatus } from '../../state/encounter/encounter.model';
 
@@ -41,7 +41,8 @@ export interface FloatCue {
    * bleeding (3B.5); ability: the ability's name above its user (3B.3); heal: green +n, and UP for
    * someone back on their feet (3B.3); buff / debuff: a condition's name as it lands (3B.4);
    * periodic: orange end-of-round damage from a condition, with an icon for its tag (3B.4 PR 2);
-   * reaction: the reaction's label (OPPORTUNITY, ⚡ BRACE, ⚡ PARRY, ⚡ INTERCEPT) above the reactor (3B.6).
+   * reaction: the reaction's label (OPPORTUNITY, ⚡ BRACE, ⚡ PARRY, ⚡ INTERCEPT) above the reactor (3B.6), and
+   * AMBUSH! / ❗ SPOTTED over someone leaving hiding (3C PR 4).
    */
   kind: 'damage' | 'miss' | 'wasted' | 'status' | 'ability' | 'heal' | 'buff' | 'debuff' | 'periodic' | 'reaction';
 }
@@ -67,12 +68,14 @@ export function wastedLabel(reason: string | null): string {
     case 'no_targets': return 'no targets';
     case 'missed': return 'missed';
     case 'no_line_of_sight': return 'no line of sight';
+    case 'target_hidden': return 'vanished';
+    case 'seen': return 'seen';
     default: return 'wasted';
   }
 }
 
 export type PlaybackPhase =
-  'movement' | 'attacks' | 'defeats' | 'revives' | 'effects' | 'periodic' | 'bleedout' | 'expiries' | 'unused' | 'idle';
+  'movement' | 'attacks' | 'defeats' | 'revives' | 'effects' | 'spotted' | 'periodic' | 'bleedout' | 'expiries' | 'unused' | 'idle';
 
 export interface PlaybackBeat {
   /** 0-based tick this beat belongs to. */
@@ -104,6 +107,11 @@ export interface PlaybackBeat {
    * token stays where it was last seen as a faded "last seen" ghost. Only in a player's fogged copy of a round.
    */
   visible?: Record<string, boolean>;
+  /**
+   * Hiding (3C PR 4): combatants that become Hidden (true: a Hide worked) or leave hiding (false: they gave themselves
+   * away, or were spotted) at this beat. A Hidden token is drawn translucent with a 🫥 chip.
+   */
+  hidden?: Record<string, boolean>;
   /**
    * The combatants this beat involves (movers, attackers and targets, reactors, anyone whose HP, status, conditions or
    * watching changes), in a stable order: the camera brings their cells into view during playback (SPRINT_3M M4).
@@ -152,6 +160,7 @@ export function beatFocus(beat: PlaybackBeat): string[] {
   add(Object.keys(beat.conditions ?? {}));
   add(Object.keys(beat.watching ?? {}));
   add(Object.entries(beat.visible ?? {}).filter(([, v]) => v).map(([id]) => id));
+  add(Object.keys(beat.hidden ?? {}));
   return [...ids];
 }
 
@@ -175,6 +184,8 @@ export interface PlaybackTiming {
   reviveMs: number;
   /** Hold after a tick's stabilizes (3B.5). */
   effectMs: number;
+  /** Hold after a tick's spots (3C PR 4), so the newly seen enemy can be found. */
+  spottedMs: number;
   /** Hold for the end-of-round periodic damage and healing (3B.4 PR 2). */
   periodicMs: number;
   /** Hold for the end-of-round bleedout step (3B.5). */
@@ -200,6 +211,7 @@ export const PLAYBACK_TIMING: PlaybackTiming = {
   defeatMs: 600,
   reviveMs: 900,
   effectMs: 1200,
+  spottedMs: 1200,
   periodicMs: 1500,
   bleedoutMs: 1500,
   expiryMs: 900,
@@ -277,12 +289,15 @@ class SightTracker {
   private readonly shown = new Map<string, boolean>();
   private moves = new Map<string, MovementResult>();
   private sightings = new Map<string, SightingDto>();
+  /** Spotted at the end of the current tick (3C PR 4): seen from then on, whatever the tick's movement said. */
+  private spotted = new Set<string>();
 
   constructor(private readonly fog: FogView) {
     for (const id of fog.shownAtStart) if (!fog.allies.has(id)) this.shown.set(id, true);
   }
 
   startTick(tick: TickResult): void {
+    this.spotted = new Set();
     this.moves = new Map();
     this.sightings = new Map();
     for (const m of tick.movements) {
@@ -313,8 +328,18 @@ class SightTracker {
     });
   }
 
+  /** A Hidden enemy the viewer's side just spotted (3C PR 4): in sight from now on, until the next tick says otherwise. */
+  show(beat: PlaybackBeat, id: string): void {
+    if (this.fog.allies.has(id)) return;
+    this.spotted.add(id);
+    if (this.shown.get(id) === true) return;
+    this.shown.set(id, true);
+    beat.visible = { ...beat.visible, [id]: true };
+  }
+
   private apply(beat: PlaybackBeat, seen: (id: string) => boolean): void {
     for (const [id, was] of this.shown) {
+      if (this.spotted.has(id)) continue;
       const now = seen(id);
       if (now === was) continue;
       this.shown.set(id, now);
@@ -414,6 +439,12 @@ function addReactionCues(
   beat.durationMs = Math.max(beat.durationMs, timing.reactionMs);
 }
 
+/** Leaving hiding (3C PR 4): AMBUSH! over each revealed combatant, whose token turns solid from this beat on. */
+function addRevealCues(beat: PlaybackBeat, reveals: readonly RevealedResult[]): void {
+  beat.floats = [...(beat.floats ?? []), ...reveals.map(r => ({ combatantId: r.combatantId, text: 'AMBUSH!', kind: 'reaction' as const }))];
+  beat.hidden = { ...beat.hidden, ...Object.fromEntries(reveals.map(r => [r.combatantId, false])) };
+}
+
 /**
  * The beats of a round, in order. Each tick plays as: movement steps (with any reactions they provoked, 3B.6) → attacks and heals →
  * defeats → revives → effects (stabilize, conditions); after the last tick, the end of round:
@@ -484,6 +515,8 @@ export function buildTimeline(
       .filter(r => r.step > 0 && r.attack?.targetId === m.combatantId && r.attack.targetDefeated)
       .map(r => r.step));
     const sightings = tick.sightings ?? [];
+    // Hiding (3C PR 4): a reveal at a movement step (a reaction fired from hiding) plays on that step; the rest after the movement.
+    const reveals = tick.revealed ?? [];
     const steps = Math.max(0, ...tick.movements.map(m => m.stopReason === 'fell' ? fallStep(m) : lastStep(m)),
       ...reactions.map(r => r.step), ...sightings.flatMap(x => x.steps));
     sight?.startTick(tick);
@@ -498,13 +531,16 @@ export function buildTimeline(
           if (at) positions[m.combatantId] = at;
         }
         const stepReactions = reactions.filter(r => r.step === step);
+        const stepReveals = reveals.filter(r => r.step === step);
         const fellHere = tick.movements.filter(m => m.stopReason === 'fell' && fallStep(m) === step);
-        pendingFeed.push(...stepReactions.map(r => r.feedText), ...fellHere.map(m => movementFeedText(m)));
+        pendingFeed.push(...stepReveals.map(r => r.feedText), ...stepReactions.map(r => r.feedText),
+          ...fellHere.map(m => movementFeedText(m)));
         const beat: PlaybackBeat = { tick: t, phase: 'movement', durationMs: stepMs, moveMs: stepMs, positions, feed: takeFeed() };
         if (step === 1 && movedByAbility.size > 0)
           beat.floats = uses.filter(u => !u.wastedReason && movedByAbility.has(u.combatantId))
             .map(u => ({ combatantId: u.combatantId, text: u.abilityName, kind: 'ability' as const }));
         if (stepReactions.length > 0) addReactionCues(beat, stepReactions, tracker, finalBleedout, timing);
+        if (stepReveals.length > 0) addRevealCues(beat, stepReveals);
         sight?.applyStep(beat, step);
         beats.push(beat);
       }
@@ -527,6 +563,10 @@ export function buildTimeline(
 
     // Attack triggers (3B.6 PR 3) fire after the movement, before the attacks roll: said first, cued on the attacks beat.
     const attackTriggers = reactions.filter(r => r.step === 0);
+    // Leaving hiding by attacking (3C PR 4): "springs from hiding!" before the attack lines, AMBUSH! on the first beat after
+    // the movement (below).
+    const phaseReveals = reveals.filter(r => r.step === 0);
+    pendingFeed.push(...phaseReveals.map(r => r.feedText));
 
     // Attacks and heals: all of this tick's land together (3B.3: heals are netted with the damage).
     const heals = tick.heals ?? [];
@@ -623,9 +663,10 @@ export function buildTimeline(
     const stabilizes = tick.effects.filter(e => e.effectType === 'stabilize');
     const abilityConditions = tickConditions.filter(c => c.abilityId !== null);
     const callOuts = tick.callOuts ?? [];
-    if (stabilizes.length > 0 || abilityConditions.length > 0 || callOuts.length > 0) {
+    const hides = tick.hides ?? [];
+    if (stabilizes.length > 0 || abilityConditions.length > 0 || callOuts.length > 0 || hides.length > 0) {
       pendingFeed.push(...stabilizes.map(e => e.description), ...abilityConditions.map(c => c.feedText),
-        ...callOuts.map(c => c.feedText));
+        ...callOuts.map(c => c.feedText), ...hides.map(h => h.feedText));
       const statuses: Record<string, StatusView> = {};
       const auras: AuraCue[] = [];
       const floats: FloatCue[] = [];
@@ -654,8 +695,33 @@ export function buildTimeline(
         floats.push({ combatantId: e.targetCombatantId, text: 'stabilized', kind: 'status' });
       }
       for (const c of callOuts) floats.push({ combatantId: c.callerId, text: '📣', kind: 'status' });
+      // Hide (3C PR 4): 🫥 and a translucent token from now on, or "seen" over a hider an enemy was watching.
+      const hidden: Record<string, boolean> = {};
+      for (const h of hides) {
+        if (h.success) {
+          floats.push({ combatantId: h.combatantId, text: '🫥 HIDDEN', kind: 'status' });
+          hidden[h.combatantId] = true;
+        } else {
+          floats.push({ combatantId: h.combatantId, text: wastedLabel('seen'), kind: 'wasted' });
+        }
+      }
       const beat: PlaybackBeat = { tick: t, phase: 'effects', durationMs: timing.effectMs, statuses, auras, floats, feed: takeFeed() };
       if (Object.keys(conditions).length > 0) beat.conditions = conditions;
+      if (Object.keys(hidden).length > 0) beat.hidden = hidden;
+      beats.push(beat);
+    }
+
+    // Spotting (3C PR 4) closes the tick: ❗ SPOTTED over whoever was found, visible to the spotter's side from now on.
+    const spotted = tick.spotted ?? [];
+    if (spotted.length > 0) {
+      pendingFeed.push(...spotted.map(s => s.feedText));
+      const beat: PlaybackBeat = {
+        tick: t, phase: 'spotted', durationMs: timing.spottedMs, feed: takeFeed(),
+        auras: spotted.map(s => ({ combatantId: s.hiddenId, kind: 'debuff' as const })),
+        floats: spotted.map(s => ({ combatantId: s.hiddenId, text: '❗ SPOTTED', kind: 'reaction' as const })),
+        hidden: Object.fromEntries(spotted.map(s => [s.hiddenId, false])),
+      };
+      for (const s of spotted) if (s.spotterId) sight?.show(beat, s.hiddenId);
       beats.push(beat);
     }
 
@@ -664,7 +730,9 @@ export function buildTimeline(
       beats.push({ tick: t, phase: 'idle', durationMs: timing.idleMs, feed: takeFeed() });
 
     // Fog (3C PR 2): who is in sight after the movement, from the tick's first beat after it (else its last).
-    if (sight) sight.applyAfterMovement(beats[Math.min(beatsBefore + movementBeats, beats.length - 1)]);
+    const afterMovement = beats[Math.min(beatsBefore + movementBeats, beats.length - 1)];
+    if (sight) sight.applyAfterMovement(afterMovement);
+    if (phaseReveals.length > 0) addRevealCues(afterMovement, phaseReveals);
 
     // A blocked action shows on the tick's first beat: ⛔ and the condition's name over the combatant.
     if (blocked.length > 0) {

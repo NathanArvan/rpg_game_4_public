@@ -50,6 +50,20 @@ describe('AbilityBarComponent', () => {
     expect(strikeOn.title).toContain('⚡ Channeling Heart: +3 melee damage');
   });
 
+  it("explains Hide and warns when an enemy would see the hider (3C PR 4)", () => {
+    const hide = makeAbility({ id: 'hide', name: 'Hide', apCost: 1, cooldown: 2, tags: ['stealth'], targeting: { kind: 'self' } });
+    component.combatant = makeCombatant({ id: 'k', abilities: [hide, powerStrike] });
+    fixture.detectChanges();
+    const [hideButton, strikeButton] = buttons();
+    expect(hideButton.title).toContain("Enemies can't see or target it");
+    expect(hideButton.title).not.toContain('Hide will fail');
+    expect(strikeButton.title).not.toContain("Enemies can't see");
+
+    component.hideWatchers = ['Goblin'];
+    fixture.detectChanges();
+    expect(buttons()[0].title).toContain('⚠ Goblin can see you there — Hide will fail');
+  });
+
   it('shows nothing without a combatant', () => {
     expect(buttons().length).toBe(0);
   });

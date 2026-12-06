@@ -40,7 +40,7 @@ public static class Vision
 
     /// <summary>
     /// The enemies (of any source) that the <paramref name="sourceIds"/> see at the state's positions, in combatant order.
-    /// Combatants with no position are never seen.
+    /// Combatants with no position are never seen, and neither are Hidden enemies (SPRINT_3C H1), even inside vision.
     /// </summary>
     public static IReadOnlyList<string> SeenBy(EncounterState state, IEnumerable<string> sourceIds)
     {
@@ -51,6 +51,7 @@ public static class Vision
         foreach (var target in state.Combatants)
         {
             if (ids.Contains(target.Id) || target.Position is not { } cell) continue;
+            if (target.Hidden && !sources.Any(s => Relations.Between(s, target) == Relation.Ally)) continue;
             if (sources.Any(s => Relations.Between(s, target) == Relation.Enemy && CombatantSees(state.Map, s, cell)))
                 seen.Add(target.Id);
         }

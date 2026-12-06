@@ -46,6 +46,7 @@ public static class RoundResolver
             var movements = ResolveMovementPhase(round, tick);
             var (attacks, heals) = ResolveAttackPhase(round, tick);
             var effects = ResolveEffectsPhase(round, tick);
+            ResolveSpotting(round);
             ticks.Add(new TickOutcome(tick, movements, attacks, effects)
             {
                 AbilityUses = round.TickUses.ToList(),
@@ -55,6 +56,9 @@ public static class RoundResolver
                 Reactions = round.TickReactions.ToList(),
                 Watching = round.TickWatching.ToList(),
                 CallOuts = round.TickCallOuts.ToList(),
+                Hides = round.TickHides.ToList(),
+                Revealed = round.TickRevealed.ToList(),
+                SpotChecks = round.TickSpotChecks.ToList(),
             });
         }
 
@@ -81,6 +85,7 @@ public static class RoundResolver
                 BleedoutRoundsLeft = round.Status[c.Id] == CombatantStatus.Downed ? round.Bleedout[c.Id] : 0,
                 Cooldowns = cooldowns[c.Id],
                 Conditions = conditions[c.Id],
+                Hidden = round.Hidden.Contains(c.Id),
             }).ToList(),
         };
 
@@ -141,6 +146,9 @@ public static class RoundResolver
         round.TickHits.Clear();
         round.TickWatching.Clear();
         round.TickChanneled.Clear();
+        round.TickHides.Clear();
+        round.TickRevealed.Clear();
+        round.TickSpotChecks.Clear();
         var uses = round.TickUses;
         foreach (var (casterId, queue) in round.Plans)
         {
@@ -238,7 +246,8 @@ public static class RoundResolver
                         && (melee // a melee ability (Cleave) needs melee reach: not across a cliff (SPRINT_3M M21 #7)
                             ? round.InMeleeReach(casterId, c.Id, targeting.Range)
                             : round.WithinRange(casterId, c.Id, targeting.Range))
-                        && round.CanSee(casterId, c.Id)) // Cleave finds only targets it can see (SPRINT_3M M14)
+                        && round.CanSee(casterId, c.Id) // Cleave finds only targets it can see (SPRINT_3M M14)
+                        && !round.HiddenFrom(casterId, c.Id)) // nor Hidden enemies (SPRINT_3C H5)
             .OrderBy(c => from.ChebyshevDistanceTo(round.Positions[c.Id])) // stable: ties keep the state's order
             .Select(c => c.Id);
         return (targeting.Count is { } n ? found.Take(n) : found).ToList();
@@ -565,6 +574,8 @@ public static class RoundResolver
                     || Relations.Between(reactor, moverState) != Relation.Enemy
                     || !round.Positions.TryGetValue(reactor.Id, out var at))
                     continue;
+                // A Hidden mover goes unnoticed (SPRINT_3C H5): no opportunity attacks, no Brace or Overwatch.
+                if (round.HiddenFrom(reactor.Id, mover.CombatantId)) continue;
 
                 if (!mover.Disengaging
                     && reactor.Profile.OpportunityAttacks
@@ -611,6 +622,9 @@ public static class RoundResolver
         foreach (var f in fired)
             round.TickReactions.Add(new ReactionOutcome(f.ReactorId, f.TriggerId, f.Kind, f.Ability?.Id, step,
                 f.Attack is null ? null : ToOutcome(round, f.Attack, hpBefore, fell)));
+        // A reaction from hiding reveals the reactor (SPRINT_3C H4), once its batch has been rolled (with the ambush bonus).
+        foreach (var f in fired)
+            round.Reveal(f.ReactorId, step);
     }
 
     /// <summary>
@@ -764,7 +778,8 @@ public static class RoundResolver
     /// <summary>What a mover's path has to respect: everyone else at <paramref name="positions"/> (SPRINT_3M M8).</summary>
     private static PathObstacles ObstaclesFor(RoundContext round, string moverId, IReadOnlyDictionary<string, GridPosition> positions) =>
         PathObstacles.For(round.Combatants[moverId],
-            positions.Where(kv => kv.Key != moverId && round.Combatants.ContainsKey(kv.Key))
+            positions.Where(kv => kv.Key != moverId && round.Combatants.ContainsKey(kv.Key)
+                                  && !round.HiddenFrom(moverId, kv.Key)) // walks into a Hidden enemy it doesn't know of (H5)
                 .Select(kv => (round.Combatants[kv.Key], kv.Value, round.IsOut(kv.Key))));
 
     // ----- Phase 2: Attacks -----
@@ -796,6 +811,12 @@ public static class RoundResolver
         WastedReason Wasted, AbilityDefinition? Ability, int CellsMoved, bool SingleTarget)
     {
         public string? InterceptedFromId { get; init; }
+
+        /// <summary>
+        /// Made from hiding (SPRINT_3C H6): the attacker is Hidden from the target's side as the phase starts, so the target's
+        /// attack triggers (Parry, Intercept) don't fire against it.
+        /// </summary>
+        public bool Ambush { get; init; }
         public int ReactionDodge { get; init; }
     }
 
@@ -880,6 +901,10 @@ public static class RoundResolver
             }
         }
 
+        for (int i = 0; i < items.Count; i++)
+            if (items[i] is AttackIntent intent && round.HiddenFrom(intent.TargetId, intent.AttackerId))
+                items[i] = intent with { Ambush = true };
+
         ResolveAttackTriggers(round, items);
 
         var pending = new List<PendingAttack>();
@@ -940,6 +965,12 @@ public static class RoundResolver
 
         var attackOutcomes = pending.Select(a => ToOutcome(round, a, hpBefore, fellThisTick)).ToList();
 
+        // An attack made from hiding reveals the attacker (SPRINT_3C H4): every attack of the batch had the ambush bonus.
+        foreach (var a in pending.Where(a => a.Wasted == WastedReason.None))
+            if (round.Combatants.TryGetValue(a.TargetId, out var target)
+                && Relations.Between(round.Combatants[a.AttackerId], target) == Relation.Enemy)
+                round.Reveal(a.AttackerId, 0);
+
         var healOutcomes = heals.Select(h => new HealOutcome(
             h.HealerId,
             h.TargetId,
@@ -983,7 +1014,7 @@ public static class RoundResolver
             int range = trigger.Range ?? round.Config.MeleeReach;
             int index = items.FindIndex(i => i is AttackIntent
             {
-                Wasted: WastedReason.None, SingleTarget: true, InterceptedFromId: null,
+                Wasted: WastedReason.None, SingleTarget: true, InterceptedFromId: null, Ambush: false,
             } a
                 && a.TargetId != watcher.Id
                 && Relations.Between(watcher, round.Combatants[a.TargetId]) == Relation.Ally
@@ -1001,6 +1032,7 @@ public static class RoundResolver
                 round.TickRedirects[attack.AttackerId] = watcher.Id;
             }
             round.Watching.Remove(watcher.Id);
+            round.Reveal(watcher.Id, 0); // a prepared reaction firing from hiding reveals (SPRINT_3C H4)
             round.TickReactions.Add(new ReactionOutcome(watcher.Id, attack.AttackerId, ReactionKind.Prepared, watch.Id, 0, null)
             {
                 InterceptedFromId = attack.TargetId,
@@ -1015,7 +1047,7 @@ public static class RoundResolver
             int dodge = watch.Effects.OfType<ModifyIncomingEffect>().Sum(e => e.Dodge);
             var matching = items
                 .Select((item, i) => (Item: item as AttackIntent, Index: i))
-                .Where(x => x.Item is { Wasted: WastedReason.None } a && a.TargetId == watcher.Id
+                .Where(x => x.Item is { Wasted: WastedReason.None, Ambush: false } a && a.TargetId == watcher.Id
                             && (trigger.AttackKind is null || a.Kind == trigger.AttackKind))
                 .ToList();
             if (matching.Count == 0) continue;
@@ -1023,6 +1055,7 @@ public static class RoundResolver
             foreach (var (a, i) in matching)
                 items[i] = a! with { ReactionDodge = a.ReactionDodge + dodge };
             round.Watching.Remove(watcher.Id);
+            round.Reveal(watcher.Id, 0);
             round.TickReactions.Add(new ReactionOutcome(watcher.Id, matching[0].Item!.AttackerId, ReactionKind.Prepared, watch.Id, 0, null)
             {
                 ReactionDodge = dodge,
@@ -1069,6 +1102,8 @@ public static class RoundResolver
             return WastedReason.InvalidTarget;
         if (!Relations.Matches(round.Combatants[healerId], target, targeting))
             return WastedReason.InvalidTargetType;
+        if (round.HiddenFrom(healerId, targetId))
+            return WastedReason.TargetHidden;
 
         var status = round.Status[targetId];
         if (status == CombatantStatus.Dead || (status != CombatantStatus.Standing && !heal.CanRevive))
@@ -1131,6 +1166,9 @@ public static class RoundResolver
         if (round.Status[targetId] == CombatantStatus.Dead
             || (round.IsOut(targetId) && !round.OutAtStart.Contains(targetId)))
             return WastedReason.TargetDefeated;
+        // A target that went into hiding earlier this round can't be found (SPRINT_3C H5).
+        if (round.HiddenFrom(attackerId, targetId))
+            return WastedReason.TargetHidden;
 
         // A combatant with no map position isn't on the map: it can't be reached by anything with a range.
         // Melee reach counts heights (no melee across a cliff); a range gets the high-ground bonus (SPRINT_3M M21 #7, #8).
@@ -1168,7 +1206,8 @@ public static class RoundResolver
             (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage) = ComputeAttack(
                 round.Combatants[attackerId], round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
                 mods, rollDamage: !finishing, cellsMoved, reactionDodge,
-                heightAccuracy: round.HeightAccuracy(attackerId, targetId)); // where each stands now (M21 #6)
+                heightAccuracy: round.HeightAccuracy(attackerId, targetId), // where each stands now (M21 #6)
+                ambushAccuracy: round.HiddenFrom(targetId, attackerId) ? RulesConfig.AmbushAccuracy : 0); // from hiding (H6)
             if (hit && !finishing)
                 hpDeltas[targetId] = hpDeltas.GetValueOrDefault(targetId, 0) - amount;
         }
@@ -1198,7 +1237,7 @@ public static class RoundResolver
     private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage) ComputeAttack(
         CombatantState attacker, CombatantState target, AttackKind kind, DamageSpec spec, int accuracyBonus,
         IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0,
-        int heightAccuracy = 0)
+        int heightAccuracy = 0, int ambushAccuracy = 0)
     {
         AttackRoll? roll = null;
         if (kind != AttackKind.None)
@@ -1208,7 +1247,7 @@ public static class RoundResolver
             int conditionDodge = ConditionMath.DodgeBonus(conditions.Target, kind);
             int channelingDodge = ConditionMath.DodgeBonus(conditions.TargetChanneling, kind);
             int accuracy = (kind == AttackKind.Melee ? attacker.Profile.MeleeAccuracy : attacker.Profile.RangedAccuracy)
-                + accuracyBonus + conditionAccuracy + channelingAccuracy + heightAccuracy;
+                + accuracyBonus + conditionAccuracy + channelingAccuracy + heightAccuracy + ambushAccuracy;
             roll = new AttackRoll(dice.RollD20(), accuracy, target.Profile.Dodge + conditionDodge + channelingDodge + reactionDodge)
             {
                 ConditionAccuracy = conditionAccuracy,
@@ -1217,6 +1256,7 @@ public static class RoundResolver
                 ChannelingAccuracy = channelingAccuracy,
                 ChannelingDodge = channelingDodge,
                 HeightAccuracy = heightAccuracy,
+                AmbushAccuracy = ambushAccuracy,
             };
             if (roll.Total < roll.TargetDodge)
                 return (false, 0, false, roll, 0, 0, 0);
@@ -1272,6 +1312,8 @@ public static class RoundResolver
                     break;
                 case ActionType.Ability when round.TickAbilities.TryGetValue(combatantId, out var active):
                     ResolveAbilityConditions(round, combatantId, active);
+                    if (active.Ability.Effects.OfType<HideEffect>().Any())
+                        ResolveHide(round, combatantId, active);
                     break;
                 case ActionType.CallOut:
                     round.TickCallOuts.Add(ResolveCallOut(round, combatantId));
@@ -1296,7 +1338,7 @@ public static class RoundResolver
             int range = ConditionMath.EffectiveVisionRange(caller.Profile, round.Conditions[callerId]);
             foreach (var enemy in round.Combatants.Values)
             {
-                if (Relations.Between(caller, enemy) != Relation.Enemy) continue;
+                if (Relations.Between(caller, enemy) != Relation.Enemy || round.Hidden.Contains(enemy.Id)) continue; // H1
                 var status = round.TickStartStatus.GetValueOrDefault(enemy.Id, round.Status[enemy.Id]);
                 if (status == CombatantStatus.Dead || !round.Positions.TryGetValue(enemy.Id, out var at)) continue;
                 if (Vision.Sees(round.State.Map, from, range, at)) reported.Add(new ReportedEnemy(enemy.Id, at, status));
@@ -1332,6 +1374,9 @@ public static class RoundResolver
                         casterId, targetId, effect.Condition.Id, ability.Id, ConditionResultKind.Resisted, 0));
                 else
                     round.TickConditions.Add(round.ApplyCondition(casterId, targetId, effect.Condition, effect.Duration, ability.Id));
+                // Putting a condition on an enemy from hiding reveals the caster (SPRINT_3C H4); buffing allies doesn't.
+                if (wasted == WastedReason.None && Relations.Between(round.Combatants[casterId], round.Combatants[targetId]) == Relation.Enemy)
+                    round.Reveal(casterId, 0);
             }
         }
     }
@@ -1368,11 +1413,72 @@ public static class RoundResolver
             return WastedReason.InvalidTargetType;
         if (round.IsOut(targetId))
             return WastedReason.TargetDefeated;
+        if (round.HiddenFrom(casterId, targetId))
+            return WastedReason.TargetHidden;
         if (!waiveRange && !round.WithinRange(casterId, targetId, targeting.Range))
             return WastedReason.OutOfRange;
         if (!waiveRange && !round.CanSee(casterId, targetId))
             return WastedReason.NoLineOfSight;
         return WastedReason.None;
+    }
+
+    /// <summary>
+    /// Hide (3C.3, SPRINT_3C H2), in the Effects phase: the caster becomes Hidden unless a standing enemy sees it now (the
+    /// first in combatant order is reported), from where everyone stands after the tick's movement. A caster that fell this
+    /// tick doesn't hide. Its cooldown has started either way.
+    /// </summary>
+    private static void ResolveHide(RoundContext round, string casterId, ActiveAbility active)
+    {
+        if (round.IsOut(casterId) || !round.Positions.TryGetValue(casterId, out var at))
+        {
+            round.TickUses[active.UseIndex] = round.TickUses[active.UseIndex] with { WastedReason = WastedReason.TargetDefeated };
+            return;
+        }
+        var caster = round.Combatants[casterId];
+        var seenBy = round.State.Combatants.FirstOrDefault(e =>
+            Relations.Between(caster, e) == Relation.Enemy && round.SeesCell(e.Id, at))?.Id;
+        if (seenBy is not null)
+            round.TickUses[active.UseIndex] = round.TickUses[active.UseIndex] with { WastedReason = WastedReason.Seen };
+        else
+            round.Hidden.Add(casterId);
+        round.TickHides.Add(new HideOutcome(casterId, active.Ability.Id, seenBy));
+    }
+
+    /// <summary>
+    /// Spotting (3C.3, SPRINT_3C H3), at the end of each tick after the Effects phase: each Hidden combatant (combatant order)
+    /// is checked by the standing enemies that see its cell (<see cref="Vision.Sees"/>). If one of them is adjacent, the
+    /// first such (combatant order) spots it automatically, with no dice. Otherwise each of them in combatant order rolls
+    /// d20 + <see cref="CombatProfile.Perception"/> against <see cref="RulesConfig.SpotDifficulty"/> until one succeeds. Dice
+    /// are rolled only when there is a Hidden combatant and a candidate spotter that isn't adjacent, so rounds with nobody
+    /// hidden keep their dice sequence. Spotted means spotted by the whole side: Hidden is cleared.
+    /// </summary>
+    private static void ResolveSpotting(RoundContext round)
+    {
+        if (round.Hidden.Count == 0) return;
+        foreach (var hidden in round.State.Combatants)
+        {
+            if (!round.Hidden.Contains(hidden.Id) || !round.Positions.TryGetValue(hidden.Id, out var at)) continue;
+            var spotters = round.State.Combatants
+                .Where(e => Relations.Between(hidden, e) == Relation.Enemy && round.SeesCell(e.Id, at))
+                .ToList();
+            if (spotters.Count == 0) continue;
+            if (spotters.FirstOrDefault(e => round.Positions[e.Id].ChebyshevDistanceTo(at) <= 1) is { } adjacent)
+            {
+                round.TickSpotChecks.Add(new SpotOutcome(hidden.Id, adjacent.Id, Automatic: true, Success: true));
+                round.Hidden.Remove(hidden.Id);
+                continue;
+            }
+            foreach (var spotter in spotters)
+            {
+                int d20 = round.Dice.RollD20();
+                int perception = spotter.Profile.Perception;
+                bool success = d20 + perception >= RulesConfig.SpotDifficulty;
+                round.TickSpotChecks.Add(new SpotOutcome(hidden.Id, spotter.Id, Automatic: false, success, d20, perception));
+                if (!success) continue;
+                round.Hidden.Remove(hidden.Id);
+                break;
+            }
+        }
     }
 
     /// <summary>
@@ -1656,6 +1762,18 @@ public static class RoundResolver
         /// <summary>Call Outs resolved in the current tick's Effects phase (3C.2).</summary>
         public List<CallOutOutcome> TickCallOuts { get; } = [];
 
+        /// <summary>Hidden from their enemies right now (3C.3, SPRINT_3C H1). Standing combatants only.</summary>
+        public HashSet<string> Hidden { get; }
+
+        /// <summary>Hide attempts in the current tick's Effects phase (3C.3).</summary>
+        public List<HideOutcome> TickHides { get; } = [];
+
+        /// <summary>Hidden combatants that revealed themselves in the current tick, in order (3C.3).</summary>
+        public List<RevealOutcome> TickRevealed { get; } = [];
+
+        /// <summary>Spot checks at the end of the current tick (3C.3).</summary>
+        public List<SpotOutcome> TickSpotChecks { get; } = [];
+
         /// <summary>Everyone's status before the current tick's Attack phase (what a Call Out reports, 3C.2).</summary>
         public Dictionary<string, CombatantStatus> TickStartStatus { get; } = [];
 
@@ -1712,6 +1830,7 @@ public static class RoundResolver
             OutAtStart = state.Combatants
                 .Where(c => c.Status is CombatantStatus.Downed or CombatantStatus.Stable).Select(c => c.Id).ToHashSet();
             Acting = state.Combatants.Where(c => !c.IsDefeated).Select(c => c.Id).ToHashSet();
+            Hidden = state.Combatants.Where(c => c.Hidden && !c.IsDefeated).Select(c => c.Id).ToHashSet();
 
             foreach (var id in plans.Keys)
                 if (!Combatants.ContainsKey(id))
@@ -1769,9 +1888,34 @@ public static class RoundResolver
                 Acting.Remove(id);
                 Watching.Remove(id); // a watcher who falls stops watching (SPRINT_3B6 X8)
                 Conditions[id] = []; // falling clears every condition (SPRINT_3B4 C10)
+                Hidden.Remove(id); // and a body is in plain sight (SPRINT_3C H1)
             }
             Status[id] = status;
         }
+
+        /// <summary>
+        /// <paramref name="targetId"/> is Hidden and <paramref name="viewerId"/> is its enemy (SPRINT_3C H1): the viewer can't
+        /// target it, find it as an auto target, react to it or route around it.
+        /// </summary>
+        public bool HiddenFrom(string viewerId, string targetId) =>
+            Hidden.Contains(targetId)
+            && Combatants.TryGetValue(viewerId, out var viewer)
+            && Relations.Between(viewer, Combatants[targetId]) == Relation.Enemy;
+
+        /// <summary>Clears a combatant's Hidden state because it gave itself away (SPRINT_3C H4), and reports it once.</summary>
+        public void Reveal(string id, int step)
+        {
+            if (Hidden.Remove(id)) TickRevealed.Add(new RevealOutcome(id, step));
+        }
+
+        /// <summary>
+        /// Whether <paramref name="viewerId"/> sees <paramref name="cell"/> right now (<see cref="Vision.Sees"/>): standing, on the
+        /// map, with the vision its conditions give it.
+        /// </summary>
+        public bool SeesCell(string viewerId, GridPosition cell) =>
+            !IsOut(viewerId)
+            && Positions.TryGetValue(viewerId, out var from)
+            && Vision.Sees(State.Map, from, ConditionMath.EffectiveVisionRange(Combatants[viewerId].Profile, Conditions[viewerId]), cell);
 
         /// <summary>
         /// Puts a condition on <paramref name="targetId"/> (or refreshes it, SPRINT_3B4 C12) and reports it.

@@ -86,6 +86,48 @@ public sealed record TickOutcome(
 
     /// <summary>Call Outs this tick (3C.2, SPRINT_3C S2), resolved in the Effects phase, in plan order.</summary>
     public IReadOnlyList<CallOutOutcome> CallOuts { get; init; } = [];
+
+    /// <summary>Hide attempts this tick (3C.3, SPRINT_3C H2), resolved in the Effects phase, in plan order.</summary>
+    public IReadOnlyList<HideOutcome> Hides { get; init; } = [];
+
+    /// <summary>
+    /// Hidden combatants that revealed themselves this tick (3C.3, SPRINT_3C H4): an attack, an enemy-targeting condition
+    /// or a prepared reaction made from hiding. In the order it happened.
+    /// </summary>
+    public IReadOnlyList<RevealOutcome> Revealed { get; init; } = [];
+
+    /// <summary>
+    /// Spot checks at the end of this tick (3C.3, SPRINT_3C H3): hidden combatants in combatant order, spotters in combatant
+    /// order; failed rolls are listed too (<see cref="SpotOutcome.Success"/>). At most one success per hidden combatant.
+    /// </summary>
+    public IReadOnlyList<SpotOutcome> SpotChecks { get; init; } = [];
+
+    /// <summary>The successful spot checks of this tick: who was spotted, and by whom.</summary>
+    public IEnumerable<SpotOutcome> Spotted => SpotChecks.Where(s => s.Success);
+}
+
+/// <summary>A Hide attempt (3C.3, SPRINT_3C H2): it worked unless <see cref="SeenById"/> names an enemy that saw the hider.</summary>
+public sealed record HideOutcome(string CombatantId, string AbilityId, string? SeenById)
+{
+    public bool Success => SeenById is null;
+}
+
+/// <summary>
+/// A Hidden combatant revealing itself (3C.3, SPRINT_3C H4).
+/// </summary>
+/// <param name="Step">The movement step of the reaction that revealed it (from 1), or 0 for the tick's Attack or Effects
+/// phase (an attack, a condition, an attack trigger such as Intercept).</param>
+public sealed record RevealOutcome(string CombatantId, int Step);
+
+/// <summary>
+/// One spot check (3C.3, SPRINT_3C H3) at the end of a tick: <see cref="SpotterId"/> saw where <see cref="HiddenId"/> stood.
+/// An adjacent spotter spots it automatically (no dice); otherwise d20 + Perception ≥ <see cref="RulesConfig.SpotDifficulty"/>.
+/// </summary>
+/// <param name="D20">The die, or null for an automatic spot.</param>
+public sealed record SpotOutcome(string HiddenId, string SpotterId, bool Automatic, bool Success, int? D20 = null, int Perception = 0)
+{
+    /// <summary>d20 + Perception, or null for an automatic spot.</summary>
+    public int? Total => D20 + Perception;
 }
 
 /// <summary>
@@ -277,6 +319,13 @@ public enum WastedReason
     /// <see cref="AbilityDefinition.Channeled"/> effects didn't trigger. The cooldown still starts.
     /// </summary>
     NotChanneling,
+    /// <summary>
+    /// The target was Hidden from the attacker or caster when it resolved (3C.3, SPRINT_3C H5): it went into hiding earlier
+    /// in the round. Planning never accepts a Hidden enemy as a target in the first place.
+    /// </summary>
+    TargetHidden,
+    /// <summary>Hide: a standing enemy saw the hider when it resolved (3C.3, SPRINT_3C H2).</summary>
+    Seen,
 }
 
 /// <summary>The hit check: the attack hits when <c>D20 + Accuracy</c> is at least <c>TargetDodge</c>.</summary>
@@ -303,6 +352,9 @@ public sealed record AttackRoll(int D20, int Accuracy, int TargetDodge)
 
     /// <summary>The part of <see cref="Accuracy"/> from attacking from higher ground (SPRINT_3M M22): +2 or 0.</summary>
     public int HeightAccuracy { get; init; }
+
+    /// <summary>The part of <see cref="Accuracy"/> from attacking while Hidden from the target (SPRINT_3C H6): +2 or 0.</summary>
+    public int AmbushAccuracy { get; init; }
 }
 
 /// <param name="TargetHpBefore">Target HP at the start of this tick's attack phase.</param>

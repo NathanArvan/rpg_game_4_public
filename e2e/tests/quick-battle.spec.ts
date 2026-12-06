@@ -298,6 +298,36 @@ test('Fog: a shot from out of sight reads "An unseen enemy", and the shooter sta
   await expect(page.locator('app-encounter-tracker')).not.toContainText('Goblin Sniper');
 });
 
+test('Lurkers: your Hidden Scout is translucent with a Hidden chip, and stays hidden out of the patrol\'s sight (3C PR 4)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Lurkers');
+  await fitMap(page);
+
+  // The Scout starts Hidden in the north-middle clearing (13,3), behind the hedge.
+  const scout = tokenAt(page, 13, 3);
+  await expect(scout).toHaveClass(/hidden-token/);
+  const scoutRow = page.locator('app-encounter-tracker tr', { hasText: 'Scout' });
+  await expect(scoutRow.locator('[data-condition="hidden"]')).toContainText('Hidden');
+
+  // A round of everyone defending: the patrol, far down the path, neither spots nor targets the Scout.
+  await page.getByRole('button', { name: /Defend/ }).click();
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expectPlanningRound(page, 2, 40_000);
+  await expect(feedEntries(page).filter({ hasText: /spots Scout|Scout has been spotted/ })).toHaveCount(0);
+  await expect(tokenAt(page, 13, 3)).toHaveClass(/hidden-token/);
+});
+
+test('Ambush: the Hidden goblins aren\'t on the party\'s screen (3C PR 4)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Ambush');
+  await fitMap(page);
+  await expect(page.getByTestId('fog-badge')).toBeVisible();
+  const tracker = page.locator('app-encounter-tracker');
+  await expect(tracker).toContainText('Knight');
+  for (const name of ['Goblin Archer', 'Goblin Bowman', 'Ogre']) await expect(tracker).not.toContainText(name);
+  await expect(tokenAt(page, 21, 11)).toHaveCount(0);
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

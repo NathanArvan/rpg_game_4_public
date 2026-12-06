@@ -240,7 +240,9 @@ Durations, buffs, debuffs, DoT (3B.4); cell-targeted AoE and its UI (4.1); prepa
 
 ## Perception and concealment: what to keep in mind now
 
-Nothing is built for these in 3B.3, but these choices keep the door open:
+*Built in 3C (`SPRINT_3C.md`):* vision ranges and fog (3C.1); **Hidden** as a combatant state rather than a condition (secret, and it ends on events, not after rounds), set by presets, the GM or the `hide` ability (a new `hide` effect, self-target only); spotting with a `Perception` profile value; revealing by attacking or a reaction firing, with an ambush bonus. *Still later:* Concealed / Revealed / Keen Senses as conditions that change vision (Smoke, Keen Eye, Blinded), and a per-combatant Stealth value.
+
+Nothing was built for these in 3B.3, but these choices kept the door open:
 - **Concealed / Revealed / Keen Senses** will be **conditions** (3B.4) that the 3C.1 vision computation reads (vision range modifiers, "can't be targeted unless revealed").
 - **Every targeting check goes through `CanTarget`** (A4), so "the caster must be able to see the target" is one more clause there.
 - **Planning-time validation stays in the Api**, which will know each player's vision after 3C.1. Rules shouldn't assume everyone sees everyone. It already doesn't. Keep it that way.

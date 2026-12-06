@@ -361,6 +361,8 @@ const fromParry = (n: number) => n === 0 ? '' : ` (+${n} Parry)`;
 const fromChanneling = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} Channeling)`;
 /** The part from attacking from higher ground (3M PR 6, SPRINT_3M M22): " (+2 high ground)"; nothing when there's none. */
 const fromHeight = (n: number) => n === 0 ? '' : ` (+${n} high ground)`;
+/** The part from attacking from hiding (3C PR 4, SPRINT_3C H6): " (+2 ambush)"; nothing when there's none. */
+const fromAmbush = (n: number) => n === 0 ? '' : ` (+${n} ambush)`;
 
 /**
  * "Zara Forge → Goblin 1: rolled 13 + 3 = 16 vs dodge 12, hit for 5 (Goblin 1 now 12 HP)." Parts that
@@ -370,7 +372,7 @@ export function attackDetail(name: string, a: AttackResult): string {
   const r = a.roll;
   const roll = r
     ? `rolled ${r.d20} + ${r.accuracy}${fromConditions(r.conditionAccuracy ?? 0)}${fromChanneling(r.channelingAccuracy ?? 0)}`
-      + `${fromHeight(r.heightAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
+      + `${fromHeight(r.heightAccuracy ?? 0)}${fromAmbush(r.ambushAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
       + ` vs dodge ${r.targetDodge}${fromConditions(r.conditionDodge ?? 0)}${fromChanneling(r.channelingDodge ?? 0)}${fromParry(r.reactionDodge ?? 0)}, `
     : '';
   // A shot into the fog (3C PR 2): only hit or miss.

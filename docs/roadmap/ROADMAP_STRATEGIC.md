@@ -187,7 +187,7 @@ Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, kno
 
 *Sprint plan: `SPRINT_3C.md` — four PRs (vision & planning fog → per-viewer playback → information sharing → hidden enemies & ambush); decisions V1–V14, S1–S8, H1–H10, A1–A3 locked 2026-12-06.*
 
-### 🟨 Slice 3C.1 — Vision Ranges & Fog of War
+### ✅ Slice 3C.1 — Vision Ranges & Fog of War
 
 *PR 1 (vision & planning fog) and PR 2 (per-viewer playback) are done: vision ranges, the shared vision rule, per-viewer planning and resolution payloads (enemies come and go mid-round, attacks from the fog are anonymous, prepared reactions stay private to their side), the GM fog toggle (on by default), and the Fog preset on the Night Camp map. Slice 3C.1 is complete.*
 
@@ -203,7 +203,9 @@ Delivers: When one player sees an enemy, that information can propagate to allie
 
 *Stat deferral impact:* this was Influence's only combat role (share range = Influence × 2). Without stats, the model must work on its own: a fixed share range, a `ShareRange` profile value, or a callout action/ability that costs AP. The callout option fits best with AP and abilities already in place. If Influence ever returns, its job has to be justified against whatever this slice ships.
 
-### ⬜ Slice 3C.3 — Hidden Enemies & Ambush
+### ✅ Slice 3C.3 — Hidden Enemies & Ambush
+
+*Done in PR 4 (`SPRINT_3C.md`, "What changed in PR 4"): a Hidden state (`encounter:{id}:hidden`) that enemies can't see or target even inside their vision, from presets (`"hidden": true`, with fog), the GM's Hidden checkbox or a 1-AP **Hide** ability (fails if an enemy sees you); spotting at the end of each tick (adjacent: automatic; else d20 + `Perception` ≥ 15; Scout 3, Skirmisher 1); revealing by attacking, putting a condition on an enemy or a reaction firing, with +2 to hit from hiding ("(+2 ambush)"); AI that waits in hiding and strikes, ignores Hidden heroes and hides when unseen. The **Ambush** Quick Battle is reworked on a new Woods map, and **Lurkers** lets the party set the ambush.*
 
 Delivers: Enemies can be hidden until they enter a player's vision range or attack. GM sets hidden state during encounter setup. Enables genuine ambush encounters with a surprise mechanic. Spotting checks, if any, use a `Perception` value on the combat profile.
 
@@ -291,7 +293,7 @@ Done        3B.5 Defeat & Incapacitation
 Done        3B.4 Conditions & Status Effects (3B.3 Abilities & Cooldowns done)
 Done        3B.6 Prepared Reactions & Opportunity Attacks
 Done        3M.1 Large Maps & Camera → 3M.2 Map Format, Walls & Buildings → 3M.5 Ley Points → 3M.3 Terrain Types → 3M.4 Elevation
-Next        3C.1 Vision & Fog → 3C.2 Info Sharing → 3C.3 Hidden Enemies
+Done        3C.1 Vision & Fog → 3C.2 Info Sharing → 3C.3 Hidden Enemies
 Decision    [optional: 4.2 Items as fixed loadouts] → Character Stats & Progression decision
 Later       3D.1–3D.4 Adaptive Encounters (incl. doors), remaining Phase 4, Phase 5 hardening
 ```
@@ -394,7 +396,7 @@ Phase 3A was the critical path and is done. The goal of 3B + 3M + 3C is one comp
 
 **3C.2** — As built: one hash per encounter, `encounter:{encounterId}:intel` (field = viewer key, `party` in `shared` mode or `user:{userId}` in `callout` mode; value = JSON list of last known enemy positions), instead of the planned `shared_intel:{encounterId}:{characterId}`; the active encounter gains `intelSharing`.
 
-**3C.3** — Add `isHidden: boolean` to monster combatant state.
+**3C.3** — As built: a set per encounter, `encounter:{encounterId}:hidden` (the Hidden combatants' ids, either side), instead of an `isHidden` field on monster state; staged monsters' JSON gains `hidden`.
 
 **3D.3** — New key `encounter:{encounterId}:ai_memory` — cross-round pattern tracking (focus target history, ability usage frequency per player).
 

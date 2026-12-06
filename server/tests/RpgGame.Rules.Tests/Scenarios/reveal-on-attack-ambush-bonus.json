@@ -1,0 +1,17 @@
+{
+  // SPRINT_3C H4, H6: an attack from hiding gets +2 to hit and reveals the attacker. The Goblin rolls 8: 8 + 2 = 10 meets the
+  // Hero's Dodge 10 (without the ambush bonus it would miss). It's revealed, so there's no spot check afterwards.
+  "description": "Ambush: an attack from hiding gets +2 to hit and reveals the attacker",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [5, 5] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 4], "hidden": true }
+  ],
+  "plans": { "Goblin": ["melee Hero"] },
+  "dice": [8, 5],
+  "expect": {
+    "hp": { "Hero": 15 },
+    "hidden": [],
+    "sightings": { "Hero": { "Goblin": ["t1 attack", "end of round"] } },
+    "events": [ "t1 Goblin melee Hero: hit 5 (+2 ambush)", "t1 Goblin reveals itself" ]
+  }
+}

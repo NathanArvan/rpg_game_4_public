@@ -59,6 +59,32 @@ public static class EnemyAi
                 .ToList(),
         };
         var byId = state.Combatants.ToDictionary(c => c.Id);
+
+        // Hidden enemies (3C.3, SPRINT_3C H8): the AI doesn't know they're there, so it plans as if they weren't (no target,
+        // no threat, no reason to Brace, no cell to walk around: the resolver blocks a walk that runs into one). Each AI team
+        // plans on its own view.
+        if (state.Combatants.Any(c => c.Hidden && !c.IsDefeated))
+        {
+            var teams = aiCombatantIds.Where(byId.ContainsKey).Select(id => byId[id].Team).Distinct().ToList();
+            if (teams.Count > 1)
+            {
+                var byTeam = teams.ToDictionary(t => t, t => PlanRound(state, teamById,
+                    aiCombatantIds.Where(id => byId.TryGetValue(id, out var c) && c.Team == t).ToList(), config));
+                var merged = new Dictionary<string, IReadOnlyList<PlannedAction>>();
+                foreach (var id in aiCombatantIds)
+                    if (byId.TryGetValue(id, out var c) && byTeam[c.Team].TryGetValue(id, out var q)) merged[id] = q;
+                return merged;
+            }
+            if (teams.Count == 1)
+            {
+                var team = teams[0];
+                state = state with
+                {
+                    Combatants = state.Combatants.Where(c => !c.Hidden || c.IsDefeated || (team.Length > 0 && c.Team == team)).ToList(),
+                };
+                byId = state.Combatants.ToDictionary(c => c.Id);
+            }
+        }
         var aiSet = aiCombatantIds.ToHashSet();
 
         // Cells held by anyone who won't be walking away this round, with the holder's team: everyone except AI
@@ -96,6 +122,14 @@ public static class EnemyAi
             if (self.Position is not { } from)
             {
                 plans[id] = [PlannedAction.Defend()];
+                continue;
+            }
+
+            // Spotted, with a ready Hide and no enemy seeing it (3C.3, SPRINT_3C H8): it slips back into hiding.
+            if (!self.Hidden && ChooseHide(state, self, from) is { } hide)
+            {
+                plans[id] = [PlannedAction.Ability(hide.Id)];
+                blockers[from] = self.Team;
                 continue;
             }
 
@@ -222,7 +256,50 @@ public static class EnemyAi
             plans[id] = Finish(queue, state, self, destination, config);
         }
 
+        // A Hidden AI combatant holds (3C.3, SPRINT_3C H8) until an enemy is within reach of an attack or a Charge: unless its
+        // queue strikes before it walks anywhere (a walk up would get it spotted at the end of that tick, H3), it plans
+        // nothing at all (an empty queue gives nothing away) and waits in hiding.
+        foreach (var id in plans.Keys.ToList())
+            if (byId[id].Hidden && !StrikesBeforeWalking(byId[id], plans[id]))
+                plans[id] = [];
+
         return plans;
+    }
+
+    /// <summary>The queue attacks an enemy before any plain move or Disengage (a Charge strikes as it moves).</summary>
+    private static bool StrikesBeforeWalking(CombatantState self, IReadOnlyList<PlannedAction> queue)
+    {
+        foreach (var action in queue)
+        {
+            if (action.Type is ActionType.Move or ActionType.Disengage) return false;
+            if (Strikes(self, action)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>An action that attacks an enemy, and so would reveal a Hidden combatant (SPRINT_3C H4).</summary>
+    private static bool Strikes(CombatantState self, PlannedAction action) => action.Type switch
+    {
+        ActionType.MeleeAttack or ActionType.RangedAttack => true,
+        ActionType.Ability => self.Profile.FindAbility(action.AbilityId) is { } a
+            && a.Activation == AbilityActivation.Active
+            && a.Targeting.Filter == TargetFilter.Enemy
+            && AllEffects(a).Any(e => e is AttackEffect or ApplyConditionEffect),
+        _ => false,
+    };
+
+    /// <summary>
+    /// A ready Hide (an ability with a <see cref="HideEffect"/>, SPRINT_3C H8) worth using: no standing enemy it knows of
+    /// sees <paramref name="from"/>, so it would work.
+    /// </summary>
+    private static AbilityDefinition? ChooseHide(EncounterState state, CombatantState self, GridPosition from)
+    {
+        var hide = self.Profile.Abilities.FirstOrDefault(a => a.Effects.OfType<HideEffect>().Any()
+            && Ready(state, self, a, self.Profile.MaxAp, from));
+        if (hide is null) return null;
+        bool seen = state.Combatants.Any(c => !c.IsDefeated && Relations.Between(self, c) == Relation.Enemy
+                                              && Vision.CombatantSees(state.Map, c, from));
+        return seen ? null : hide;
     }
 
     /// <summary>

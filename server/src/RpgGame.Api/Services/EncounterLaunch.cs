@@ -5,7 +5,8 @@ using RpgGame.Domain.Entities;
 namespace RpgGame.Api.Services;
 
 /// <summary>A combatant (with its combat profile already set) and the HP it starts the encounter on.</summary>
-internal sealed record CombatantStart(EncounterCombatant Combatant, int CurrentHp);
+/// <param name="Hidden">Starts the encounter Hidden from its enemies (3C.3, SPRINT_3C H2).</param>
+internal sealed record CombatantStart(EncounterCombatant Combatant, int CurrentHp, bool Hidden = false);
 
 /// <summary>
 /// The shared second half of starting an encounter, once its rows are saved: write the Redis live
@@ -44,15 +45,17 @@ internal static class EncounterLaunch
         foreach (var s in starts)
             await redisState.SeedCharacterLiveStateAsync(
                 EncounterStateLoader.HpKeyFor(s.Combatant), s.CurrentHp, s.Combatant.Profile?.ProfileId ?? "");
+        var hidden = starts.Where(s => s.Hidden).Select(s => s.Combatant.Id.ToString()).ToList();
+        if (hidden.Count > 0) await redisState.SetHiddenAsync(encounter.Id.ToString(), hidden); // 3C.3
 
-        var combatantDtos = starts.Select(s => CombatantDtos.Combatant(s.Combatant, s.CurrentHp)).ToList();
+        var combatantDtos = starts.Select(s => CombatantDtos.Combatant(s.Combatant, s.CurrentHp, s.Hidden)).ToList();
 
         var mapDto = MapDtoFor(map, mapName);
 
         var battleMap = map.ToBattleMap();
         var planningCombatantDtos = starts.Select(s => CombatantDtos.Planning(s.Combatant, s.CurrentHp,
             position: map.Positions.TryGetValue(s.Combatant.Id.ToString(), out var p) ? new RpgGame.Rules.GridPosition(p.X, p.Y) : null,
-            map: battleMap)).ToList();
+            map: battleMap, hidden: s.Hidden)).ToList();
 
         return new EncounterStartedResult(
             sessionId,

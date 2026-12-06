@@ -1,0 +1,16 @@
+{
+  // SPRINT_3C H3: every enemy that sees the Hidden one rolls, in combatant order, until one succeeds. The Scout (Perception 3)
+  // rolls 11 (14) and the Archer (Perception 0) rolls 14 (14): both fail, and the Goblin stays Hidden.
+  "description": "Spotting: two spotters both fall short and the enemy stays Hidden",
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 0], "perception": 3 },
+    { "id": "Archer", "side": "party", "at": [0, 2] },
+    { "id": "Goblin", "side": "enemy", "at": [4, 0], "hidden": true }
+  ],
+  "plans": { "Scout": ["defend"], "Archer": ["defend"] },
+  "dice": [11, 14],
+  "expect": {
+    "hidden": ["Goblin"],
+    "events": [ "t1 Scout fails to spot Goblin: 14 < 15", "t1 Archer fails to spot Goblin: 14 < 15" ]
+  }
+}

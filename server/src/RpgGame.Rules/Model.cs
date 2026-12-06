@@ -128,6 +128,12 @@ public sealed record CombatProfile(
     public int VisionRange { get; init; } = RulesConfig.DefaultVisionRange;
 
     /// <summary>
+    /// Bonus to spotting Hidden enemies (3C.3, SPRINT_3C H3, H7): a standing combatant that sees a Hidden enemy that isn't
+    /// adjacent spots it at the end of a tick when d20 + this ≥ <see cref="RulesConfig.SpotDifficulty"/>. 0 by default.
+    /// </summary>
+    public int Perception { get; init; }
+
+    /// <summary>
     /// The combatant's ley affinities (3M.5, SPRINT_3M M17): what Channeling a ley cell does for it. Full definitions, copied
     /// in when the combatant was created. None = ley energy does nothing for it.
     /// </summary>
@@ -144,7 +150,7 @@ public sealed record CombatProfile(
         && MeleeAccuracy == other.MeleeAccuracy && RangedAccuracy == other.RangedAccuracy
         && Dodge == other.Dodge && BaseDamage == other.BaseDamage && MaxAp == other.MaxAp
         && CanBeDowned == other.CanBeDowned && ConditionResist == other.ConditionResist
-        && OpportunityAttacks == other.OpportunityAttacks && VisionRange == other.VisionRange
+        && OpportunityAttacks == other.OpportunityAttacks && VisionRange == other.VisionRange && Perception == other.Perception
         && Abilities.SequenceEqual(other.Abilities) && Affinities.SequenceEqual(other.Affinities);
 
     public override int GetHashCode() =>
@@ -192,6 +198,14 @@ public sealed record CombatantState(
     /// </summary>
     public IReadOnlyList<ActiveCondition> Conditions { get; init; } = [];
 
+    /// <summary>
+    /// Hidden from its enemies (3C.3, SPRINT_3C H1): they don't see it even inside their vision, can't target it, and it
+    /// provokes no reactions from them, until it's spotted (<see cref="TickOutcome.Spotted"/>) or reveals itself by attacking
+    /// (<see cref="TickOutcome.Revealed"/>). Its own side sees it. A state, not a condition: it's secret and ends on events.
+    /// Falling clears it (a body is in plain sight).
+    /// </summary>
+    public bool Hidden { get; init; }
+
     /// <summary>Whether this condition is on the combatant.</summary>
     public bool HasCondition(string conditionId) => Conditions.Any(c => c.Id == conditionId);
 
@@ -202,7 +216,7 @@ public sealed record CombatantState(
         && Id == other.Id && Name == other.Name && Hp == other.Hp
         && Equals(Profile, other.Profile) && Position == other.Position
         && Status == other.Status && BleedoutRoundsLeft == other.BleedoutRoundsLeft
-        && Team == other.Team
+        && Team == other.Team && Hidden == other.Hidden
         && Cooldowns.Count == other.Cooldowns.Count
         && Cooldowns.All(kv => other.Cooldowns.TryGetValue(kv.Key, out var v) && v == kv.Value)
         && Conditions.SequenceEqual(other.Conditions);

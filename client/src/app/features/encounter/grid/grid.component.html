@@ -64,6 +64,7 @@
           [class.picked-token]="pickNumber(token.combatant) !== null"
           [class.fog-token]="token.fog"
           [class.ghost-token]="token.ghost"
+          [class.hidden-token]="shownHidden(token.combatant)"
           [attr.data-testid]="token.ghost ? 'ghost-token' : null"
           [title]="token.ghost ? token.combatant.characterName + ' — last seen here' : tokenTitle(token.combatant)"
           (click)="onTokenClick(token)"
@@ -145,6 +146,7 @@
           [disabled]="lockedIn"
           [leyCell]="queueEndLeyCell"
           [leyKnown]="true"
+          [hideWatchers]="hideWatchers"
           (toggle)="toggleAbility($event)"></app-ability-bar>
         <button
           class="action-btn"

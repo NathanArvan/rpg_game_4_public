@@ -164,7 +164,7 @@ public sealed class AbilityCatalog
             if (aspect is not null && !Aspects.Contains(aspect)) Fail($"channeled 'aspect' '{ch.Aspect}' isn't an aspect ({string.Join(", ", RulesConfig.Aspects)})");
             if (ch.Effects is not { Count: > 0 }) Fail("channeled 'effects' must list at least one effect");
             var extra = ch.Effects!.Select((e, i) => ValidateEffect(e, $"channeled effect {i + 1}", Fail, conditions, attacks)).ToList();
-            if (extra.FirstOrDefault(e => e.Kind is "move" or "modify_incoming" or "redirect") is { } bad)
+            if (extra.FirstOrDefault(e => e.Kind is "move" or "modify_incoming" or "redirect" or "hide") is { } bad)
                 Fail($"a \"{bad.Kind}\" effect can't be channeled");
             channeled = new AbilityChanneledValues { MinPower = ch.MinPower!.Value, Aspect = aspect, Effects = extra };
         }
@@ -172,6 +172,8 @@ public sealed class AbilityCatalog
         if (filter == "enemy" && all.Any(e => e.Kind == "heal")) Fail("a heal can't target enemies (use an \"ally\" or \"any\" filter)");
         if (self && filter != "ally") Fail("a \"self\" ability doesn't take a target 'filter'");
         if (self && all.Any(e => e.Kind == "attack")) Fail("a \"self\" ability can't attack (it would hit its caster)");
+        if (!self && effects.Any(e => e.Kind == "hide")) Fail("a \"hide\" effect needs a \"self\" target kind (3C.3)");
+        if (prepared && effects.Any(e => e.Kind == "hide")) Fail("a prepared ability can't hide");
         if (prepared && trigger is not null && TriggerEffect.GetValueOrDefault(trigger.Kind) is { } wanted)
         {
             if (effects.FirstOrDefault(e => e.Kind != wanted) is { } other)
@@ -325,8 +327,10 @@ public sealed class AbilityCatalog
                 return new AbilityEffectValues { Kind = "modify_incoming", Dodge = e.Dodge!.Value };
             case "redirect":
                 return new AbilityEffectValues { Kind = "redirect" };
+            case "hide":
+                return new AbilityEffectValues { Kind = "hide" };
             default:
-                fail($"{which}: unknown effect kind '{e.Kind}' (supported: \"attack\", \"heal\", \"move\", \"apply_condition\", \"modify_incoming\", \"redirect\")");
+                fail($"{which}: unknown effect kind '{e.Kind}' (supported: \"attack\", \"heal\", \"move\", \"apply_condition\", \"modify_incoming\", \"redirect\", \"hide\")");
                 return null!;
         }
     }
@@ -466,6 +470,7 @@ internal static class AbilityMapping
             e.RequiresHit),
         "modify_incoming" => new ModifyIncomingEffect(e.Dodge),
         "redirect" => new RedirectEffect(),
+        "hide" => new HideEffect(),
         _ => throw new InvalidDataException($"Unknown ability effect kind '{e.Kind}'."),
     };
 

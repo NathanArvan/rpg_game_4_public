@@ -92,7 +92,43 @@ public record TickResult(
     IReadOnlyList<ReactionResult>? Reactions = null,
     IReadOnlyList<WatchingResult>? Watching = null,
     IReadOnlyList<SightingDto>? Sightings = null,
-    IReadOnlyList<CallOutResult>? CallOuts = null);
+    IReadOnlyList<CallOutResult>? CallOuts = null,
+    IReadOnlyList<HideResult>? Hides = null,
+    IReadOnlyList<RevealedResult>? Revealed = null,
+    IReadOnlyList<SpottedResult>? Spotted = null);
+
+/// <summary>A Hide attempt (3C PR 4, SPRINT_3C H2), in the Effects phase. Null lists when there were none.</summary>
+/// <param name="SeenById">The enemy that saw the hider (it failed), or null when it worked or the viewer doesn't know who.</param>
+public record HideResult(
+    string CombatantId,
+    string CombatantName,
+    bool Success,
+    string? SeenById,
+    string? SeenByName,
+    string FeedText);
+
+/// <summary>
+/// A Hidden combatant giving itself away (3C PR 4, SPRINT_3C H4) by attacking, putting a condition on an enemy, or a
+/// prepared reaction firing: "Goblin Lurker springs from hiding!".
+/// </summary>
+/// <param name="Step">The movement step of the reaction that revealed it (from 1), or 0 for the Attack / Effects phase.</param>
+public record RevealedResult(string CombatantId, string CombatantName, int Step, string FeedText);
+
+/// <summary>
+/// A Hidden combatant spotted at the end of a tick (3C PR 4, SPRINT_3C H3): "Kestrel spots Goblin Lurker!". From the
+/// next tick on it's visible to the spotter's whole side.
+/// </summary>
+/// <param name="SpotterId">Who spotted it; null when the viewer doesn't know (the Hidden side's view of an unseen spotter).</param>
+/// <param name="Roll">The d20 (null for an automatic spot by an adjacent enemy); the check is d20 + Perception ≥ 15.</param>
+public record SpottedResult(
+    string HiddenId,
+    string HiddenName,
+    string? SpotterId,
+    string? SpotterName,
+    int? Roll,
+    int Perception,
+    bool Automatic,
+    string FeedText);
 
 /// <summary>
 /// A Call Out (3C.2, SPRINT_3C S2): what the caller saw at the tick's Attack-phase moment, reported to every ally. Resolves
@@ -254,6 +290,7 @@ public record AttackResult(
 /// <param name="ConditionDodge">The part of <paramref name="TargetDodge"/> from the target's conditions (3B.4).</param>
 /// <param name="ReactionDodge">The part of <paramref name="TargetDodge"/> from a prepared reaction such as Parry (3B.6 PR 3; 0 until then).</param>
 /// <param name="HeightAccuracy">The part of <paramref name="Accuracy"/> from attacking from higher ground (3M PR 6): 2 or 0.</param>
+/// <param name="AmbushAccuracy">The part of <paramref name="Accuracy"/> from attacking from hiding (3C PR 4): 2 or 0.</param>
 public record AttackRollDto(
     int D20,
     int Accuracy,
@@ -263,7 +300,8 @@ public record AttackRollDto(
     int ReactionDodge = 0,
     int ChannelingAccuracy = 0,
     int ChannelingDodge = 0,
-    int HeightAccuracy = 0);
+    int HeightAccuracy = 0,
+    int AmbushAccuracy = 0);
 
 /// <param name="TargetCombatantId">Stabilize: who was being stabilized.</param>
 /// <param name="WastedReason">Stabilize: why it did nothing ("target_not_downed", "out_of_melee_reach", …), or null.</param>

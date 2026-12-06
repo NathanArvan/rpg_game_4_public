@@ -227,7 +227,7 @@ describe('GameHubService', () => {
       ['startQuickBattle', () => hub.startQuickBattle('skirmish'), 'StartQuickBattle', ['skirmish']],
       ['lockIn', () => hub.lockIn('ABC123'), 'LockIn', ['ABC123']],
       ['forceResolve', () => hub.forceResolve('ABC123'), 'ForceResolve', ['ABC123']],
-      ['addMonster', () => hub.addMonster('ABC123', 'Goblin', true), 'AddMonster', ['ABC123', 'Goblin', true, null]],
+      ['addMonster', () => hub.addMonster('ABC123', 'Goblin', true), 'AddMonster', ['ABC123', 'Goblin', true, null, false]],
       ['planEnemyAction', () => hub.planEnemyAction('ABC123', 'm1', queue), 'PlanEnemyAction', ['ABC123', 'm1', queue]],
       ['lockInEnemies', () => hub.lockInEnemies('ABC123'), 'LockInEnemies', ['ABC123']],
     ];

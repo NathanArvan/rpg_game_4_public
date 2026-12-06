@@ -1,0 +1,18 @@
+{
+  // SPRINT_3C H2, H5: Hide out of sight works from the Effects phase of its tick. The Goblin (vision 4) planned to shoot the
+  // Scout in tick 2, but by then the Scout is Hidden: wasted, target_hidden. The Goblin never sees the Scout's cell, so there's
+  // no spot check.
+  "description": "Hide: hidden in tick 1, a shot planned for tick 2 is wasted",
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 0], "abilities": ["hide"] },
+    { "id": "Goblin", "side": "enemy", "at": [10, 0], "vision": 4 }
+  ],
+  "plans": { "Scout": ["ability hide"], "Goblin": ["defend", "ranged Scout"] },
+  "dice": [],
+  "expect": {
+    "hidden": ["Scout"],
+    "seen": { "party": [], "enemy": [] },
+    "wasted": [ { "tick": 2, "attacker": "Goblin" } ],
+    "events": [ "t1 Scout hides", "t2 Goblin ranged Scout: wasted target_hidden" ]
+  }
+}

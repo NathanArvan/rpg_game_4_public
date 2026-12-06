@@ -43,4 +43,8 @@ public sealed record PresetCombatant(
     int X,
     int Y,
     bool IsAiControlled,
-    int? StartHp = null);
+    int? StartHp = null)
+{
+    /// <summary>Starts the battle Hidden from its enemies (3C.3, SPRINT_3C H2): the preset's <c>"hidden": true</c>.</summary>
+    public bool Hidden { get; init; }
+}

@@ -1,0 +1,18 @@
+{
+  // SPRINT_3C H5: auto targets skip Hidden enemies. The Bruiser Cleaves; of the two goblins next to it only the one it knows
+  // about is hit. At the end of the tick the Bruiser, adjacent, spots the Lurker automatically (H3).
+  "description": "Hidden: Cleave skips a Hidden enemy next to it, which is then spotted (adjacent)",
+  "combatants": [
+    { "id": "Bruiser", "side": "party", "at": [5, 5], "abilities": ["cleave"] },
+    { "id": "Goblin",  "side": "enemy", "at": [6, 5] },
+    { "id": "Lurker",  "side": "enemy", "at": [5, 4], "hidden": true }
+  ],
+  "plans": { "Bruiser": ["ability cleave"] },
+  "dice": [15, 4],
+  "expect": {
+    "hp": { "Goblin": 16, "Lurker": 20 },
+    "abilityUses": [ { "tick": 1, "id": "Bruiser", "ability": "cleave", "targets": ["Goblin"] } ],
+    "hidden": [],
+    "events": [ "t1 Bruiser cleave Goblin: hit 4", "t1 Lurker spotted by Bruiser (adjacent)" ]
+  }
+}

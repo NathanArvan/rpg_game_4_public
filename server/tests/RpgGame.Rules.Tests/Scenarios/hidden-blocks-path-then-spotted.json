@@ -1,0 +1,17 @@
+{
+  // SPRINT_3C H5: a Hidden combatant still holds its cell. The Hero's path doesn't know the Goblin is there, so it runs into
+  // it and is blocked (B1); now adjacent, the Hero spots it at the end of the tick.
+  "description": "Hidden: a mover walks into a Hidden enemy, is blocked, and spots it",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [3, 0] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 0], "hidden": true }
+  ],
+  "plans": { "Hero": ["move 7,0"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [4, 0] },
+    "paths": { "Hero": [[3, 0], [4, 0]] },
+    "hidden": [],
+    "events": [ "t1 Hero moves to 4,0 (blocked by Goblin)", "t1 Goblin spotted by Hero (adjacent)" ]
+  }
+}

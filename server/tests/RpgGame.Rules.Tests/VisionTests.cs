@@ -86,6 +86,20 @@ public class VisionTests
     }
 
     [Fact]
+    public void SeenBy_SkipsHiddenEnemies_EvenInsideVision()
+    {
+        // SPRINT_3C H1: a Hidden enemy isn't seen, however close; its own side still sees it.
+        var state = new EncounterState(10, 3, [
+            Hero("a", 0, 0, vision: 8),
+            Goblin("visible", 2, 0),
+            Goblin("lurker", 1, 1) with { Hidden = true },
+        ]);
+
+        Assert.Equal(["visible"], Vision.SeenBy(state, ["a"]));
+        Assert.Equal(["a"], Vision.SeenBy(state, ["visible"]));
+    }
+
+    [Fact]
     public void SeenBy_DownedSourceSeesOnlyAdjacent_DeadSeesNothing()
     {
         var state = new EncounterState(10, 3, [

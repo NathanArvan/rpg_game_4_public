@@ -1,0 +1,17 @@
+{
+  // SPRINT_3C H8: the AI ignores enemies Hidden from it. The Goblin goes for the Squire, though the Hidden Hero is nearer.
+  // The Goblin (vision 4) never sees the Hero's cell, so there's no spot check.
+  "description": "AI: a Hidden hero isn't a target",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [3, 5], "hidden": true },
+    { "id": "Squire", "side": "party", "at": [10, 5] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 5], "vision": 4 }
+  ],
+  "plans": { "Goblin": ["ai"] },
+  "dice": [15, 4],
+  "expect": {
+    "plans": { "Goblin": ["move 9,5", "melee Squire"] },
+    "hp": { "Squire": 16 },
+    "hidden": ["Hero"]
+  }
+}

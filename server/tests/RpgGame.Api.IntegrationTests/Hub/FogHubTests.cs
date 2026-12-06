@@ -29,7 +29,9 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
     }
 
     /// <summary>GM campaign + session, a player with a skirmisher (vision 8), two AI goblins, then a fogged encounter on it-fog.</summary>
-    private async Task<(string JoinCode, Dictionary<string, string> Ids)> StartFoggedEncounterAsync(bool fog = true, bool ai = true)
+    /// <param name="nearHidden">Stage the near goblin Hidden (3C PR 4).</param>
+    private async Task<(string JoinCode, Dictionary<string, string> Ids)> StartFoggedEncounterAsync(
+        bool fog = true, bool ai = true, bool nearHidden = false)
     {
         using var gmHttp = _gm.Http(api);
         var campaign = await (await gmHttp.PostAsJsonAsync("/api/campaigns", new CreateCampaignRequest("Fog IT")))
@@ -44,8 +46,8 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
 
         await _gm.InvokeAsync(Methods.JoinSession, session!.JoinCode, "GM", null);
         await _player.InvokeAsync(Methods.JoinSession, session.JoinCode, "Mira's player", character!.Id.ToString());
-        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Near Goblin", ai, "grunt");
-        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Far Goblin", ai, "grunt");
+        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Near Goblin", ai, "grunt", nearHidden);
+        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Far Goblin", ai, "grunt", false);
         await _gm.InvokeAsync(Methods.StartEncounter, session.JoinCode, "it-fog", fog, null);
 
         var gmStarted = await _gm.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
@@ -169,6 +171,33 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
         Assert.Contains(sinceStart, e => e.Name == Events.ResolutionCompleted);
         Assert.DoesNotContain(sinceStart, e => e.Payload.GetRawText().Contains(ids["Far Goblin"]) || e.Payload.GetRawText().Contains("Far Goblin"));
 
+        ContractShape.AssertEventsMatch(_gm.Events);
+        ContractShape.AssertEventsMatch(_player.Events);
+    }
+
+    [Fact]
+    public async Task A_hidden_monster_is_sent_only_to_the_GM_even_inside_the_players_vision()
+    {
+        // 3C PR 4 (SPRINT_3C H2, H10): the near goblin stands 4 cells from Mira (vision 8) but is Hidden.
+        var (joinCode, ids) = await StartFoggedEncounterAsync(ai: false, nearHidden: true);
+
+        // Staged Hidden: the lobby announcement went to the GM only.
+        Assert.DoesNotContain(_player.All<MonsterAddedPayload>(Events.MonsterAdded), m => m.Monster.CharacterName == "Near Goblin");
+        Assert.True(_gm.All<MonsterAddedPayload>(Events.MonsterAdded).Single(m => m.Monster.CharacterName == "Near Goblin").Monster.IsHidden);
+
+        var gmStarted = _gm.All<EncounterStartedPayload>(Events.EncounterStarted).Single();
+        Assert.True(gmStarted.Combatants.Single(c => c.CharacterName == "Near Goblin").IsHidden);
+        var playerStarted = await _player.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
+        Assert.Equal(["Mira"], playerStarted.Combatants.Select(c => c.CharacterName));
+        var playerPlanning = await _player.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted);
+        Assert.Equal(["Mira"], playerPlanning.Combatants.Select(c => c.CharacterName));
+
+        await _player.InvokeAsync(Methods.PlanAction, joinCode,
+            new PlannedActionArray([new PlannedActionEntry("ranged_attack", null, ids["Near Goblin"])]), null);
+        Assert.Equal("Unknown target.", (await _player.NextAsync<ActionRejectedPayload>(Events.ActionRejected)).Reason);
+
+        var sinceStart = _player.Events.SkipWhile(e => e.Name != Events.EncounterStarted).ToList();
+        Assert.DoesNotContain(sinceStart, e => e.Payload.GetRawText().Contains(ids["Near Goblin"]));
         ContractShape.AssertEventsMatch(_gm.Events);
         ContractShape.AssertEventsMatch(_player.Events);
     }

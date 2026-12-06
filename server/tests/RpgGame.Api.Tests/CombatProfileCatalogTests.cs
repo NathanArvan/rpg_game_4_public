@@ -69,6 +69,18 @@ public class CombatProfileCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ShippedProfiles_HavePerception_FromTheSprintDoc()
+    {
+        // SPRINT_3C H7: Scout 3, Skirmisher 1, everyone else 0 (stored as null so older rows read the same).
+        var stored = TestProfiles.Catalog.All.ToDictionary(p => p.Id, p => p.Snapshot());
+        Assert.Equal(3, stored["scout"].Perception);
+        Assert.Equal(1, stored["skirmisher"].Perception);
+        Assert.Null(stored["bruiser"].Perception);
+        Assert.Equal(3, CombatProfileMapping.ToRules(stored["scout"]).Perception);
+        Assert.Equal(0, CombatProfileMapping.ToRules(stored["grunt"]).Perception);
+    }
+
+    [Fact]
     public void StoredProfileWithoutVisionRange_SeesTheDefault8()
     {
         var stored = TestProfiles.Catalog.Find("scout")!.Snapshot();

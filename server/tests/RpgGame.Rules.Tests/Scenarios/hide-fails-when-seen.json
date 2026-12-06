@@ -1,0 +1,16 @@
+{
+  // SPRINT_3C H2: Hide is wasted when a standing enemy sees the hider as it resolves. The Goblin, 3 cells away, sees the Scout.
+  // The cooldown starts anyway.
+  "description": "Hide: you can't hide in plain sight",
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 0], "abilities": ["hide"] },
+    { "id": "Goblin", "side": "enemy", "at": [3, 0] }
+  ],
+  "plans": { "Scout": ["ability hide"] },
+  "dice": [],
+  "expect": {
+    "hidden": [],
+    "cooldowns": { "Scout": { "hide": 2 } },
+    "events": [ "t1 Scout uses hide (seen)", "t1 Scout can't hide: seen by Goblin" ]
+  }
+}
