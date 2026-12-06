@@ -1,8 +1,8 @@
 # Sprint — Phase 3C: Per-Player Hidden Information
 
-> **Purpose:** Implementation guide for Phase 3C (slices 3C.1, 3C.2, 3C.3). Hand this to Claude Code alongside `CLAUDE.md`. Like `SPRINT_3M.md`, this doc covers a whole **phase**: the three slices share one vision rule, one way of working out who saw what during a round, and one per-viewer delivery path, and each slice builds on the one before it. The decisions are below: V1–V14 for vision and fog, S1–S8 for information sharing, H1–H10 for hidden enemies, A1–A3 for all slices. **None are locked yet.** Each one is written as a recommendation. Settle the ones marked **to confirm** before the PR that needs them, then treat them as locked and note any change made during implementation here, as the earlier sprint docs did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3C). The pillar itself is in `GAME_DESIGN.md` ("Per-Player Hidden Information"). Hooks left for this phase are in `ABILITIES.md` ("Perception and concealment"), `ELEVATION.md` §6 (vision and high ground), `LEY_LINES.md` L17 (enemies' affinities) and `SPRINT_3B6.md` (hiding enemy prepared reactions).
+> **Purpose:** Implementation guide for Phase 3C (slices 3C.1, 3C.2, 3C.3). Hand this to Claude Code alongside `CLAUDE.md`. Like `SPRINT_3M.md`, this doc covers a whole **phase**: the three slices share one vision rule, one way of working out who saw what during a round, and one per-viewer delivery path, and each slice builds on the one before it. The decisions are below: V1–V14 for vision and fog, S1–S8 for information sharing, H1–H10 for hidden enemies, A1–A3 for all slices. They are all locked (2026-12-06): treat them as settled and note any change made during implementation here, as the earlier sprint docs did. For the high-level plan see `ROADMAP_STRATEGIC.md` (Phase 3C). The pillar itself is in `GAME_DESIGN.md` ("Per-Player Hidden Information"). Hooks left for this phase are in `ABILITIES.md` ("Perception and concealment"), `ELEVATION.md` §6 (vision and high ground), `LEY_LINES.md` L17 (enemies' affinities) and `SPRINT_3B6.md` (hiding enemy prepared reactions).
 >
-> **Status:** ⬜ Not started. Draft 2026-12-06. All decisions are proposals.
+> **Status:** ⬜ Not started. All decisions locked 2026-12-06: the eight that had real alternatives (V1 downed sight, V2 high ground and vision, V5 fog setting, S1 sharing model, S4 ghost expiry, S8 how to test callout, H3 spot difficulty, H6 ambush bonus) were chosen explicitly, as recommended; the rest were accepted as written.
 >
 > **Goal:** Each player's screen shows only what their characters can perceive. Every combatant has a **vision range**. Cells beyond it, or out of line of sight (walls, thickets, higher ground: the 3M function), are fogged. Enemies in the fog aren't drawn, and the server never sends them. Different players see different parts of the battle, during planning and during playback. An enemy can walk out of the fog, strike, and vanish again. Allies can **share what they see**, automatically or by spending AP on a **Call Out**, and what you no longer see stays on the map as a fading **last known position**. Enemies can also be **hidden**: invisible even inside your vision until someone spots them or they attack, which makes real ambushes possible. The GM always sees everything. Each piece can be tried in a new Quick Battle, and 3C.2 in a two-player session.
 
@@ -33,7 +33,7 @@
 
 ## Decisions
 
-Nothing below is locked. **Recommended** marks the option this doc builds on. **To confirm** marks the decisions with real alternatives, which should be settled before their PR.
+All decisions are locked (2026-12-06). ✅ **Decided** marks the ones chosen explicitly (each as this doc recommended); the rest were accepted as written.
 
 ### Vision & fog of war (3C.1)
 
@@ -43,13 +43,13 @@ Nothing below is locked. **Recommended** marks the option this doc builds on. **
 - **A player sees what their own characters see.** A viewer is a **user**, not a character: someone controlling several characters (Quick Battle, or a player with two heroes) sees the union of their characters' sight. In 3C.2 sharing can widen this to the whole party (S1).
 - **Allies are always visible to each other** (position, HP, conditions, status) for the whole phase. Only **enemies** can be fogged. *Why:* the party knows where its own members are and how they're doing; hiding allies would make the pillar's "even ally status can differ" true but adds a lot of UI for little tactics. Revisit if a campaign setting wants it.
 - **Quick Battle's user is a party viewer.** Quick Battle makes its user the campaign's GM (`QuickBattleService`), so the server must not treat that membership as "sees everything". The viewer role comes from the encounter: a Quick Battle encounter has no GM viewer. (The client already shows the player view there: `isGm` is false.)
-- **Who gives sight:** standing characters see with their full vision. **Downed and Stable characters see only adjacent cells** (vision 1: they're on the ground but can still see who stands over them, which matters for rescues). The dead see nothing. **To confirm** (alternative: the downed see nothing at all).
+- **Who gives sight:** standing characters see with their full vision. **Downed and Stable characters see only adjacent cells** (vision 1: they're on the ground but can still see who stands over them, which matters for rescues). The dead see nothing. ✅ Decided (rejected alternative: the downed see nothing at all).
 
 #### V2. The vision rule
 
 Viewer V at cell `a` sees cell `b` when:
 
-1. `b` is within V's **vision range** of `a` (Chebyshev, like every range in the game), plus the **height bonus**: +1 for each level `a` is above `b`, at most +3 (`Elevation.RangeBonus`, the same bonus ranged attacks get, `ELEVATION.md` §5.6). **To confirm:** `ELEVATION.md` left "does high ground extend vision?" to this sprint. Recommended: yes, reusing the range bonus, so climbing a tower is a reason to scout.
+1. `b` is within V's **vision range** of `a` (Chebyshev, like every range in the game), plus the **height bonus**: +1 for each level `a` is above `b`, at most +3 (`Elevation.RangeBonus`, the same bonus ranged attacks get, `ELEVATION.md` §5.6). ✅ Decided: `ELEVATION.md` left "does high ground extend vision?" to this sprint. Yes, reusing the range bonus, so climbing a tower is a reason to scout.
 2. **and** `LineOfSight.Clear(map, a, b)` (3M PR 3/6: walls, thickets and taller cells block; combatants never do).
 
 A viewer always sees its own cell, and an adjacent cell unless line of sight between them is blocked (two wall corners). It's one function, `Vision.Sees(map, from, visionRange, to)` in a new `Vision.cs`, used everywhere (server and client twin). It doesn't take combatants, so it's cheap and easy to test.
@@ -58,7 +58,7 @@ Effective vision range: `CombatProfile.VisionRange`, through `ConditionMath` lik
 
 #### V3. Vision range values
 
-A new profile value **`VisionRange`** (cells, 1–20), `visionRange` in `profiles.json`, `vision` as a battle-preset override. Proposed numbers (tune in playtesting):
+A new profile value **`VisionRange`** (cells, 1–20), `visionRange` in `profiles.json`, `vision` as a battle-preset override. Starting numbers (retune after playtesting):
 
 | Profile | Vision |
 |---|---|
@@ -78,7 +78,7 @@ Stored on `CombatProfileValues.VisionRange` (`int?`, null = the default 8, so ol
 - **This drops the roadmap's `visibility:{encounterId}:{characterId}` Redis key.** Visible cells can be recomputed from positions at any time and reveal nothing secret, so there's nothing to store. `MapDto.FogOfWar` (unused since Phase 2) is removed.
 - **Fog drawing:** cells nobody in your view sees get a dark overlay on the canvas (`map-render.ts`); terrain and ley glow stay readable underneath. There's no "explored" state: the map is public, so there's nothing to discover.
 
-#### V5. Fog is an encounter setting **(to confirm)**
+#### V5. Fog is an encounter setting ✅ Decided
 
 - `Encounter.FogOfWar` (bool, migration `AddFogOfWar`) and `fogOfWar` in the Redis active encounter.
 - **GM encounters:** a "Fog of war" checkbox next to the map picker; `StartEncounter(joinCode, mapId, fogOfWar)`. Default **off in PR 1** (planning is filtered but playback isn't yet), **on from PR 2**.
@@ -171,9 +171,9 @@ The AI keeps planning from every position in 3C. The roadmap puts "target only w
 
 ### Information sharing (3C.2)
 
-#### S1. Sharing model: an encounter setting **(to confirm)**
+#### S1. Sharing model: an encounter setting ✅ Decided
 
-The roadmap's open decision: auto-share within range, manual callout costing AP, or full share. Recommended: an encounter setting **`intelSharing`** with two modes:
+The roadmap's open decision: auto-share within range, manual callout costing AP, or full share. Decided: an encounter setting **`intelSharing`** with two modes:
 
 - **`shared`** (default): every party viewer sees what any party member sees. The party fights as one picture, which is how Quick Battle already feels (one user, every character). Fog still hides what *nobody* sees.
 - **`callout`**: each player sees only their own characters' sight (V1), plus what allies **Call Out** (S2). Communication costs AP, so the scout's information is worth something only if they spend time sharing it.
@@ -188,7 +188,7 @@ GM toggle next to "Fog of war" (only with fog on), preset field `"intel": "share
 - It resolves in its tick's **Effects phase**: everything the caller sees at that tick's Attack-phase moment (V6) is **reported to every ally**, wherever they are (no range: no Influence to lean on). A report is, per enemy, its name, cell, status and the round and tick.
 - Stunned blocks it like any action. It never reveals a Hidden enemy the caller hasn't spotted (H1).
 - **Feed:** to allies, "Kestrel calls out: Goblin Archer at (14, 3), Ogre at (12, 6)". To enemies who see the caller: "Kestrel shouts a warning". The AI never calls out (its side sees everything, V13).
-- *Alternative:* an ability rather than a basic action (only some profiles have it). Recommended as a basic action, like Stabilize: everyone can talk.
+- *Alternative:* an ability rather than a basic action (only some profiles have it). Chosen: a basic action, like Stabilize: everyone can talk.
 
 #### S3. The AI doesn't use intel
 
@@ -199,7 +199,7 @@ Nothing changes for the AI until 3D.1.
 Each party viewer keeps a list of **last known enemy positions**: `{ combatantId, name, cell, round, tick, source: "seen" | "reported", reporterName? }`.
 
 - When an enemy leaves your sight (V6, end of its last seen moment), its ghost stays where you last saw it: a dashed, faded token, "Last seen round 3". A reported enemy's ghost says "Reported by Kestrel, round 3".
-- A ghost goes away when you see that enemy again (anywhere), when you see its cell empty, when you learn it died, or after `RulesConfig.IntelExpiryRounds` (3) rounds. **To confirm** the expiry.
+- A ghost goes away when you see that enemy again (anywhere), when you see its cell empty, when you learn it died, or after `RulesConfig.IntelExpiryRounds` (3) rounds. ✅ Decided (3 rounds).
 - Fresh sightings are normal tokens; ghosts are clearly not. In `shared` mode the whole party shares one list.
 
 #### S5. Planning against intel
@@ -214,9 +214,9 @@ New Redis hash **`encounter:{encounterId}:intel`**: field = viewer key (`user:{u
 
 `PlanningPhaseStarted` gains **`Intel[]`** (per viewer: that viewer's ghosts); `ResolutionPayload` gains **`CallOuts[]`** (`{ callerId, callerName, tick, reported: [{ combatantId, name, cell, status }], feedText }`), redacted per viewer like the rest (only allies see what was reported).
 
-#### S8. How to try it **(to confirm)**
+#### S8. How to try it ✅ Decided
 
-Quick Battle can't show `callout` mode: its one user sees all their characters. Recommended: test 3C.2 in a GM + two-player session (the manual smoke test and a two-context E2E, like `combat-loop.spec.ts`). *Alternative:* a Quick Battle option where the view follows the **selected** character only, so one person can rehearse callouts. It's client-side over data the server already sent (fine in a single-player battle), but it's extra UI; add it only if two-browser testing proves too slow.
+Quick Battle can't show `callout` mode: its one user sees all their characters. Decided: test 3C.2 in a GM + two-player session (the manual smoke test and a two-context E2E, like `combat-loop.spec.ts`). *Alternative:* a Quick Battle option where the view follows the **selected** character only, so one person can rehearse callouts. It's client-side over data the server already sent (fine in a single-player battle), but it's extra UI; add it only if two-browser testing proves too slow.
 
 ### Hidden enemies & ambush (3C.3)
 
@@ -236,7 +236,7 @@ Quick Battle can't show `callout` mode: its one user sees all their characters. 
 
 - At the **end of each tick** (after the Effects phase), each Hidden combatant is checked against each standing enemy that would see it (`Vision.Sees`):
   - **adjacent** → spotted automatically;
-  - otherwise **d20 + Perception ≥ `RulesConfig.SpotDifficulty`** (15). **To confirm** the number.
+  - otherwise **d20 + Perception ≥ `RulesConfig.SpotDifficulty`** (15). ✅ Decided (15).
 - Order: hidden combatants in combatant order, spotters in combatant order; the first success spots it and the rest aren't rolled.
 - **Dice are rolled only when there's a Hidden combatant and a candidate spotter**, so no existing dice sequence changes (as with `ConditionResist`, `SPRINT_3B4.md` C9). Document the order in `Scenarios/README.md`.
 - Reported in `TickOutcome.Spotted` (`{ hiddenId, spotterId, roll?, automatic }`). Feed: "Kestrel spots Goblin 3!".
@@ -256,11 +256,11 @@ A Hidden combatant reveals itself when **its attack or enemy-targeting ability r
 
 - An attack made while Hidden gets **+2 to hit** (`RulesConfig.AmbushAccuracy`), reported as `AttackRoll.AmbushAccuracy` and "(+2 ambush)" in the feed and the timeline, like `HeightAccuracy`. The target's attack triggers (Parry, Intercept) don't fire against it.
 - **No surprise round.** Simultaneous planning already gives the ambusher the edge: the party simply doesn't know to plan against it.
-- **To confirm** the +2 (alternatives: the target's Dodge counts as 0 against it, or extra damage).
+- ✅ Decided: +2 (rejected alternatives: the target's Dodge counts as 0 against it, or extra damage).
 
 #### H7. Perception values
 
-A new profile value **`Perception`** (spotting bonus, 0–10), `perception` in `profiles.json`, a preset override. Proposed: Scout 3, Skirmisher 1, everyone else 0. Stored as `int?` (null = 0). Migration `AddPerception` (model snapshot only).
+A new profile value **`Perception`** (spotting bonus, 0–10), `perception` in `profiles.json`, a preset override. Starting values: Scout 3, Skirmisher 1, everyone else 0. Stored as `int?` (null = 0). Migration `AddPerception` (model snapshot only).
 
 #### H8. Enemy AI and hidden combatants
 

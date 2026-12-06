@@ -185,7 +185,7 @@ Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, kno
 
 *Goal: Each player's client renders a personalized view based on what their character can perceive. This is a core pillar.*
 
-*Sprint plan (draft, 2026-12-06): `SPRINT_3C.md` — four PRs (vision & planning fog → per-viewer playback → information sharing → hidden enemies & ambush), decisions V1–V14, S1–S8, H1–H10 still to confirm.*
+*Sprint plan: `SPRINT_3C.md` — four PRs (vision & planning fog → per-viewer playback → information sharing → hidden enemies & ambush); decisions V1–V14, S1–S8, H1–H10, A1–A3 locked 2026-12-06.*
 
 ### ⬜ Slice 3C.1 — Vision Ranges & Fog of War
 
@@ -622,7 +622,7 @@ Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped 
 
 | Decision | Needed By | Options | Current Lean |
 |---|---|---|---|
-| Info sharing model | 3C.2 | Auto-share within fixed range / Manual callout (costs AP) / Full share | Not decided; no Influence stat to lean on, which favors callout |
+| Info sharing model | 3C.2 | Auto-share within fixed range / Manual callout (costs AP) / Full share | Decided 2026-12-06 (`SPRINT_3C.md` S1): an encounter setting, `shared` (default) or `callout` (a 1-AP Call Out); proximity share rejected for now. Moves to the Decisions Log when 3C.2 is built |
 | Core stats | After 3C | Six-stat model / fewer stats / no stats (profiles from abilities + gear) | Not decided — see Deferred: Character Stats & Progression |
 | Non-hostile rival teams (e.g. two parties racing for an objective) | When needed (after 3B.3) | `Neutral` relation + per-encounter team relations / none | Deferred; `ABILITIES.md` A3 keeps every hostility check inside `Relation(a, b)` so it can be added there |
 | Win condition when an AI side and a human side share a session | 3B.0 | Last side standing / per-preset objectives | Last side standing |
