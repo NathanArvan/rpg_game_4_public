@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
 import { MapState } from './map.state';
 import { ApplyResolutionPositions, MapInitialized } from './map.actions';
+import { PlanningPhaseStarted } from '../encounter/encounter.actions';
+import { makePlanningCombatant } from '../../testing/builders';
 
 describe('MapState', () => {
   let store: Store;
@@ -35,6 +37,13 @@ describe('MapState', () => {
   });
 
   describe('fog of war (3C PR 1)', () => {
+    it('places combatants from planning rows that carry a cell, leaving the rest where they are (3C PR 2)', () => {
+      store.dispatch(new MapInitialized('enc-1', 5, 5, { a: { x: 0, y: 0 } }));
+      store.dispatch(new PlanningPhaseStarted(2, 0, [
+        makePlanningCombatant({ id: 'a' }), makePlanningCombatant({ id: 'seen', position: { x: 3, y: 4 } })]));
+      expect(store.selectSnapshot(MapState.positions)).toEqual({ a: { x: 0, y: 0 }, seen: { x: 3, y: 4 } });
+    });
+
     it('is off unless the encounter says so', () => {
       store.dispatch(new MapInitialized('enc-1', 5, 5, {}));
       expect(store.selectSnapshot(MapState.fogOfWar)).toBeFalse();

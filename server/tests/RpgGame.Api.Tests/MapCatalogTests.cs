@@ -53,6 +53,9 @@ public class MapCatalogTests : IDisposable
         Assert.False(PartySees(new GridPosition(3, 2)));   // Goblin Lurker, in the west woods
         Assert.False(PartySees(new GridPosition(25, 3)));  // Goblin Archer: in the Scout's range from the rise, behind the wall
         Assert.False(PartySees(new GridPosition(17, 2)));  // Ogre
+        // 3C PR 2: the Goblin Sniper (vision 12) sees the Bruiser from outside everyone's sight: "An unseen enemy hits Bruiser".
+        Assert.False(PartySees(new GridPosition(0, 14)));
+        Assert.True(Vision.Sees(camp, new GridPosition(0, 14), 12, bruiser));
     }
 
     [Fact]

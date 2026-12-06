@@ -65,9 +65,10 @@ public record AbilityConditionDto(
 /// <param name="Result">"applied", "refreshed", "resisted" or "wasted".</param>
 /// <param name="RoundsLeft">Its rounds left afterwards (0 when wasted or resisted).</param>
 /// <param name="WastedReason">Why nothing happened ("missed", "out_of_range", "no_line_of_sight", "target_defeated", …), or null.</param>
+/// <remarks>In a fogged copy (3C PR 2) an unseen source is null: the viewer sees only that the target got it.</remarks>
 public record ConditionResult(
-    string SourceId,
-    string SourceName,
+    string? SourceId,
+    string? SourceName,
     string TargetId,
     string TargetName,
     string ConditionId,

@@ -87,6 +87,11 @@ export async function expectPlanningRound(page: Page, round: number, timeout?: n
   await expect(page.locator('app-round-banner .phase')).toHaveText(new RegExp(`Planning\\s+.\\s+Round ${round}\\b`), { timeout });
 }
 
+/** Lobby (GM): tick or untick "Fog of war" before Start Encounter (3C; on by default since PR 2). */
+export async function gmSetFog(page: Page, on: boolean): Promise<void> {
+  await page.getByTestId('gm-fog-of-war').setChecked(on);
+}
+
 export async function playerLockIn(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Lock In', exact: true }).click();
   await expect(page.getByRole('button', { name: /Locked in/ })).toBeDisabled();

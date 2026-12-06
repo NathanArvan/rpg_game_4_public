@@ -49,6 +49,10 @@ interface TokenView {
   y: number;
   /** How many tokens before this one share its cell (an ally passing through mid-playback, SPRINT_3M B5). */
   overlap?: number;
+  /** Fogged playback (3C PR 2): an enemy that went out of sight, drawn faded where it was last seen. */
+  ghost?: boolean;
+  /** Fogged playback (3C PR 2): tokens fade in as they come into sight. */
+  fog?: boolean;
 }
 
 /** Floating damage / MISS text above a combatant; `stack` lifts it above earlier texts on the same token. */
@@ -453,14 +457,21 @@ export class GridComponent implements OnInit {
     const pos = this.shownPositions;
     const views: TokenView[] = [];
     const perCell = new Map<string, number>();
-    for (const combatant of this.combatants) {
+    // A fogged round's playback (3C PR 2) draws its own roster: enemies come into sight and go out of it.
+    const roster = this.isPlayingBack ? this.playback.roster() : null;
+    for (const combatant of roster ?? this.combatants) {
       const p = pos[combatant.id];
       if (!p) continue;
+      const sighting = roster ? this.playback.sightingOf(combatant.id) : 'shown';
+      if (sighting === 'hidden') continue;
       // During playback a mover can pass through an ally's cell for a beat; offset it so both tokens show.
       const key = `${p.x},${p.y}`;
       const overlap = perCell.get(key) ?? 0;
       perCell.set(key, overlap + 1);
-      views.push(overlap > 0 ? { combatant, x: p.x, y: p.y, overlap } : { combatant, x: p.x, y: p.y });
+      const view: TokenView = overlap > 0 ? { combatant, x: p.x, y: p.y, overlap } : { combatant, x: p.x, y: p.y };
+      if (roster) view.fog = true;
+      if (sighting === 'ghost') view.ghost = true;
+      views.push(view);
     }
     return views;
   }

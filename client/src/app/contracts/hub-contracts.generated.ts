@@ -145,8 +145,8 @@ export interface AbilityConditionDto {
 }
 
 export interface ConditionResult {
-  sourceId: string;
-  sourceName: string;
+  sourceId: string | null;
+  sourceName: string | null;
   targetId: string;
   targetName: string;
   conditionId: string;
@@ -287,6 +287,7 @@ export interface PlanningCombatantDto {
   leyAffinities: LeyAffinityDto[] | null;
   visionRange: number;
   perception: number;
+  position: PositionDto | null;
 }
 
 export interface PlayerLockedInPayload {
@@ -327,6 +328,7 @@ export interface ResolutionPayload {
   expiredConditions: ExpiredConditionDto[] | null;
   periodic: PeriodicResultDto[] | null;
   unusedReactions: UnusedReactionDto[] | null;
+  fogged: boolean;
 }
 
 export interface UnusedReactionDto {
@@ -359,6 +361,7 @@ export interface QueuedActionDto {
   targetCell: PositionDto | null;
   abilityId: string | null;
   targetCombatantIds: string[] | null;
+  tick: number | null;
 }
 
 export interface TickResult {
@@ -372,13 +375,22 @@ export interface TickResult {
   blocked: BlockedActionResult[] | null;
   reactions: ReactionResult[] | null;
   watching: WatchingResult[] | null;
+  sightings: SightingDto[] | null;
+}
+
+export interface SightingDto {
+  combatantId: string;
+  combatantName: string;
+  position: PositionDto;
+  steps: number[];
+  seenAfterMovement: boolean;
 }
 
 export interface ReactionResult {
-  reactorId: string;
-  reactorName: string;
-  triggerId: string;
-  triggerName: string;
+  reactorId: string | null;
+  reactorName: string | null;
+  triggerId: string | null;
+  triggerName: string | null;
   kind: string;
   abilityId: string | null;
   abilityName: string | null;
@@ -407,10 +419,10 @@ export interface BlockedActionResult {
 }
 
 export interface HealResult {
-  healerId: string;
-  healerName: string;
-  targetId: string;
-  targetName: string;
+  healerId: string | null;
+  healerName: string | null;
+  targetId: string | null;
+  targetName: string | null;
   abilityId: string;
   amount: number;
   targetNewHp: number;
@@ -425,19 +437,20 @@ export interface MovementResult {
   combatantId: string;
   combatantName: string;
   path: PositionDto[];
-  finalPosition: PositionDto;
+  finalPosition: PositionDto | null;
   wasBlocked: boolean;
   blockedByCombatantId: string | null;
   abilityId: string | null;
   stopReason: string;
   disengaging: boolean;
+  pathSteps: number[] | null;
 }
 
 export interface AttackResult {
-  attackerId: string;
-  attackerName: string;
-  targetId: string;
-  targetName: string;
+  attackerId: string | null;
+  attackerName: string | null;
+  targetId: string | null;
+  targetName: string | null;
   attackType: string;
   hit: boolean;
   damage: number;

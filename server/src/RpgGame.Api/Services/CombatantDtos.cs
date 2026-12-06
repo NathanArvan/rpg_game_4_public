@@ -69,7 +69,8 @@ internal static class CombatantDtos
         Blocks(rulesConditions),
         CombatProfileMapping.OpportunityAttacks(c.Profile),
         LeyAffinities(c.Profile),
-        CombatProfileMapping.VisionRange(c.Profile));
+        CombatProfileMapping.VisionRange(c.Profile),
+        Position: position is { } p ? new PositionDto(p.X, p.Y) : null);
     }
 
     /// <summary>The combatant's ley affinities (3M.5), for tooltips and the client's Channeling preview; none on older rows.</summary>

@@ -189,7 +189,7 @@ Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, kno
 
 ### 🟨 Slice 3C.1 — Vision Ranges & Fog of War
 
-*PR 1 (vision & planning fog) is done: vision ranges, the shared vision rule, per-viewer planning payloads, the GM fog toggle, and the Fog preset on the Night Camp map. PR 2 (per-viewer playback) is next.*
+*PR 1 (vision & planning fog) and PR 2 (per-viewer playback) are done: vision ranges, the shared vision rule, per-viewer planning and resolution payloads (enemies come and go mid-round, attacks from the fog are anonymous, prepared reactions stay private to their side), the GM fog toggle (on by default), and the Fog preset on the Night Camp map. Slice 3C.1 is complete; PR 3 (information sharing, 3C.2) is next.*
 
 Delivers: Each character has a vision range (`VisionRange` on the combat profile). Cells outside range **or out of line of sight** are fogged per-player. Different players see different amounts of the map. Server computes per-player visibility and filters all broadcasts per-recipient. GM always sees everything. Ley points are visible through fog.
 

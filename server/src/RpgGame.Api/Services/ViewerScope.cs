@@ -7,7 +7,7 @@ namespace RpgGame.Api.Services;
 /// their own characters (<see cref="SourceIds"/>) see, plus every ally.
 /// </summary>
 /// <param name="SourceIds">The combatants that give this viewer sight: the user's own party characters (none for the GM).</param>
-internal sealed record Viewer(string UserId, bool IsGm, IReadOnlyList<string> SourceIds);
+public sealed record Viewer(string UserId, bool IsGm, IReadOnlyList<string> SourceIds);
 
 /// <summary>Who watches an encounter and through whose eyes (3C, SPRINT_3C V1, V11).</summary>
 internal static class ViewerScope

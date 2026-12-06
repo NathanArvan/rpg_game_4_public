@@ -47,7 +47,7 @@ describe('GmFlowComponent: map picker (3M.2)', () => {
 
   it('starts on a blank map by default', async () => {
     await fixture.componentInstance.startEncounter();
-    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, false);
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, true);
   });
 
   it('starts on the picked map', async () => {
@@ -55,15 +55,16 @@ describe('GmFlowComponent: map picker (3M.2)', () => {
     select().dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.componentInstance.startEncounter();
-    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', 'farmstead', false);
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', 'farmstead', true);
   });
 
-  it('starts with fog of war when the box is ticked (3C)', async () => {
+  it('starts with fog of war by default, and without it when the box is unticked (3C PR 2)', async () => {
+    await fixture.whenStable();
     const box = fixture.nativeElement.querySelector('[data-testid="gm-fog-of-war"]') as HTMLInputElement;
-    expect(box.checked).toBeFalse();
+    expect(box.checked).toBeTrue();
     box.click();
     fixture.detectChanges();
     await fixture.componentInstance.startEncounter();
-    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, true);
+    expect(hub.startEncounter).toHaveBeenCalledWith('ABC123', null, false);
   });
 });

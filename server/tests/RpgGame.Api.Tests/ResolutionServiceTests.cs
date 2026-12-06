@@ -169,7 +169,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), plannedActions, mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var movement = Assert.Single(result.Ticks[0].Movements);
         Assert.Equal(monsterId.ToString(), movement.CombatantId);
@@ -211,7 +211,7 @@ public partial class ResolutionServiceTests
             hpByKey: new Dictionary<string, int> { [characterId.ToString()] = 20, [monsterIdStr] = 20 });
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var movements = result.Ticks[0].Movements;
         var playerMove = movements.First(m => m.CombatantId == playerCombatantIdStr);
@@ -251,7 +251,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), plannedActions, mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var movements = result.Ticks[0].Movements;
         Assert.All(movements, m => Assert.True(m.WasBlocked));
@@ -290,7 +290,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), plannedActions, mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var attack = Assert.Single(result.Ticks[0].Attacks);
         Assert.True(attack.Wasted);
@@ -319,7 +319,7 @@ public partial class ResolutionServiceTests
         // These monsters have no stored profile, so they use the default one. A d20 of 20 hits; then the damage die.
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(20, 3), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var attack = Assert.Single(result.Ticks[0].Attacks);
         var profile = CombatProfile.Default;
@@ -364,7 +364,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), plannedActions, mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(15, 3), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var attack = Assert.Single(result.Ticks[0].Attacks);
         Assert.False(attack.Wasted);
@@ -395,7 +395,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), plannedActions, mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var effect = Assert.Single(result.Ticks[0].Effects);
         Assert.Equal(monsterId.ToString(), effect.CombatantId);
@@ -420,7 +420,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), new Dictionary<string, string>(), mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         Assert.Equal(2, result.NewRoundNumber); // was round 1, increments to 2
     }
@@ -452,7 +452,7 @@ public partial class ResolutionServiceTests
             preDefeated: new HashSet<string> { defeatedId.ToString() });
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         Assert.Empty(result.Ticks[0].Attacks);
     }
@@ -482,7 +482,7 @@ public partial class ResolutionServiceTests
         var mockRedis = BuildMockRedis(encounterIdStr, sessionId.ToString(), plannedActions, mapEntry);
         var service = new ResolutionService(db, mockRedis.Object, new ScriptedDice(), NullLogger<ResolutionService>.Instance);
 
-        var result = await service.ResolveRoundAsync(encounterId);
+        var result = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var movement = Assert.Single(result.Ticks[0].Movements);
         Assert.Equal(monsterId.ToString(), movement.CombatantId);
@@ -522,7 +522,7 @@ public partial class ResolutionServiceTests
         // d20 = 15 hits, then 11 damage: only possible on the profile's d12 (ScriptedDice rejects 11 on
         // the default d8).
         var service = new ResolutionService(db, redis.Object, new ScriptedDice(15, 11), NullLogger<ResolutionService>.Instance);
-        var payload = await service.ResolveRoundAsync(encounterId);
+        var payload = (await service.ResolveRoundAsync(encounterId)).Payload;
 
         var attack = Assert.Single(payload.Ticks[0].Attacks);
         Assert.Equal((true, 11, 0), (attack.Hit, attack.Damage, attack.TargetNewHp)); // HP stops at 0

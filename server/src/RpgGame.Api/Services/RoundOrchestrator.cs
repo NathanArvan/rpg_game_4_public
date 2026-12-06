@@ -23,14 +23,13 @@ public class RoundOrchestrator(
         await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.AllLockedIn, new AllLockedInPayload());
 
         logger.LogInformation("RoundOrchestrator: resolving encounter={EncounterId}", encounterId);
-        var resolution = await resolutionSvc.ResolveRoundAsync(encounterId);
+        var round = await resolutionSvc.ResolveRoundAsync(encounterId);
+        var resolution = round.Payload;
         logger.LogInformation("RoundOrchestrator: resolved — {TickCount} ticks, {DefeatedCount} defeated, next round={NewRound}",
             resolution.Ticks.Count, resolution.DefeatedCombatantIds.Count, resolution.NewRoundNumber);
 
-        // Not filtered by fog of war until 3C PR 2 (SPRINT_3C V5): fogged playback still shows everything.
-        await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.ResolutionCompleted, resolution);
-        foreach (var defeatedId in resolution.DefeatedCombatantIds)
-            await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.CombatantDefeated, new CombatantDefeatedPayload(defeatedId));
+        // With fog of war, each viewer gets their own copy of the round (3C PR 2, SPRINT_3C V7).
+        await broadcaster.ResolutionCompletedAsync(sessionId, round);
 
         if (PlaybackDelay > TimeSpan.Zero) // let clients play back every tick before the next phase
             await Task.Delay(PlaybackDelay * Math.Max(1, resolution.Ticks.Count));

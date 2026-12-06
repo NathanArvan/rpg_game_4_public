@@ -566,3 +566,65 @@ describe('playback timeline: camera focus (SPRINT_3M M4)', () => {
     expect(beats[0].focus).toBeUndefined();
   });
 });
+
+describe('playback timeline: fog of war (3C PR 2)', () => {
+  const fog = { allies: new Set(['me']), shownAtStart: new Set(['me', 'gob']) };
+  const fogged = (...ticks: TickResult[]): ResolutionPayload => makePayload({ ticks, fogged: true });
+
+  it('shows a fogged mover only at the steps it was seen, and hides it when it walks out of sight', () => {
+    // The goblin walks 3 cells; the viewer sees steps 0–1 and then loses it.
+    const m = makeMove({ combatantId: 'gob', path: [{ x: 0, y: 5 }, { x: 1, y: 5 }], pathSteps: [0, 1], finalPosition: null });
+    const beats = buildTimeline(fogged(tick(0, { movements: [m, move('me', [[9, 9], [9, 8], [9, 7], [9, 6]])] })),
+      PLAYBACK_TIMING, {}, fog);
+    const moves = beats.filter(b => b.phase === 'movement');
+    expect(moves.length).toBe(3);
+    expect(moves[0].positions!['gob']).toEqual({ x: 1, y: 5 });
+    expect(moves[0].visible).toBeUndefined();
+    expect(moves[1].positions!['gob']).toBeUndefined();
+    expect(moves[1].visible).toEqual({ gob: false });
+  });
+
+  it('brings an enemy that walks into view onto the board at the step it was first seen', () => {
+    const m = makeMove({ combatantId: 'new', path: [{ x: 4, y: 4 }, { x: 5, y: 4 }], pathSteps: [2, 3], finalPosition: { x: 5, y: 4 } });
+    const beats = buildTimeline(fogged(tick(0, { movements: [m] })), PLAYBACK_TIMING, {}, fog);
+    const moves = beats.filter(b => b.phase === 'movement');
+    expect(moves.map(b => b.positions?.['new'])).toEqual([undefined, { x: 4, y: 4 }, { x: 5, y: 4 }]);
+    // The goblin the tick says nothing about goes out of sight; the newcomer appears at step 2.
+    expect(moves[0].visible).toEqual({ gob: false });
+    expect(moves[1].visible).toEqual({ new: true });
+  });
+
+  it('shows a still enemy from its sighting: in view from the step the viewer walked to see it', () => {
+    const sighting = { combatantId: 'far', combatantName: 'Far', position: { x: 9, y: 0 }, steps: [2], seenAfterMovement: true };
+    const beats = buildTimeline(fogged(tick(0, {
+      movements: [move('me', [[0, 0], [0, 1], [0, 2]])], sightings: [sighting, { ...sighting, combatantId: 'gob', steps: [1, 2] }],
+    })), PLAYBACK_TIMING, {}, fog);
+    const moves = beats.filter(b => b.phase === 'movement');
+    expect(moves[0].visible).toBeUndefined();
+    expect(moves[1].visible).toEqual({ far: true });
+  });
+
+  it('says an unseen attacker hit from the fog, with an edge flash; a shot into the fog shows only hit or miss', () => {
+    const fromFog = attack('gob', 'me', true, 4, 8, { attackerId: null, attackerName: null });
+    const intoFog = attack('me', 'gob', false, 0, 0, { targetId: null, targetName: null });
+    const beats = buildTimeline(fogged(tick(0, { attacks: [fromFog, intoFog] })), PLAYBACK_TIMING, {}, fog);
+    const hits = beats.find(b => b.phase === 'attacks')!;
+    expect(hits.floats).toContain(jasmine.objectContaining({ combatantId: 'me', text: '⚔ -4 from the fog' }));
+    expect(hits.auras).toContain(jasmine.objectContaining({ combatantId: 'me', kind: 'fog' }));
+    expect(hits.floats).toContain(jasmine.objectContaining({ combatantId: 'me', text: '🌫 miss' }));
+    expect(hits.hp).toEqual({ me: 8 });
+  });
+
+  it('ignores sight unless the payload is a fogged copy', () => {
+    const m = makeMove({ combatantId: 'gob', path: [{ x: 0, y: 5 }, { x: 1, y: 5 }] });
+    const beats = buildTimeline(payload(tick(0, { movements: [m] })), PLAYBACK_TIMING, {}, fog);
+    expect(beats.some(b => b.visible)).toBeFalse();
+  });
+
+  it('leaves a mover first seen mid-way where the board had it, and ends where the end-of-round rows say', () => {
+    const m = makeMove({ combatantId: 'gob', path: [{ x: 3, y: 3 }], pathSteps: [4], finalPosition: { x: 3, y: 3 } });
+    expect(positionsBeforeResolution({ gob: { x: 0, y: 0 } }, [tick(0, { movements: [m] })])).toEqual({ gob: { x: 0, y: 0 } });
+    expect(positionsAfterResolution({}, [], [makePlanningCombatant({ id: 'still', position: { x: 7, y: 7 } })]))
+      .toEqual({ still: { x: 7, y: 7 } });
+  });
+});

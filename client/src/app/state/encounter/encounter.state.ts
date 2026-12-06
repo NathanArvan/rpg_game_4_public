@@ -24,6 +24,35 @@ import { DEFAULT_AP_COSTS, DEFAULT_MAX_AP } from './plan-queue';
 import { CombatantDto, PlannedActionEntry, PlanningCombatantDto, TickResult } from '../../contracts/hub-contracts.generated';
 import { MonsterAddedPayload } from '../../contracts/hub-contracts.generated';
 
+/** A combatant as the store keeps it, from the server's planning-phase (or end-of-round) row. */
+export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
+  return {
+    id: c.id,
+    userId: c.userId,
+    characterId: '',
+    characterName: c.characterName,
+    currentHp: c.currentHp,
+    maxHp: c.maxHp,
+    isDefeated: c.isDefeated,
+    status: toStatus(c.status, c.isDefeated),
+    bleedoutRoundsLeft: c.bleedoutRoundsLeft ?? 0,
+    combatantType: c.combatantType as 'player' | 'monster',
+    isAiControlled: c.isAiControlled ?? false,
+    profileName: c.profileName ?? '',
+    movementRange: c.movementRange ?? DEFAULT_MOVEMENT_RANGE,
+    maxAp: c.maxAp ?? DEFAULT_MAX_AP,
+    baseMovementRange: c.baseMovementRange ?? c.movementRange ?? DEFAULT_MOVEMENT_RANGE,
+    baseMaxAp: c.baseMaxAp ?? c.maxAp ?? DEFAULT_MAX_AP,
+    blocks: c.blocks ?? [],
+    abilities: c.abilities ?? [],
+    cooldowns: c.cooldowns ?? {},
+    conditions: c.conditions ?? [],
+    opportunityAttacks: c.opportunityAttacks ?? true,
+    leyAffinities: c.leyAffinities ?? [],
+    visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
+  };
+}
+
 @State<EncounterStateModel>({
   name: 'encounter',
   defaults: {
@@ -163,31 +192,7 @@ export class EncounterState {
     const expiresAt = planningTimerDurationSeconds > 0
       ? new Date(Date.now() + planningTimerDurationSeconds * 1000).toISOString()
       : null;
-    const mapped: Combatant[] = combatants.map((c: PlanningCombatantDto) => ({
-      id: c.id,
-      userId: c.userId,
-      characterId: '',
-      characterName: c.characterName,
-      currentHp: c.currentHp,
-      maxHp: c.maxHp,
-      isDefeated: c.isDefeated,
-      status: toStatus(c.status, c.isDefeated),
-      bleedoutRoundsLeft: c.bleedoutRoundsLeft ?? 0,
-      combatantType: c.combatantType as 'player' | 'monster',
-      isAiControlled: c.isAiControlled ?? false,
-      profileName: c.profileName ?? '',
-      movementRange: c.movementRange ?? DEFAULT_MOVEMENT_RANGE,
-      maxAp: c.maxAp ?? DEFAULT_MAX_AP,
-      baseMovementRange: c.baseMovementRange ?? c.movementRange ?? DEFAULT_MOVEMENT_RANGE,
-      baseMaxAp: c.baseMaxAp ?? c.maxAp ?? DEFAULT_MAX_AP,
-      blocks: c.blocks ?? [],
-      abilities: c.abilities ?? [],
-      cooldowns: c.cooldowns ?? {},
-      conditions: c.conditions ?? [],
-      opportunityAttacks: c.opportunityAttacks ?? true,
-      leyAffinities: c.leyAffinities ?? [],
-      visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
-    }));
+    const mapped: Combatant[] = combatants.map(fromPlanningRow);
     ctx.patchState({
       roundPhase: 'planning',
       roundNumber,
@@ -213,7 +218,7 @@ export class EncounterState {
 
     for (const tick of payload.ticks) {
       for (const attack of tick.attacks) {
-        if (!attack.wasted) {
+        if (!attack.wasted && attack.targetId) {
           hpMap.set(attack.targetId, attack.targetNewHp);
         }
       }
@@ -221,7 +226,13 @@ export class EncounterState {
 
     // The server's end-of-round rows carry the statuses (3B.5): downed, stable, dead, rounds left.
     const updated = new Map((payload.updatedCombatants ?? []).map(u => [u.id, u]));
-    const combatants: Combatant[] = state.combatants.map(c => {
+    // A player's fogged copy (3C PR 2) lists only their side and the enemies they see at the end of the round: the
+    // others drop out of view, and an enemy seen for the first time joins.
+    const before = payload.fogged ? state.combatants.filter(c => updated.has(c.id)) : state.combatants;
+    const joined = payload.fogged
+      ? (payload.updatedCombatants ?? []).filter(u => !state.combatants.some(c => c.id === u.id)).map(fromPlanningRow)
+      : [];
+    const combatants: Combatant[] = [...before.map(c => {
       const u = updated.get(c.id);
       const isDefeated = u ? u.isDefeated : c.isDefeated || defeatedSet.has(c.id);
       return {
@@ -233,7 +244,7 @@ export class EncounterState {
         cooldowns: u?.cooldowns ?? c.cooldowns,
         conditions: u?.conditions ?? c.conditions,
       };
-    });
+    }), ...joined];
 
     ctx.patchState({
       roundPhase: 'resolving',

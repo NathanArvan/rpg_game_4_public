@@ -219,6 +219,19 @@ describe('EncounterState', () => {
   });
 
   describe('ResolutionCompleted', () => {
+    it("drops enemies a player's fogged copy no longer lists, and adds ones it sees for the first time (3C PR 2)", () => {
+      store.dispatch(new PlanningPhaseStarted(1, 30, [
+        makePlanningCombatantDto({ id: 'c1' }), makePlanningCombatantDto({ id: 'gone', combatantType: 'monster' })]));
+      store.dispatch(new ResolutionCompleted(makePayload({
+        fogged: true,
+        ticks: [makeTick({ attacks: [makeAttack({ attackerId: null, attackerName: null, targetId: 'c1', targetNewHp: 4 })] })],
+        updatedCombatants: [makePlanningCombatantDto({ id: 'c1', currentHp: 4 }),
+          makePlanningCombatantDto({ id: 'new', characterName: 'Archer', combatantType: 'monster' })],
+      })));
+      const ids = store.snapshot().encounter.combatants.map((c: { id: string }) => c.id);
+      expect(ids).toEqual(['c1', 'new']);
+    });
+
     // Sam hits Frodo for 5 in the only tick.
     const makeResolutionPayload = (overrides: Partial<ResolutionPayload> = {}): ResolutionPayload => makePayload({
       ticks: [makeTick({

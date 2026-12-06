@@ -29,7 +29,7 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
     }
 
     /// <summary>GM campaign + session, a player with a skirmisher (vision 8), two AI goblins, then a fogged encounter on it-fog.</summary>
-    private async Task<(string JoinCode, Dictionary<string, string> Ids)> StartFoggedEncounterAsync(bool fog = true)
+    private async Task<(string JoinCode, Dictionary<string, string> Ids)> StartFoggedEncounterAsync(bool fog = true, bool ai = true)
     {
         using var gmHttp = _gm.Http(api);
         var campaign = await (await gmHttp.PostAsJsonAsync("/api/campaigns", new CreateCampaignRequest("Fog IT")))
@@ -44,8 +44,8 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
 
         await _gm.InvokeAsync(Methods.JoinSession, session!.JoinCode, "GM", null);
         await _player.InvokeAsync(Methods.JoinSession, session.JoinCode, "Mira's player", character!.Id.ToString());
-        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Near Goblin", true, "grunt");
-        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Far Goblin", true, "grunt");
+        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Near Goblin", ai, "grunt");
+        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Far Goblin", ai, "grunt");
         await _gm.InvokeAsync(Methods.StartEncounter, session.JoinCode, "it-fog", fog);
 
         var gmStarted = await _gm.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
@@ -115,6 +115,62 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
         Assert.False(playerStarted.FogOfWar);
         Assert.Equal(3, playerStarted.Combatants.Count);
         Assert.Equal(2, (await WaitForLockInsAsync(_player, 2)).Count);
+    }
+
+    [Fact]
+    public async Task Playback_is_filtered_per_viewer()
+    {
+        // 3C PR 2 (SPRINT_3C V7): the GM walks the near goblin out of Mira's sight (vision 8) and has the far goblin, 17
+        // cells away, shoot her (d20 15 ≥ dodge 12, 3 damage).
+        var (joinCode, ids) = await StartFoggedEncounterAsync(ai: false);
+        await _player.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted);
+        await _gm.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted);
+
+        api.Dice.Script(15, 3);
+        await _gm.InvokeAsync(Methods.PlanEnemyAction, joinCode, ids["Near Goblin"],
+            new PlannedActionArray([new PlannedActionEntry("move", new PositionDto(2, 11), null)]));
+        await _gm.InvokeAsync(Methods.PlanEnemyAction, joinCode, ids["Far Goblin"],
+            new PlannedActionArray([new PlannedActionEntry("ranged_attack", null, ids["Mira"])]));
+        await _gm.InvokeAsync(Methods.LockInEnemies, joinCode);
+        await _player.InvokeAsync(Methods.PlanAction, joinCode, new PlannedActionArray([new PlannedActionEntry("defend", null, null)]), null);
+        await _player.InvokeAsync(Methods.LockIn, joinCode);
+
+        var gm = await _gm.NextAsync<ResolutionPayload>(Events.ResolutionCompleted);
+        var player = await _player.NextAsync<ResolutionPayload>(Events.ResolutionCompleted);
+        Assert.Equal(0, api.Dice.Remaining);
+
+        // The GM sees the whole walk and who shot.
+        Assert.False(gm.Fogged);
+        var gmMove = gm.Ticks[0].Movements.Single(m => m.CombatantId == ids["Near Goblin"]);
+        Assert.Equal(6, gmMove.Path.Count);
+        Assert.Null(gmMove.PathSteps);
+        var gmShot = gm.Ticks[0].Attacks.Single();
+        Assert.Equal((ids["Far Goblin"], "Far Goblin shoots at Mira for 3 damage (HP: 16 → 13)"), (gmShot.AttackerId, gmShot.FeedText));
+
+        // Mira's player sees the goblin until it walks out of sight, and an anonymous shot.
+        Assert.True(player.Fogged);
+        var move = player.Ticks[0].Movements.Single(m => m.CombatantId == ids["Near Goblin"]);
+        Assert.Equal([0, 1, 2, 3, 4], move.PathSteps);
+        Assert.Equal(new PositionDto(2, 10), move.Path[^1]);
+        Assert.Null(move.FinalPosition);
+        var shot = player.Ticks[0].Attacks.Single();
+        Assert.Null(shot.AttackerId);
+        Assert.Equal((ids["Mira"], 13, "An unseen enemy hits Mira for 3 damage (HP: 16 → 13)"), (shot.TargetId, shot.TargetNewHp, shot.FeedText));
+        Assert.Equal(["Mira"], player.UpdatedCombatants.Select(c => c.CharacterName));
+
+        // Next round: the near goblin is out of sight now, so Mira's player isn't sent it.
+        var playerRound2 = await _player.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted);
+        Assert.Equal(["Mira"], playerRound2.Combatants.Select(c => c.CharacterName));
+        var gmRound2 = await _gm.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted);
+        Assert.Equal(new PositionDto(2, 11), gmRound2.Combatants.Single(c => c.Id == ids["Near Goblin"]).Position);
+
+        // Nothing the player received since the encounter started names the far goblin, anywhere in the raw frames.
+        var sinceStart = _player.Events.SkipWhile(e => e.Name != Events.EncounterStarted).ToList();
+        Assert.Contains(sinceStart, e => e.Name == Events.ResolutionCompleted);
+        Assert.DoesNotContain(sinceStart, e => e.Payload.GetRawText().Contains(ids["Far Goblin"]) || e.Payload.GetRawText().Contains("Far Goblin"));
+
+        ContractShape.AssertEventsMatch(_gm.Events);
+        ContractShape.AssertEventsMatch(_player.Events);
     }
 
     private static async Task<List<string>> WaitForLockInsAsync(HubClient client, int count)

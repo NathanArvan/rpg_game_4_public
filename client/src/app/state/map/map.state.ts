@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { Action, Selector, State, StateContext } from '@ngxs/store';
 import { ApplyResolutionPositions, MapInitialized } from './map.actions';
 import { MapStateModel, Position } from './map.state.model';
-import { MonsterAdded } from '../encounter/encounter.actions';
+import { MonsterAdded, PlanningPhaseStarted } from '../encounter/encounter.actions';
 import { DEFAULT_ASPECTS, EMPTY_LEY_FIELD, LeyField, compileLeyField } from '../../rules/ley-field';
 import { BattleGrid, gridFor } from '../../rules/pathfinder';
 import { TerrainTypeDto } from '../../contracts/hub-contracts.generated';
@@ -119,7 +119,20 @@ export class MapState {
     ctx.patchState({ positions });
   }
 
-  @Action(MonsterAdded)
+  /**
+   * Planning rows carry each combatant's cell (3C PR 2): in a fogged encounter an enemy that comes into sight between
+   * rounds is placed from them. Rows without one leave positions as they are.
+   */
+  @Action(PlanningPhaseStarted)
+  planningPhaseStarted(ctx: StateContext<MapStateModel>, { combatants }: PlanningPhaseStarted) {
+    const placed = combatants.filter(c => c.position);
+    if (placed.length === 0) return;
+    const positions = { ...ctx.getState().positions };
+    for (const c of placed) positions[c.id] = { x: c.position!.x, y: c.position!.y };
+    ctx.patchState({ positions });
+  }
+
+    @Action(MonsterAdded)
   monsterAdded(ctx: StateContext<MapStateModel>, { payload }: MonsterAdded) {
     const state = ctx.getState();
     ctx.patchState({

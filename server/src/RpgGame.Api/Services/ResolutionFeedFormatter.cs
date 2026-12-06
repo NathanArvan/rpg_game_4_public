@@ -59,6 +59,54 @@ internal static class ResolutionFeedFormatter
         return $"{who} hits for {damage} (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
     }
 
+    /// <summary>How a fogged feed names a combatant the viewer didn't see (3C PR 2, SPRINT_3C V7).</summary>
+    public const string UnseenEnemy = "an unseen enemy";
+
+    /// <summary>
+    /// An attack on someone the viewer sees by someone they don't (3C PR 2): "An unseen enemy hits Mira for 4 damage (HP:
+    /// 12 → 8)", "An unseen enemy misses Mira", "… — goes down!", "… — defeated!", "… — finished off!". The attacker's
+    /// ability and bonuses would give it away, so they're left out. Used for reactions too.
+    /// </summary>
+    public static string UnseenAttack(AttackOutcome attack, string targetName)
+    {
+        const string who = "An unseen enemy";
+        if (!attack.Hit) return $"{who} misses {targetName}";
+        if (attack.FinishingBlow) return $"{who} hits {targetName} — finished off!";
+        if (attack.TargetStatus == CombatantStatus.Downed) return $"{who} hits {targetName} for {attack.Damage} damage — goes down!";
+        if (attack.TargetDefeated) return $"{who} hits {targetName} for {attack.Damage} damage — defeated!";
+        return $"{who} hits {targetName} for {attack.Damage} damage (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
+    }
+
+    /// <summary>
+    /// An attack into the fog (3C PR 2): the viewer sees the attacker but not the target, so only hit or miss. "Kestrel's
+    /// shot at an unseen enemy hits", "Brakka's attack at an unseen enemy misses", "Kestrel's Twin Shot at an unseen enemy
+    /// fails — no line of sight".
+    /// </summary>
+    /// <param name="who">Who attacked and how, from <see cref="AttackerPhrase"/>: "Kestrel's shot".</param>
+    public static string AttackIntoFog(AttackOutcome attack, string who) =>
+        attack.Wasted ? $"{who} at {UnseenEnemy} fails — {WastedReasonText(attack.WastedReason)}"
+        : attack.Hit ? $"{who} at {UnseenEnemy} hits"
+        : $"{who} at {UnseenEnemy} misses";
+
+    /// <summary>"Kestrel's Twin Shot" (an ability), "Kestrel's shot" (ranged), "Brakka's attack" (melee): for <see cref="AttackIntoFog"/>.</summary>
+    public static string AttackerPhrase(AttackOutcome attack, string attackerName, string? abilityName) =>
+        abilityName is not null ? $"{attackerName}'s {abilityName}"
+        : attack.AttackType == ActionType.RangedAttack ? $"{attackerName}'s shot"
+        : $"{attackerName}'s attack";
+
+    /// <summary>A heal on someone the viewer sees by someone they don't (3C PR 2): "Goblin is healed for 5 (HP: 3 → 8)".</summary>
+    public static string UnseenHeal(HealOutcome heal, string targetName)
+    {
+        var hp = $"(HP: {heal.TargetHpBefore} → {heal.TargetHpAfter})";
+        if (heal.Revived) return $"{targetName} is healed for {heal.Amount} {hp} — back on their feet!";
+        return $"{targetName} is healed for {heal.Amount} {hp}";
+    }
+
+    /// <summary>A heal on someone the viewer doesn't see (3C PR 2): "Shaman's Mend heals someone out of sight".</summary>
+    public static string HealIntoFog(HealOutcome heal, string healerName, string abilityName) => heal.Wasted
+        ? $"{healerName}'s {abilityName} on someone out of sight fails — {WastedReasonText(heal.WastedReason)}"
+        : $"{healerName}'s {abilityName} heals someone out of sight";
+
     /// <summary>A prepared reaction starts watching (3B.6): "Brakka prepares Brace".</summary>
     public static string Watching(string combatantName, string abilityName) => $"{combatantName} prepares {abilityName}";
 

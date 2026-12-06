@@ -5,6 +5,7 @@ import {
   feedEntries,
   gmAddMonster,
   gmOpenSession,
+  gmSetFog,
   newActor,
   playerCreateCharacter,
   playerJoinSession,
@@ -36,6 +37,7 @@ test('AI monster closes in without the GM planning it', async ({ browser }) => {
   });
 
   await test.step('round 1 opens with the AI monster already locked in', async () => {
+    await gmSetFog(gm, false); // both screens see the whole board (fog of war has its own test)
     await gm.getByRole('button', { name: 'Start Encounter' }).click();
     for (const page of [gm, player]) {
       await expect(page.locator('app-combat-layout')).toBeVisible();

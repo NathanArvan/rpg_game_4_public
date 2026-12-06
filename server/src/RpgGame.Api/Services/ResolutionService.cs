@@ -27,7 +27,7 @@ public class ResolutionService(
         PropertyNameCaseInsensitive = true,
     };
 
-    public async Task<ResolutionPayload> ResolveRoundAsync(Guid encounterId)
+    public async Task<ResolvedRound> ResolveRoundAsync(Guid encounterId)
     {
         logger.LogInformation("ResolveRound: START for encounter={EncounterId}", encounterId);
 
@@ -61,20 +61,15 @@ public class ResolutionService(
 
         var finalStates = outcome.Next.Combatants.ToDictionary(c => c.Id);
         var conditionLookup = ConditionLookup(records);
-        var tickResults = outcome.Ticks.Select(t => ToTickResult(t, records, conditionLookup)).ToList();
         var finalConditions = finalStates.ToDictionary(kv => kv.Key, kv => ToStored(kv.Value.Conditions, conditionLookup));
 
         // ----- Build payload -----
 
         var newRoundNumber = roundNumber + 1;
-
-        var updatedCombatants = encounter.Combatants.Select(c =>
-        {
-            var id = c.Id.ToString();
-            var final = finalStates[id];
-            return CombatantDtos.Planning(c, final.Hp, final.Status, final.BleedoutRoundsLeft, final.Cooldowns, finalConditions[id],
-                final.Position, outcome.Next.Map);
-        }).ToList();
+        var builder = new ResolutionPayloadBuilder(records, conditionLookup, state, outcome, encounter.Combatants.ToList(),
+            finalConditions, newRoundNumber);
+        var payload = builder.Build();
+        var tickResults = payload.Ticks.ToList();
 
         // ----- Persist -----
 
@@ -167,41 +162,7 @@ public class ResolutionService(
 
         logger.LogInformation("ResolveRound: COMPLETE — newRound={NewRound}, defeated={DefeatedIds}",
             newRoundNumber, string.Join(", ", outcome.DefeatedThisRound));
-        var endOfRound = outcome.EndOfRound.Select(b =>
-        {
-            var name = records.TryGetValue(b.CombatantId, out var r) ? r.State.Name : "Unknown";
-            return new BleedoutResultDto(b.CombatantId, name, b.RoundsLeft, b.Died, ResolutionFeedFormatter.Bleedout(b, name));
-        }).ToList();
-
-        var periodic = outcome.PeriodicEffects.Select((p, i) =>
-        {
-            var name = records.TryGetValue(p.CombatantId, out var r) ? r.State.Name : "Unknown";
-            var condition = conditionLookup.GetValueOrDefault(p.ConditionId);
-            var conditionName = condition?.Name ?? p.ConditionId;
-            bool last = i == outcome.PeriodicEffects.Count - 1 || outcome.PeriodicEffects[i + 1].CombatantId != p.CombatantId;
-            return new PeriodicResultDto(p.CombatantId, name, p.ConditionId, conditionName, condition?.Harmful ?? false,
-                condition?.Tags ?? [], p.Kind == PeriodicKind.Heal ? "heal" : "damage", p.Amount, p.ConditionDamage,
-                p.HpAfter, RulesWireMapping.ToWire(p.Status), p.Fell,
-                ResolutionFeedFormatter.Periodic(p, name, conditionName, last));
-        }).ToList();
-
-        var unused = outcome.UnusedReactions.Select(u =>
-        {
-            var name = records.TryGetValue(u.CombatantId, out var r) ? r.State.Name : "Unknown";
-            var abilityName = (r?.State.Profile.FindAbility(u.AbilityId)?.Name) ?? u.AbilityId;
-            return new UnusedReactionDto(u.CombatantId, name, u.AbilityId, abilityName, ResolutionFeedFormatter.UnusedReaction(name, abilityName));
-        }).ToList();
-
-        var expired = outcome.ExpiredConditions.Select(x =>
-        {
-            var name = records.TryGetValue(x.CombatantId, out var r) ? r.State.Name : "Unknown";
-            var conditionName = conditionLookup.TryGetValue(x.ConditionId, out var c) ? c.Name : x.ConditionId;
-            return new ExpiredConditionDto(x.CombatantId, name, x.ConditionId, conditionName,
-                ResolutionFeedFormatter.ConditionExpired(name, conditionName));
-        }).ToList();
-
-        return new ResolutionPayload(tickResults, newRoundNumber, outcome.DefeatedThisRound.ToList(), updatedCombatants,
-            ToQueues(outcome.ResolvedPlans, records, state.Map), endOfRound, outcome.RevivedThisRound.ToList(), expired, periodic, unused);
+        return new ResolvedRound(payload, new ResolutionViews(payload, builder, state, outcome));
     }
 
     // ----- Inbound mapping -----
@@ -266,140 +227,6 @@ public class ResolutionService(
             RoundsLeft = c.RoundsLeft,
             SourceId = c.SourceId,
         }).ToList();
-
-    private static TickResult ToTickResult(
-        TickOutcome tick, Dictionary<string, CombatantRecord> records, Dictionary<string, ConditionValues> conditionLookup)
-    {
-        string NameOf(string id) => records.TryGetValue(id, out var r) ? r.State.Name : "Unknown";
-        string AbilityNameOf(string casterId, string abilityId) =>
-            (records.TryGetValue(casterId, out var r) ? r.State.Profile.FindAbility(abilityId)?.Name : null) ?? abilityId;
-
-        var movements = tick.Movements.Select(m => new MovementResult(
-            m.CombatantId,
-            NameOf(m.CombatantId),
-            m.Path.Select(p => new PositionDto(p.X, p.Y)).ToList(),
-            new PositionDto(m.FinalPosition.X, m.FinalPosition.Y),
-            m.WasBlocked,
-            m.BlockedById,
-            m.AbilityId,
-            RulesWireMapping.ToWire(m.StopReason),
-            m.Disengaging)).ToList();
-
-        AttackResult ToAttack(AttackOutcome a, string feedText) => new(
-            a.AttackerId, NameOf(a.AttackerId),
-            a.TargetId, NameOf(a.TargetId),
-            RulesWireMapping.ToWire(a.AttackType), a.Hit, a.Damage,
-            a.TargetHpAfter, a.TargetDefeated, a.Wasted,
-            feedText,
-            a.Roll is { } r ? new AttackRollDto(r.D20, r.Accuracy, r.TargetDodge, r.ConditionAccuracy, r.ConditionDodge, r.ReactionDodge,
-                r.ChannelingAccuracy, r.ChannelingDodge, r.HeightAccuracy) : null,
-            RulesWireMapping.ToWire(a.WastedReason),
-            RulesWireMapping.ToWire(a.TargetStatus),
-            a.FinishingBlow,
-            a.AbilityId,
-            a.MoveBonus,
-            a.ConditionDamage,
-            a.InterceptedFromId,
-            a.ChannelingDamage);
-
-        var attacks = tick.Attacks.Select(a => ToAttack(a, ResolutionFeedFormatter.Attack(a, NameOf(a.AttackerId), NameOf(a.TargetId),
-            a.AbilityId is null ? null : AbilityNameOf(a.AttackerId, a.AbilityId)))).ToList();
-
-        var reactions = tick.Reactions.Select(x =>
-        {
-            var reactorName = NameOf(x.ReactorId);
-            var triggerName = NameOf(x.TriggerId);
-            var abilityName = x.AbilityId is null ? null : AbilityNameOf(x.ReactorId, x.AbilityId);
-            var feed = ResolutionFeedFormatter.Reaction(x, reactorName, triggerName, abilityName,
-                x.InterceptedFromId is null ? null : NameOf(x.InterceptedFromId));
-            return new ReactionResult(x.ReactorId, reactorName, x.TriggerId, triggerName, RulesWireMapping.ToWire(x.Kind),
-                x.AbilityId, abilityName, x.Step, x.Attack is { } a ? ToAttack(a, feed) : null, feed);
-        }).ToList();
-
-        var effects = tick.Effects.Select(e => new EffectResult(
-            e.CombatantId,
-            RulesWireMapping.ToWire(e.Type),
-            ResolutionFeedFormatter.Effect(e, NameOf(e.CombatantId), e.TargetId is null ? "" : NameOf(e.TargetId)),
-            e.TargetId,
-            RulesWireMapping.ToWire(e.WastedReason))).ToList();
-
-        var abilityUses = tick.AbilityUses.Select(u =>
-        {
-            var name = NameOf(u.CombatantId);
-            var abilityName = AbilityNameOf(u.CombatantId, u.AbilityId);
-            return new AbilityUseResult(
-                u.CombatantId, name, u.AbilityId, abilityName, u.TargetIds,
-                RulesWireMapping.ToWire(u.WastedReason),
-                ResolutionFeedFormatter.AbilityUse(u, name, abilityName, u.TargetIds.Select(NameOf).ToList()));
-        }).ToList();
-
-        var heals = tick.Heals.Select(h =>
-        {
-            var healerName = NameOf(h.HealerId);
-            var targetName = NameOf(h.TargetId);
-            return new HealResult(
-                h.HealerId, healerName, h.TargetId, targetName, h.AbilityId, h.Amount, h.TargetHpAfter, h.Revived,
-                RulesWireMapping.ToWire(h.TargetStatus), RulesWireMapping.ToWire(h.WastedReason),
-                ResolutionFeedFormatter.Heal(h, healerName, targetName, AbilityNameOf(h.HealerId, h.AbilityId)),
-                h.ChannelingHealing);
-        }).ToList();
-
-        var conditions = tick.Conditions.Select(c =>
-        {
-            var sourceName = NameOf(c.SourceId);
-            var targetName = NameOf(c.TargetId);
-            var definition = conditionLookup.GetValueOrDefault(c.ConditionId);
-            var conditionName = definition?.Name ?? c.ConditionId;
-            var abilityName = c.AbilityId is null ? null : AbilityNameOf(c.SourceId, c.AbilityId);
-            return new ConditionResult(
-                c.SourceId, sourceName, c.TargetId, targetName, c.ConditionId, conditionName, definition?.Harmful ?? false,
-                c.AbilityId, RulesWireMapping.ToWire(c.Result), c.RoundsLeft, RulesWireMapping.ToWire(c.WastedReason),
-                ResolutionFeedFormatter.Condition(c, sourceName, targetName, conditionName, abilityName));
-        }).ToList();
-
-        var blocked = tick.Blocked.Select(b =>
-        {
-            var name = NameOf(b.CombatantId);
-            var conditionName = conditionLookup.TryGetValue(b.ConditionId, out var c) ? c.Name : b.ConditionId;
-            return new BlockedActionResult(b.CombatantId, name, RulesWireMapping.ToWire(b.Action.Type), b.Action.AbilityId,
-                b.ConditionId, conditionName, b.Block == BlockKind.All ? "all" : "move",
-                ResolutionFeedFormatter.Blocked(b.Block, name, conditionName));
-        }).ToList();
-
-        var watching = tick.Watching.Select(w =>
-        {
-            var name = NameOf(w.CombatantId);
-            var abilityName = AbilityNameOf(w.CombatantId, w.AbilityId);
-            return new WatchingResult(w.CombatantId, name, w.AbilityId, abilityName, ResolutionFeedFormatter.Watching(name, abilityName));
-        }).ToList();
-
-        return new TickResult(tick.Index, movements, attacks, effects, abilityUses, heals, conditions, blocked, reactions, watching);
-    }
-
-    /// <summary>The resolved queues, in plan order, with each action's AP cost (so clients can show what ran in which tick).</summary>
-    private static List<CombatantQueueDto> ToQueues(
-        IReadOnlyDictionary<string, IReadOnlyList<PlannedAction>> plans, Dictionary<string, CombatantRecord> records, BattleMap map)
-    {
-        var config = RulesConfig.Default;
-        return plans
-            .Where(p => records.ContainsKey(p.Key))
-            .Select(p =>
-            {
-                var state = records[p.Key].State;
-                return new CombatantQueueDto(
-                    p.Key,
-                    state.Name,
-                    ConditionMath.EffectiveMaxAp(state.Profile, Channeling.WithBudget(state, map)),
-                    p.Value.Select(a => new QueuedActionDto(
-                        RulesWireMapping.ToWire(a.Type),
-                        config.ApCost(a, state.Profile),
-                        a.TargetCombatantId,
-                        a.TargetCell is { } c ? new PositionDto(c.X, c.Y) : null,
-                        a.AbilityId,
-                        a.TargetCombatantIds)).ToList());
-            })
-            .ToList();
-    }
 
     private static List<GameEvent> BuildGameEvents(Guid encounterId, List<TickResult> tickResults)
     {

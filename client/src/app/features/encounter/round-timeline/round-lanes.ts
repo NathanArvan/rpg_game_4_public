@@ -77,13 +77,15 @@ export function buildLanes(payload: ResolutionPayload, order: string[] = []): La
   for (const q of payload.queues) names.set(q.combatantId, q.combatantName);
   for (const tick of payload.ticks) {
     for (const m of tick.movements) names.set(m.combatantId, m.combatantName);
+    // A fogged round (3C PR 2) leaves out whoever the viewer didn't see: null ids and names.
+    const learn = (id: string | null, name: string | null) => { if (id && name) names.set(id, name); };
     for (const a of tick.attacks) {
-      names.set(a.attackerId, a.attackerName);
-      names.set(a.targetId, a.targetName);
+      learn(a.attackerId, a.attackerName);
+      learn(a.targetId, a.targetName);
     }
     for (const h of tick.heals ?? []) {
-      names.set(h.healerId, h.healerName);
-      names.set(h.targetId, h.targetName);
+      learn(h.healerId, h.healerName);
+      learn(h.targetId, h.targetName);
     }
   }
   const nameOf = (id: string | null) => (id && names.get(id)) || 'someone';
@@ -102,7 +104,7 @@ export function buildLanes(payload: ResolutionPayload, order: string[] = []): La
   payload.ticks.forEach((tick, i) => {
     const reactionAttacks = (tick.reactions ?? []).flatMap(r => r.attack ? [r.attack] : []);
     for (const a of [...reactionAttacks, ...tick.attacks])
-      if (a.targetDefeated && !defeatedIn.has(a.targetId)) defeatedIn.set(a.targetId, i);
+      if (a.targetId && a.targetDefeated && !defeatedIn.has(a.targetId)) defeatedIn.set(a.targetId, i);
   });
 
   const rank = (id: string) => {
@@ -114,12 +116,16 @@ export function buildLanes(payload: ResolutionPayload, order: string[] = []): La
   return queues.map(q => {
     const name = q.combatantName;
     const downAt = defeatedIn.get(q.combatantId);
+    // In a fogged round (3C PR 2) an enemy's queue holds only the ticks the viewer saw it in, each tagged with its tick.
+    const tagged = q.actions.some(a => a.tick !== null && a.tick !== undefined);
     const slots: LaneSlot[] = withWatching(payload, q.combatantId,
-      payload.ticks.map((tick, i) => withReactions(tick.reactions ?? [], q.combatantId, buildSlot(tick, i))));
+      payload.ticks.map((tick, i) => withFogAttacks(tick.attacks, q.combatantId,
+        withReactions(tick.reactions ?? [], q.combatantId, buildSlot(tick, i)))));
     function buildSlot(tick: ResolutionPayload['ticks'][number], i: number): LaneSlot {
-      const action = q.actions[i];
+      const action = tagged ? q.actions.find(a => a.tick === i) : q.actions[i];
       const isDown = downAt !== undefined && i > downAt;
 
+      if (!action && tagged) return slot(i, 'idle', 0, 'none', 'Out of sight', `${name} was out of sight.`);
       if (!action) {
         return isDown
           ? slot(i, 'lost', 0, 'none', 'Defeated', `${name} is down.`)
@@ -144,7 +150,11 @@ export function buildLanes(payload: ResolutionPayload, order: string[] = []): La
         const m = tick.movements.find(r => r.combatantId === q.combatantId);
         if (!m) return lost();
         const cells = m.path.length - 1;
+        // Seen walking out of sight (3C PR 2): no final cell.
+        if (!m.finalPosition) return slot(i, kind, action.apCost, 'moved', label, `${name} moves out of sight.`);
         const { x, y } = m.finalPosition;
+        if (m.pathSteps) return slot(i, kind, action.apCost, m.wasBlocked ? 'blocked' : 'moved', label,
+          `${name} ${m.pathSteps[0] > 0 ? 'comes into sight and ' : ''}ends at (${x}, ${y}).`);
         if (m.stopReason === 'fell')
           return slot(i, kind, action.apCost, 'stopped', label, `${name} falls at (${x}, ${y}) after ${cells} ${cells === 1 ? 'cell' : 'cells'}.`);
         if (m.wasBlocked) {
@@ -261,7 +271,7 @@ function withWatching(payload: ResolutionPayload, combatantId: string, slots: La
       end = i;
       next.reacted = true;
       next.detail = `${s.detail} ⚡ ` + fired.map(r => r.attack
-        ? `${watch.abilityName} (step ${r.step}): ${attackDetail(r.reactorName, r.attack)}`
+        ? `${watch.abilityName} (step ${r.step}): ${attackDetail(r.reactorName ?? watch.combatantName, r.attack)}`
         : r.step === 0 ? `${r.feedText}.` // an attack trigger (3B.6 PR 3): before the attacks roll
         : `${watch.abilityName} fires (step ${r.step}).`).join(' ');
     } else if (i > start && s.kind === 'idle') {
@@ -270,6 +280,14 @@ function withWatching(payload: ResolutionPayload, combatantId: string, slots: La
     if (i === slots.length - 1 && unused) next.detail = `${next.detail} ${watch.abilityName} goes unused.`;
     return next;
   });
+}
+
+/** Adds the attacks on this combatant from enemies the viewer didn't see (3C PR 2) to its slot: "attacked from the fog". */
+function withFogAttacks(attacks: AttackResult[], combatantId: string, s: LaneSlot): LaneSlot {
+  const fromFog = attacks.filter(a => a.attackerId === null && a.targetId === combatantId);
+  if (fromFog.length === 0) return s;
+  const lines = fromFog.map(a => a.hit ? `hit for ${a.damage} (now ${Math.max(0, a.targetNewHp)} HP)` : 'missed');
+  return { ...s, detail: `${s.detail} 🌫 Attacked from the fog: ${lines.join('; ')}.` };
 }
 
 /** Marks a slot whose combatant drew reactions this tick (3B.6) and adds their lines, with the rolls, to its detail. */
@@ -281,7 +299,8 @@ function withReactions(reactions: ReactionResult[], combatantId: string, s: Lane
   if (mine.length === 0) return s;
   const lines = mine.map(r => {
     const what = r.kind === 'opportunity' ? 'Opportunity attack' : r.abilityName ?? 'Reaction';
-    return r.attack ? `${what} (step ${r.step}): ${attackDetail(r.reactorName, r.attack)}` : `${what} (step ${r.step}) by ${r.reactorName}.`;
+    const by = r.reactorName ?? 'an unseen enemy';
+    return r.attack ? `${what} (step ${r.step}): ${attackDetail(by, r.attack)}` : `${what} (step ${r.step}) by ${by}.`;
   });
   return { ...s, provoked: true, detail: `${s.detail} ⚔ ${lines.join(' ')}` };
 }
@@ -296,7 +315,8 @@ function actionLabel(
 
 /** "Mira → Brakka: healed 6 (Brakka now 6 HP, back on their feet)." (3B.3) */
 export function healDetail(name: string, h: HealResult): string {
-  if (h.wastedReason) return `${name} → ${h.targetName}: wasted (${wastedLabel(h.wastedReason)}).`;
+  if (h.wastedReason) return `${name} → ${h.targetName ?? 'someone out of sight'}: wasted (${wastedLabel(h.wastedReason)}).`;
+  if (!h.targetName) return `${name} → someone out of sight: healed.`;
   if (h.targetStatus === 'dead') return `${name} → ${h.targetName}: healed ${h.amount}, but too late.`;
   const up = h.revived ? ', back on their feet' : '';
   return `${name} → ${h.targetName}: healed ${h.amount}${fromChanneling(h.channelingHealing ?? 0)} (${h.targetName} now ${h.targetNewHp} HP${up}).`;
@@ -305,6 +325,7 @@ export function healDetail(name: string, h: HealResult): string {
 /** "Kestrel runs 3 cells to (5, 6)." / "… is blocked by Goblin after 1 cell, at (5, 7)." for an ability's move (3B.3). */
 function abilityMoveDetail(name: string, m: MovementResult, nameOf: (id: string) => string): string {
   const cells = m.path.length - 1;
+  if (!m.finalPosition) return `${name} moves out of sight.`;
   const { x, y } = m.finalPosition;
   const n = `${cells} ${cells === 1 ? 'cell' : 'cells'}`;
   if (m.wasBlocked) {
@@ -343,6 +364,8 @@ export function attackDetail(name: string, a: AttackResult): string {
       + `${fromHeight(r.heightAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
       + ` vs dodge ${r.targetDodge}${fromConditions(r.conditionDodge ?? 0)}${fromChanneling(r.channelingDodge ?? 0)}${fromParry(r.reactionDodge ?? 0)}, `
     : '';
+  // A shot into the fog (3C PR 2): only hit or miss.
+  if (a.targetName === null) return `${name} → an unseen enemy: ${roll.replace(/ vs dodge 0, $/, ', ')}${a.hit ? 'hit' : 'miss'}.`;
   // An attack an Intercept took (3B.6 PR 3) names the interceptor as its target.
   const target = a.interceptedFromId ? `${a.targetName} (intercepted)` : a.targetName;
   if (!a.hit) return `${name} → ${target}: ${roll}miss.`;
