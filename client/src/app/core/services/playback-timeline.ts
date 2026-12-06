@@ -619,11 +619,13 @@ export function buildTimeline(
       });
     }
 
-    // Effects: stabilizes, then conditions from abilities (3B.4). Defend's Guarded showed at the start.
+    // Effects: stabilizes, then conditions from abilities (3B.4), then Call Outs (3C PR 3). Defend's Guarded showed at the start.
     const stabilizes = tick.effects.filter(e => e.effectType === 'stabilize');
     const abilityConditions = tickConditions.filter(c => c.abilityId !== null);
-    if (stabilizes.length > 0 || abilityConditions.length > 0) {
-      pendingFeed.push(...stabilizes.map(e => e.description), ...abilityConditions.map(c => c.feedText));
+    const callOuts = tick.callOuts ?? [];
+    if (stabilizes.length > 0 || abilityConditions.length > 0 || callOuts.length > 0) {
+      pendingFeed.push(...stabilizes.map(e => e.description), ...abilityConditions.map(c => c.feedText),
+        ...callOuts.map(c => c.feedText));
       const statuses: Record<string, StatusView> = {};
       const auras: AuraCue[] = [];
       const floats: FloatCue[] = [];
@@ -651,6 +653,7 @@ export function buildTimeline(
         auras.push({ combatantId: e.targetCombatantId, kind: 'stabilize' });
         floats.push({ combatantId: e.targetCombatantId, text: 'stabilized', kind: 'status' });
       }
+      for (const c of callOuts) floats.push({ combatantId: c.callerId, text: '📣', kind: 'status' });
       const beat: PlaybackBeat = { tick: t, phase: 'effects', durationMs: timing.effectMs, statuses, auras, floats, feed: takeFeed() };
       if (Object.keys(conditions).length > 0) beat.conditions = conditions;
       beats.push(beat);

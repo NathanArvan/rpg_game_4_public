@@ -49,6 +49,12 @@ public enum ActionType
     /// budget and path rules of <see cref="Move"/>; prepared movement reactions still see it.
     /// </summary>
     Disengage,
+    /// <summary>
+    /// Tells every ally what the caller sees (3C.2, SPRINT_3C S2): no target, resolved in the Effects phase from the caller's
+    /// sight at the tick's Attack-phase moment (<see cref="TickOutcome.CallOuts"/>). Only allowed in "callout" encounters
+    /// (<see cref="PlanValidator"/>); it changes nothing in the fight itself, only what each player is told.
+    /// </summary>
+    CallOut,
 }
 
 /// <summary>
@@ -238,6 +244,7 @@ public sealed record PlannedAction(
     public static PlannedAction Ranged(string targetId) => new(ActionType.RangedAttack, TargetCombatantId: targetId);
     public static PlannedAction Defend() => new(ActionType.Defend);
     public static PlannedAction Disengage(int x, int y) => new(ActionType.Disengage, new GridPosition(x, y));
+    public static PlannedAction CallOut() => new(ActionType.CallOut);
     public static PlannedAction Stabilize(string targetId) => new(ActionType.Stabilize, TargetCombatantId: targetId);
     public static PlannedAction Ability(string abilityId, string? targetId = null) =>
         new(ActionType.Ability, TargetCombatantId: targetId, AbilityId: abilityId);

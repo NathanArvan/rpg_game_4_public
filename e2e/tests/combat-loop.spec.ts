@@ -121,3 +121,72 @@ test('Fog of war: the GM sees who attacked, the player sees an unseen enemy', as
   for (const page of [gm, player]) await expectPlanningRound(page, 2);
   await expect(tokenAt(player, 0, 19)).toHaveCount(0);
 });
+
+/**
+ * Information sharing (3C PR 3, SPRINT_3C S8): a "callout" encounter with two players. Player A walks toward the GM's goblin
+ * and Calls Out what it sees; player B, who never sees the goblin, gets it as a ghost ("reported by …") in the next planning
+ * phase and can shoot at it. Works for any random profile: A walks 4 + 4 cells (every party profile moves 4+), ending 6 from
+ * the goblin (every vision is 6+); B stays 14 away (vision 10 at most).
+ */
+test('Call Out: what one player reports shows as a ghost the other can target', async ({ browser }) => {
+  const gm = await newActor(browser);
+  const a = await newActor(browser);
+  const b = await newActor(browser);
+  const stamp = Date.now() % 10000;
+
+  const joinCode = await gmOpenSession(gm, `E2E Callout Campaign ${Date.now()}`);
+  await gmAddMonster(gm, 'Goblin', { ai: false });
+  await playerCreateCharacter(a);
+  await playerCreateCharacter(b);
+  const nameA = await playerJoinSession(a, joinCode, `E2E Caller ${stamp}`);
+  await playerJoinSession(b, joinCode, `E2E Archer ${stamp}`);
+  for (const name of [`E2E Caller ${stamp}`, `E2E Archer ${stamp}`])
+    await expect(gm.locator('.players-section li', { hasText: name })).toBeVisible();
+
+  await expect(gm.getByTestId('gm-fog-of-war')).toBeChecked();
+  await gm.getByTestId('gm-intel-callout').check();
+  await gm.getByRole('button', { name: 'Start Encounter' }).click();
+  for (const page of [gm, a, b]) await expectPlanningRound(page, 1);
+  const xA = Number(await a.locator('.token-layer .token.my-token').getAttribute('data-x'));
+
+  // Round 1: A walks 4 cells, the goblin 5 toward the party; B defends.
+  await cell(a, xA, 4).click();
+  await playerLockIn(a);
+  await b.getByRole('button', { name: /Defend/ }).click();
+  await playerLockIn(b);
+  await gm.locator('.enemy-row .enemy-info', { hasText: 'Goblin' }).click();
+  await cell(gm, 0, 14).click();
+  await gmLockInEnemies(gm);
+  for (const page of [gm, a, b]) await expectPlanningRound(page, 2, 20_000);
+  await expect(b.getByTestId('call-out')).toBeVisible();
+  await expect(tokenAt(b, 0, 14)).toHaveCount(0);
+
+  // Round 2: A walks 4 more and calls out (1 AP); the goblin defends.
+  await cell(a, xA, 8).click();
+  await a.getByTestId('call-out').click();
+  await expect(a.locator('.planned-action-display')).toContainText('Call Out');
+  await playerLockIn(a);
+  await b.getByRole('button', { name: /Defend/ }).click();
+  await playerLockIn(b);
+  await gmLockInEnemies(gm);
+
+  const report = `${nameA} calls out: Goblin at (0, 14)`;
+  for (const page of [gm, a, b]) {
+    await expect(feedEntries(page).filter({ hasText: report })).toHaveCount(1, { timeout: 20_000 });
+    await expectPlanningRound(page, 3, 20_000);
+  }
+
+  // Round 3: B sees a ghost where A reported the goblin, and shoots at it.
+  const ghost = b.locator('[data-testid="intel-ghost"][data-x="0"][data-y="14"]');
+  await expect(ghost).toBeVisible();
+  await expect(ghost).toHaveAttribute('title', new RegExp(`reported by ${nameA}, round 2`));
+  await ghost.click();
+  await expect(b.locator('.planned-action-display')).toContainText('Ranged Attack on Goblin');
+  await expect(b.getByTestId('intel-warning')).toContainText('may have moved');
+  await playerLockIn(b);
+  await a.getByRole('button', { name: /Defend/ }).click();
+  await playerLockIn(a);
+  await gmLockInEnemies(gm);
+  for (const page of [gm, a, b]) await expectPlanningRound(page, 4, 20_000);
+  await expect(feedEntries(b).filter({ hasText: '⚠' })).toHaveCount(0);
+});

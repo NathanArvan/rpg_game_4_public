@@ -32,6 +32,13 @@ public interface IRedisGameState
     /// <summary>Replaces one combatant's conditions; an empty list removes the entry.</summary>
     Task SetConditionsAsync(string encounterId, string combatantId, IReadOnlyList<ActiveConditionValues> conditions);
 
+    /// <summary>Every viewer's last known enemy positions (3C.2, SPRINT_3C S6): viewer key → entries. Empty when none.</summary>
+    Task<Dictionary<string, List<IntelEntry>>> GetIntelAsync(string encounterId);
+    /// <summary>Replaces one viewer key's intel; an empty list removes the entry.</summary>
+    Task SetIntelAsync(string encounterId, string viewerKey, IReadOnlyList<IntelEntry> entries);
+    /// <summary>Deletes the encounter's intel (when it ends).</summary>
+    Task ClearIntelAsync(string encounterId);
+
     // Planning phase
     Task SetPlannedActionAsync(string encounterId, string combatantId, string actionJson);
     /// <summary>Removes one combatant's plan (an empty plan from the client: "plan nothing yet").</summary>

@@ -280,4 +280,45 @@ public class ResolutionViewFilterTests
         Assert.Equal([Hero], round.Player.Ticks[0].Conditions!.Select(c => c.TargetId));
         Assert.Equal([Hero], round.Player.Ticks[0].Effects.Select(e => e.CombatantId));
     }
+
+    [Fact]
+    public void AnAllysCallOut_ReachesTheViewer_WithWhatItSaw()
+    {
+        // 3C.2, SPRINT_3C S2: the Ally sees the Goblin, the Hero doesn't; the Ally's report names it on the Hero's screen.
+        var start = new EncounterState(20, 3, [Party(Hero, "Hero", 0, 1, vision: 2), Party(Ally, "Ally", 10, 1), Enemy(Gob, "Goblin", 13, 1)]);
+        var round = Play(start, new() { [Ally] = [PlannedAction.CallOut()] });
+
+        var call = Assert.Single(round.Player.Ticks[0].CallOuts!);
+        Assert.Equal("Ally calls out: Goblin at (13, 1)", call.FeedText);
+        Assert.Equal([new ReportedEnemyDto(Gob, "Goblin", new PositionDto(13, 1), "standing")], call.Reported);
+        Assert.Equal(call.FeedText, round.Gm.Ticks[0].CallOuts!.Single().FeedText);
+        // The report is the only thing the Hero learns about it.
+        Assert.DoesNotContain(round.Player.UpdatedCombatants, c => c.Id == Gob);
+    }
+
+    [Fact]
+    public void ACallOutThatSeesNothing_SaysSo_AndATickWithoutOneHasNone()
+    {
+        var start = new EncounterState(20, 3, [Party(Hero, "Hero", 0, 1, vision: 2), Enemy(Gob, "Goblin", 13, 1)]);
+        var round = Play(start, new() { [Hero] = [PlannedAction.CallOut(), PlannedAction.Defend()] });
+
+        Assert.Equal("Hero calls out: no enemies in sight", round.Player.Ticks[0].CallOuts!.Single().FeedText);
+        Assert.Null(round.Gm.Ticks[1].CallOuts);
+        Assert.Null(round.Player.Ticks[1].CallOuts);
+    }
+
+    [Fact]
+    public void AnEnemysCallOut_IsOnlyAWarning_AndUnheardOutOfSight()
+    {
+        var seen = new EncounterState(20, 3, [Party(Hero, "Hero", 0, 1), Enemy(Gob, "Goblin", 3, 1)]);
+        var heard = Play(seen, new() { [Gob] = [PlannedAction.CallOut()] });
+        var warning = Assert.Single(heard.Player.Ticks[0].CallOuts!);
+        Assert.Equal("Goblin shouts a warning", warning.FeedText);
+        Assert.Empty(warning.Reported);
+
+        var unseen = new EncounterState(20, 3, [Party(Hero, "Hero", 0, 1), Enemy(Gob, "Goblin", 15, 1)]);
+        var silent = Play(unseen, new() { [Gob] = [PlannedAction.CallOut()] });
+        Assert.Null(silent.Player.Ticks[0].CallOuts);
+        Assert.DoesNotContain("Goblin", Json(silent.Player));
+    }
 }

@@ -8,6 +8,7 @@ public record CombatantRef(string Id, string UserId, string CombatantType = "pla
 public record PendingMonster(string Name, bool IsAiControlled, string? Profile = null);
 /// <param name="FogOfWar">Fog of war (3C, SPRINT_3C V5): each viewer is sent only what they may know.</param>
 /// <param name="GmUserId">The GM, who sees everything (3C, SPRINT_3C V1); null in Quick Battle, whose user is a party viewer.</param>
+/// <param name="IntelSharing">How allies share sight in a fogged encounter (3C.2, SPRINT_3C S1): "shared" or "callout".</param>
 public record ActiveEncounterEntry(
     string EncounterId,
     string RoundPhase,
@@ -16,8 +17,30 @@ public record ActiveEncounterEntry(
     List<CombatantRef> Combatants,
     bool PlanningTimerEnabled = true,
     bool FogOfWar = false,
-    string? GmUserId = null);
+    string? GmUserId = null,
+    string IntelSharing = "shared")
+{
+    /// <summary>Allies may Call Out (3C.2, SPRINT_3C S2): a fogged encounter whose players see only their own characters' sight.</summary>
+    public bool CallOutAllowed => FogOfWar && IntelSharing == RpgGame.Domain.Entities.IntelSharingModes.CallOut;
+}
 public record Position(int X, int Y);
+
+/// <summary>
+/// A last known enemy position (3C.2, SPRINT_3C S4): an enemy a viewer no longer sees, where it was last seen or reported.
+/// Stored per viewer key in <c>encounter:{id}:intel</c>.
+/// </summary>
+/// <param name="Round">The round it was gathered in.</param>
+/// <param name="Tick">0-based tick of that round.</param>
+/// <param name="Source">"seen" (one of the viewer's own sources saw it) or "reported" (an ally's Call Out).</param>
+/// <param name="ReporterName">Who called it out, for "reported".</param>
+public record IntelEntry(
+    string CombatantId,
+    string Name,
+    Position Cell,
+    int Round,
+    int Tick,
+    string Source,
+    string? ReporterName = null);
 /// <summary>The encounter's map in Redis (<c>encounter:map:{id}</c>).</summary>
 /// <param name="MapId">The map file it was copied from when the encounter started (3M.2), or null for a blank map.</param>
 /// <param name="Terrain">The terrain rows, snapshotted at the start (SPRINT_3M M6); null (encounters from before 3M.2) = blank.</param>

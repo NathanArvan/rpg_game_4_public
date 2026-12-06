@@ -21,7 +21,7 @@ import {
 } from './encounter.actions';
 import { Combatant, DEFAULT_MOVEMENT_RANGE, DEFAULT_VISION_RANGE, EncounterOutcome, EncounterStateModel, toStatus } from './encounter.model';
 import { DEFAULT_AP_COSTS, DEFAULT_MAX_AP } from './plan-queue';
-import { CombatantDto, PlannedActionEntry, PlanningCombatantDto, TickResult } from '../../contracts/hub-contracts.generated';
+import { CombatantDto, IntelDto, PlannedActionEntry, PlanningCombatantDto, TickResult } from '../../contracts/hub-contracts.generated';
 import { MonsterAddedPayload } from '../../contracts/hub-contracts.generated';
 
 /** A combatant as the store keeps it, from the server's planning-phase (or end-of-round) row. */
@@ -69,6 +69,7 @@ export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
     gmSelectedEnemyId: null,
     enemyPlannedActions: {},
     apCosts: { ...DEFAULT_AP_COSTS },
+    intel: [],
     armedAbilityId: null,
     outcome: null,
   },
@@ -145,6 +146,18 @@ export class EncounterState {
     return state.apCosts;
   }
 
+  /** Last known enemy positions (3C PR 3). */
+  @Selector()
+  static intel(state: EncounterStateModel): IntelDto[] {
+    return state.intel;
+  }
+
+  /** Allies Call Out in this encounter (3C PR 3): the server lists `call_out` among the AP costs only then. */
+  @Selector()
+  static callOutAllowed(state: EncounterStateModel): boolean {
+    return state.apCosts['call_out'] !== undefined;
+  }
+
   @Selector()
   static armedAbilityId(state: EncounterStateModel): string | null {
     return state.armedAbilityId;
@@ -186,7 +199,7 @@ export class EncounterState {
   }
 
   @Action(PlanningPhaseStarted)
-  planningPhaseStarted(ctx: StateContext<EncounterStateModel>, { roundNumber, planningTimerDurationSeconds, combatants, apCosts }: PlanningPhaseStarted) {
+  planningPhaseStarted(ctx: StateContext<EncounterStateModel>, { roundNumber, planningTimerDurationSeconds, combatants, apCosts, intel }: PlanningPhaseStarted) {
     console.log('[encounter] PlanningPhaseStarted: round=', roundNumber, 'combatants=', combatants.length);
     // 0 seconds means no timer (Quick Battle).
     const expiresAt = planningTimerDurationSeconds > 0
@@ -204,6 +217,7 @@ export class EncounterState {
       gmSelectedEnemyId: null,
       enemyPlannedActions: {},
       apCosts: apCosts ?? { ...DEFAULT_AP_COSTS },
+      intel: intel ?? [],
       armedAbilityId: null,
     });
   }
@@ -384,6 +398,7 @@ export class EncounterState {
       gmSelectedEnemyId: null,
       enemyPlannedActions: {},
       apCosts: { ...DEFAULT_AP_COSTS },
+      intel: [],
       armedAbilityId: null,
       outcome: null,
     });

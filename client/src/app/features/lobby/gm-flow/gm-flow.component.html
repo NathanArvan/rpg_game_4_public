@@ -62,6 +62,19 @@
       <input type="checkbox" [(ngModel)]="fogOfWar" data-testid="gm-fog-of-war" />
       Fog of war
     </label>
+    @if (fogOfWar) {
+      <fieldset class="intel-row" data-testid="gm-intel-sharing">
+        <legend>Allies share what they see</legend>
+        <label title="Every player sees what any party member sees">
+          <input type="radio" name="intelSharing" value="shared" [(ngModel)]="intelSharing" data-testid="gm-intel-shared" />
+          Shared sight
+        </label>
+        <label title="Each player sees only through their own character, plus what allies report with a 1-AP Call Out">
+          <input type="radio" name="intelSharing" value="callout" [(ngModel)]="intelSharing" data-testid="gm-intel-callout" />
+          📣 Call Out
+        </label>
+      </fieldset>
+    }
 
     <button
       (click)="startEncounter()"

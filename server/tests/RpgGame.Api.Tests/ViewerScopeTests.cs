@@ -9,10 +9,13 @@ public class ViewerScopeTests
     private static ActiveEncounterEntry Encounter(string? gm, params CombatantRef[] combatants) =>
         new("enc", "planning", 1, DateTimeOffset.UnixEpoch, combatants.ToList(), FogOfWar: true, GmUserId: gm);
 
+    private static ActiveEncounterEntry CallOutEncounter(string? gm, params CombatantRef[] combatants) =>
+        Encounter(gm, combatants) with { IntelSharing = "callout" };
+
     [Fact]
-    public void GmEncounter_GmSeesEverything_PlayersSeeThroughTheirOwnCharacters()
+    public void CallOutEncounter_GmSeesEverything_PlayersSeeThroughTheirOwnCharacters()
     {
-        var encounter = Encounter("gm",
+        var encounter = CallOutEncounter("gm",
             new CombatantRef("p1", "alice"), new CombatantRef("p2", "bob"),
             new CombatantRef("m1", "gm", "monster", true));
 
@@ -24,6 +27,46 @@ public class ViewerScopeTests
         Assert.Equal(["p1"], viewers.Single(v => v.UserId == "alice").SourceIds);
         Assert.Equal(["p2"], viewers.Single(v => v.UserId == "bob").SourceIds);
         Assert.False(viewers.Single(v => v.UserId == "bob").IsGm);
+        Assert.Equal("user:alice", viewers.Single(v => v.UserId == "alice").IntelKey);
+        Assert.True(encounter.CallOutAllowed);
+    }
+
+    [Fact]
+    public void SharedEncounter_EveryPlayerSeesThroughTheWholeParty_AndSharesOneIntelList()
+    {
+        // 3C.2, SPRINT_3C S1: "shared" (the default) gives every party player the party's sight.
+        var encounter = Encounter("gm",
+            new CombatantRef("p1", "alice"), new CombatantRef("p2", "bob"),
+            new CombatantRef("m1", "gm", "monster", true));
+
+        var viewers = ViewerScope.ViewersOf(encounter, ["gm", "alice", "bob"]);
+
+        Assert.Equal(["p1", "p2"], viewers.Single(v => v.UserId == "alice").SourceIds);
+        Assert.Equal(["p1", "p2"], viewers.Single(v => v.UserId == "bob").SourceIds);
+        Assert.Equal("party", viewers.Single(v => v.UserId == "bob").IntelKey);
+        Assert.False(encounter.CallOutAllowed);
+        Assert.Equal([("party", (IReadOnlyList<string>)["p1", "p2"])],
+            ViewerScope.IntelKeys(encounter).Select(k => (k.Key, k.SourceIds)).ToList(), new IntelKeyComparer());
+    }
+
+    [Fact]
+    public void CallOutEncounter_KeepsOneIntelListPerPlayer()
+    {
+        var encounter = CallOutEncounter("gm",
+            new CombatantRef("p1", "alice"), new CombatantRef("p2", "bob"), new CombatantRef("p3", "alice"),
+            new CombatantRef("m1", "gm", "monster", true));
+
+        var keys = ViewerScope.IntelKeys(encounter);
+
+        Assert.Equal(["user:alice", "user:bob"], keys.Select(k => k.Key));
+        Assert.Equal(["p1", "p3"], keys[0].SourceIds);
+    }
+
+    private sealed class IntelKeyComparer : IEqualityComparer<(string, IReadOnlyList<string>)>
+    {
+        public bool Equals((string, IReadOnlyList<string>) x, (string, IReadOnlyList<string>) y) =>
+            x.Item1 == y.Item1 && x.Item2.SequenceEqual(y.Item2);
+        public int GetHashCode((string, IReadOnlyList<string>) obj) => obj.Item1.GetHashCode();
     }
 
     [Fact]

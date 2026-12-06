@@ -293,6 +293,7 @@ public partial class ScenarioTests
         ActionType.MeleeAttack => $"\"melee {a.TargetCombatantId}\"",
         ActionType.RangedAttack => $"\"ranged {a.TargetCombatantId}\"",
         ActionType.Stabilize => $"\"stabilize {a.TargetCombatantId}\"",
+        ActionType.CallOut => "\"call_out\"",
         ActionType.Ability => $"\"ability {a.AbilityId}{(a.TargetCombatantIds is { } ids ? " " + string.Join(",", ids) : a.TargetCell is { } c ? $" {c.X},{c.Y}" : a.TargetCombatantId is null ? "" : " " + a.TargetCombatantId)}\"",
         _ => "\"defend\"",
     };
@@ -337,8 +338,10 @@ public partial class ScenarioTests
         }
         if (text.Trim().Equals("defend", StringComparison.OrdinalIgnoreCase))
             return PlannedAction.Defend();
+        if (text.Trim().Equals("call_out", StringComparison.OrdinalIgnoreCase))
+            return PlannedAction.CallOut();
         throw new FormatException(
-            $"{where}: can't parse action \"{text}\". Use \"move X,Y\", \"disengage X,Y\", \"melee ID\", \"ranged ID\", \"stabilize ID\", \"ability ABILITY [TARGET[,TARGET…] | X,Y]\" or \"defend\".");
+            $"{where}: can't parse action \"{text}\". Use \"move X,Y\", \"disengage X,Y\", \"melee ID\", \"ranged ID\", \"stabilize ID\", \"ability ABILITY [TARGET[,TARGET…] | X,Y]\", \"call_out\" or \"defend\".");
     }
 
     /// <summary>An inline ability definition, in the same shape as the server's abilities.json (3B.3).</summary>
@@ -680,6 +683,10 @@ public partial class ScenarioTests
                     : $"{at} {e.CombatantId} stabilizes {e.TargetId}");
             foreach (var c in t.Conditions.Where(c => c.AbilityId is not null))
                 log.Add(ConditionLine(at, c));
+            // Call Out (3C PR 3): "t2 Scout calls out: Goblin 4,1, Ogre 6,2 (downed)" / "t2 Scout calls out: nothing".
+            foreach (var c in t.CallOuts)
+                log.Add($"{at} {c.CallerId} calls out: " + (c.Reported.Count == 0 ? "nothing" : string.Join(", ", c.Reported.Select(r =>
+                    $"{r.CombatantId} {r.Position.X},{r.Position.Y}" + (r.Status == CombatantStatus.Standing ? "" : $" ({r.Status.ToString().ToLowerInvariant()})")))));
         }
         foreach (var p in o.PeriodicEffects)
         {

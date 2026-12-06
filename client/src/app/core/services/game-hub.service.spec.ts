@@ -218,9 +218,10 @@ describe('GameHubService', () => {
     const queue: PlannedActionArray = { actions: [] };
     const calls: [string, () => Promise<unknown>, string, unknown[]][] = [
       ['joinSession', () => hub.joinSession('ABC123', 'Ann', 'ch1'), 'JoinSession', ['ABC123', 'Ann', 'ch1']],
-      ['startEncounter', () => hub.startEncounter('ABC123'), 'StartEncounter', ['ABC123', null, false]],
-      ['startEncounter on a map', () => hub.startEncounter('ABC123', 'farmstead'), 'StartEncounter', ['ABC123', 'farmstead', false]],
-      ['startEncounter with fog of war', () => hub.startEncounter('ABC123', 'night-camp', true), 'StartEncounter', ['ABC123', 'night-camp', true]],
+      ['startEncounter', () => hub.startEncounter('ABC123'), 'StartEncounter', ['ABC123', null, false, 'shared']],
+      ['startEncounter on a map', () => hub.startEncounter('ABC123', 'farmstead'), 'StartEncounter', ['ABC123', 'farmstead', false, 'shared']],
+      ['startEncounter with fog of war', () => hub.startEncounter('ABC123', 'night-camp', true), 'StartEncounter', ['ABC123', 'night-camp', true, 'shared']],
+      ['startEncounter with callouts', () => hub.startEncounter('ABC123', 'night-camp', true, 'callout'), 'StartEncounter', ['ABC123', 'night-camp', true, 'callout']],
       ['planAction', () => hub.planAction('ABC123', queue, 'c1'), 'PlanAction', ['ABC123', queue, 'c1']],
       ['getQuickBattlePresets', () => hub.getQuickBattlePresets(), 'GetQuickBattlePresets', []],
       ['startQuickBattle', () => hub.startQuickBattle('skirmish'), 'StartQuickBattle', ['skirmish']],

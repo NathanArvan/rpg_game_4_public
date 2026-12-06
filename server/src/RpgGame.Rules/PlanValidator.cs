@@ -41,9 +41,10 @@ public static class PlanValidator
         RulesConfig? config = null,
         IReadOnlyDictionary<string, int>? cooldowns = null,
         IReadOnlyDictionary<string, GridPosition>? positions = null,
-        IReadOnlyList<ActiveCondition>? conditions = null) =>
+        IReadOnlyList<ActiveCondition>? conditions = null,
+        bool callOutAllowed = false) =>
         Validate(start, profile, queue, BattleMap.Open(Math.Max(1, gridWidth), Math.Max(1, gridHeight)),
-            config, cooldowns, positions, conditions);
+            config, cooldowns, positions, conditions, callOutAllowed);
 
     /// <param name="map">The battlefield (SPRINT_3M M10): moves are measured along their paths around its walls, and
     /// a wall or walled-off target is rejected. Other combatants are ignored (they may move).</param>
@@ -54,6 +55,8 @@ public static class PlanValidator
     /// </param>
     /// <param name="conditions">The combatant's conditions at the start of this planning phase (3B.4): they set the
     /// effective budgets and what it can't do.</param>
+    /// <param name="callOutAllowed">The encounter lets allies Call Out (3C.2, SPRINT_3C S2: "callout" intel sharing); without
+    /// it a Call Out is rejected.</param>
     public static PlanCheck Validate(
         GridPosition? start,
         CombatProfile profile,
@@ -62,7 +65,8 @@ public static class PlanValidator
         RulesConfig? config = null,
         IReadOnlyDictionary<string, int>? cooldowns = null,
         IReadOnlyDictionary<string, GridPosition>? positions = null,
-        IReadOnlyList<ActiveCondition>? conditions = null)
+        IReadOnlyList<ActiveCondition>? conditions = null,
+        bool callOutAllowed = false)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(profile);
@@ -85,6 +89,9 @@ public static class PlanValidator
             if (preparedQueued)
                 return new PlanCheck(PreparedNotLast, ap, cells);
             preparedQueued = action.Type == ActionType.Ability && profile.FindAbility(action.AbilityId) is { IsPrepared: true };
+
+            if (action.Type == ActionType.CallOut && !callOutAllowed)
+                return new PlanCheck(CallOutNotAllowed, ap, cells);
 
             if (action.Type == ActionType.Ability
                 && CheckAbility(action, profile, cooldowns, abilitiesQueued) is { } abilityError)
@@ -152,6 +159,9 @@ public static class PlanValidator
 
     /// <summary>SPRINT_3M M18: an ability that requires Channeling, planned where its user wouldn't be on a ley cell.</summary>
     public static string NeedsLeyPoint(string abilityName) => $"{abilityName} needs its user on a ley point";
+
+    /// <summary>SPRINT_3C S2: Call Out planned in an encounter whose allies share sight anyway (or with no fog).</summary>
+    public const string CallOutNotAllowed = "Call Out isn't used in this encounter.";
 
     /// <summary>The X7 rule's message (SPRINT_3B6): nothing can follow a prepared reaction.</summary>
     public const string PreparedNotLast = "A prepared reaction must be the last action in the queue.";

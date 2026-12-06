@@ -5,11 +5,11 @@ import { GameHubService } from '../../../core/services/game-hub.service';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { MapState } from '../../../state/map/map.state';
 import { PlanningPhaseStarted, SelectMyCombatant, SetMyPlannedAction } from '../../../state/encounter/encounter.actions';
-import { PlanningCombatantDto, AbilityDto } from '../../../contracts/hub-contracts.generated';
+import { PlanningCombatantDto, AbilityDto, IntelDto } from '../../../contracts/hub-contracts.generated';
 import { MapInitialized } from '../../../state/map/map.actions';
 import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { PLAYBACK_TIMING } from '../../../core/services/playback-timeline';
-import { makeAbility, makeActiveCondition, makeAttack, makeCondition, makeMove, makePayload, makePlanningCombatant, makePreparedAbility, makeTick } from '../../../testing/builders';
+import { makeAbility, makeActiveCondition, makeAttack, makeCondition, makeMove, makePayload, makePlanningCombatant, makePreparedAbility, makeTick, makeIntel } from '../../../testing/builders';
 
 describe('GridComponent', () => {
   let fixture: ComponentFixture<GridComponent>;
@@ -590,6 +590,51 @@ describe('GridComponent', () => {
       grid.undoLast();                                            // undo removes it, and planning goes on
       expect(grid.selectedWatching).toBeUndefined();
       expect(grid.isInRange({ x: 6, y: 6 })).toBeTrue();
+    });
+  });
+
+  describe('information sharing (3C PR 3)', () => {
+    const start = (apCosts: Record<string, number>, intel: IntelDto[] = []) => {
+      store.dispatch(new PlanningPhaseStarted(2, 0, [row('bruiser', 'Bruiser', 'player')], apCosts, intel));
+      store.dispatch(new MapInitialized('enc', 20, 20, { bruiser: { x: 0, y: 0 } }, { fogOfWar: true }));
+    };
+    const costs = { move: 1, melee_attack: 2, ranged_attack: 2, defend: 1, stabilize: 2, disengage: 2 };
+
+    it('offers Call Out only when the server lists it, and queues it for 1 AP', () => {
+      start(costs);
+      expect(grid.callOutAllowed).toBeFalse();
+      grid.planCallOut();
+      expect(hub.planAction).not.toHaveBeenCalled();
+
+      start({ ...costs, call_out: 1 });
+      expect(grid.callOutAllowed).toBeTrue();
+      grid.planCallOut();
+      expect(hub.planAction).toHaveBeenCalledWith('QB1234', { actions: [jasmine.objectContaining({ type: 'call_out' })] }, 'bruiser');
+      expect(grid.apUsed).toBe(1);
+      expect(grid.plannedActionSummary).toBe('Call Out');
+    });
+
+    it('draws intel as ghosts, and a click on a targetable one queues a ranged attack with a warning', () => {
+      start(costs, [makeIntel({ combatantId: 'g', name: 'Goblin', cell: { x: 10, y: 0 } }),
+        makeIntel({ combatantId: 'h', name: 'Hob', source: 'seen', reporterName: null, round: 0, targetable: false })]);
+      expect(grid.intelGhosts.length).toBe(2);
+      expect(grid.intelTitle(grid.intelGhosts[0])).toContain('reported by Kestrel, round 1');
+      expect(grid.intelTitle(grid.intelGhosts[1])).toContain('Too old to target');
+
+      grid.onIntelClick(grid.intelGhosts[1]);
+      expect(hub.planAction).not.toHaveBeenCalled();
+      grid.onIntelClick(grid.intelGhosts[0]);
+      expect(hub.planAction).toHaveBeenCalledWith('QB1234',
+        { actions: [jasmine.objectContaining({ type: 'ranged_attack', targetCombatantId: 'g' })] }, 'bruiser');
+      expect(grid.plannedActionSummary).toBe('Ranged Attack on Goblin');
+      expect(grid.intelWarning).toBe('Goblin was reported at (10, 0): it may have moved');
+    });
+
+    it('a ghost next to where the queued moves end is attacked in melee', () => {
+      start(costs, [makeIntel({ cell: { x: 1, y: 1 } })]);
+      grid.onIntelClick(grid.intelGhosts[0]);
+      expect(hub.planAction).toHaveBeenCalledWith('QB1234',
+        { actions: [jasmine.objectContaining({ type: 'melee_attack', targetCombatantId: 'g' })] }, 'bruiser');
     });
   });
 });

@@ -189,13 +189,15 @@ Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, kno
 
 ### 🟨 Slice 3C.1 — Vision Ranges & Fog of War
 
-*PR 1 (vision & planning fog) and PR 2 (per-viewer playback) are done: vision ranges, the shared vision rule, per-viewer planning and resolution payloads (enemies come and go mid-round, attacks from the fog are anonymous, prepared reactions stay private to their side), the GM fog toggle (on by default), and the Fog preset on the Night Camp map. Slice 3C.1 is complete; PR 3 (information sharing, 3C.2) is next.*
+*PR 1 (vision & planning fog) and PR 2 (per-viewer playback) are done: vision ranges, the shared vision rule, per-viewer planning and resolution payloads (enemies come and go mid-round, attacks from the fog are anonymous, prepared reactions stay private to their side), the GM fog toggle (on by default), and the Fog preset on the Night Camp map. Slice 3C.1 is complete.*
 
 Delivers: Each character has a vision range (`VisionRange` on the combat profile). Cells outside range **or out of line of sight** are fogged per-player. Different players see different amounts of the map. Server computes per-player visibility and filters all broadcasts per-recipient. GM always sees everything. Ley points are visible through fog.
 
 *After 3M:* visibility = within `VisionRange` and in line of sight (the 3M.2 function: walls and higher ground block it). The map layout itself (walls, terrain, heights) is public; only combatants are hidden. Whether high ground extends vision range is an open question in `ELEVATION.md`.
 
-### ⬜ Slice 3C.2 — Information Sharing
+### ✅ Slice 3C.2 — Information Sharing
+
+*Done in PR 3 (`SPRINT_3C.md`, "What changed in PR 3"): an `intelSharing` encounter setting (`shared`: every party player sees what any party member sees; `callout`: each sees through their own characters, plus a 1-AP **Call Out** that reports what the caller sees to every ally), last known enemy positions per viewer (`encounter:{id}:intel`; dashed ghosts, "Last seen round 3" / "Reported by Kestrel, round 3", gone after 3 rounds or when seen again, seen dead or their cell seen empty), and attacks planned at intel from the round just played. The GM picks the mode under "Fog of war"; presets take `"intel"`. Tried in a GM + two-player session (no new Quick Battle).*
 
 Delivers: When one player sees an enemy, that information can propagate to allies based on campaign settings. Design decision needed — auto-share within range, manual callout (costs AP), or full share. Stale intel renders differently from fresh sightings.
 
@@ -390,7 +392,7 @@ Phase 3A was the critical path and is done. The goal of 3B + 3M + 3C is one comp
 
 **3C.1** — New key `visibility:{encounterId}:{characterId}` per player, containing their currently visible cell set. Recomputed after each resolution phase.
 
-**3C.2** — New key `shared_intel:{encounterId}:{characterId}` with reported enemy positions and the round they were reported.
+**3C.2** — As built: one hash per encounter, `encounter:{encounterId}:intel` (field = viewer key, `party` in `shared` mode or `user:{userId}` in `callout` mode; value = JSON list of last known enemy positions), instead of the planned `shared_intel:{encounterId}:{characterId}`; the active encounter gains `intelSharing`.
 
 **3C.3** — Add `isHidden: boolean` to monster combatant state.
 
@@ -530,7 +532,7 @@ What the rules engine consumes per combatant from 3B.1 on. Values are hand-autho
 | `LeyAffinities` | Channeling: what standing on a ley point does for the combatant (a list of affinity ids; none = nothing) | 3M.5 |
 | `Aspects` | Ley points of an opposed aspect harm the combatant | 3D.4 |
 | `VisionRange` | Fog of war | 3C.1 |
-| `ShareRange` (if the chosen model needs it) | Info sharing | 3C.2 |
+| ~~`ShareRange`~~ (not needed: no proximity sharing, `SPRINT_3C.md` S1) | Info sharing | 3C.2 |
 | `Perception` | Spotting hidden enemies | 3C.3 |
 
 ## Stat-to-Mechanic Mapping (Deferred)
@@ -594,6 +596,7 @@ Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped 
 | Ley lines | Linked ley points whose changes spread, in 3D.4; in 3M.5 a line is only a shape | `LEY_LINES.md` L2 (Dec 2026) | The connected-magic idea needs ley points that change first |
 | Enemy AI | 3-tier system (Instinctive / Tactical / Strategic) | `GAME_DESIGN.md` | Complexity matches narrative fiction; GM can override any tier |
 | Per-player vision | Computed server-side, filtered per-client | `GAME_DESIGN.md` | Server is authority; prevents cheating; Focus stat makes vision meaningful |
+| Info sharing model | An encounter setting: `shared` (default: the party shares sight) or `callout` (own sight + a 1-AP Call Out); proximity sharing rejected for now | `SPRINT_3C.md` S1 (Dec 2026; built in 3C PR 3) | Communication costs something only when the GM wants it to; no `ShareRange` value with no stat behind it |
 | Defeat model | Bleedout (Downed → Stabilize or die after 2 rounds; monsters die at 0 HP) | `DEFEAT_AND_INCAPACITATION.md` | Creates a rescue decision; fits the tick model |
 | Maps before vision | Phase 3M (maps & terrain) runs between 3B and 3C | This roadmap (Nov 2026) | Vision needs line of sight, which needs walls and elevation; avoids building 3C.1 twice |
 | Wall model | Walls occupy whole cells (not cell edges) | This roadmap (Nov 2026) | Simplest for pathfinding, line of sight and authoring; buildings work fine with cell walls |
@@ -624,7 +627,6 @@ Ley point tuning (affinities +1 per power, aspect +1, cooldown reduction capped 
 
 | Decision | Needed By | Options | Current Lean |
 |---|---|---|---|
-| Info sharing model | 3C.2 | Auto-share within fixed range / Manual callout (costs AP) / Full share | Decided 2026-12-06 (`SPRINT_3C.md` S1): an encounter setting, `shared` (default) or `callout` (a 1-AP Call Out); proximity share rejected for now. Moves to the Decisions Log when 3C.2 is built |
 | Core stats | After 3C | Six-stat model / fewer stats / no stats (profiles from abilities + gear) | Not decided — see Deferred: Character Stats & Progression |
 | Non-hostile rival teams (e.g. two parties racing for an objective) | When needed (after 3B.3) | `Neutral` relation + per-encounter team relations / none | Deferred; `ABILITIES.md` A3 keeps every hostility check inside `Relation(a, b)` so it can be added there |
 | Win condition when an AI side and a human side share a session | 3B.0 | Last side standing / per-preset objectives | Last side standing |

@@ -129,6 +129,31 @@ public class RedisCombatantStateTests(RedisFixture redis)
         Assert.False(await _db.HashExistsAsync($"encounter:{encounterId}:cooldowns", "c1"));
     }
 
+    // --- Intel (3C PR 3) ---
+
+    [Fact]
+    public async Task Intel_round_trips_as_a_json_list_per_viewer_key_and_is_cleared_with_the_encounter()
+    {
+        var encounterId = RedisFixture.NewId();
+        var seen = new IntelEntry("g1", "Goblin", new Position(4, 1), 2, 0, "seen");
+        var reported = new IntelEntry("g2", "Ogre", new Position(12, 6), 2, 1, "reported", "Kestrel");
+
+        await redis.State.SetIntelAsync(encounterId, "user:u1", [seen, reported]);
+        await redis.State.SetIntelAsync(encounterId, "party", [seen]);
+
+        var all = await redis.State.GetIntelAsync(encounterId);
+        Assert.Equal([seen, reported], all["user:u1"]);
+        Assert.Equal([seen], all["party"]);
+        Assert.Equal(RedisType.Hash, await _db.KeyTypeAsync($"encounter:{encounterId}:intel"));
+        Assert.Contains("\"reporterName\":\"Kestrel\"", (string?)await _db.HashGetAsync($"encounter:{encounterId}:intel", "user:u1"));
+
+        await redis.State.SetIntelAsync(encounterId, "party", []);
+        Assert.False(await _db.HashExistsAsync($"encounter:{encounterId}:intel", "party"));
+
+        await redis.State.ClearIntelAsync(encounterId);
+        Assert.Empty(await redis.State.GetIntelAsync(encounterId));
+    }
+
     // --- Conditions (3B.4) ---
 
     private static ActiveConditionValues Marked(int roundsLeft) => new()

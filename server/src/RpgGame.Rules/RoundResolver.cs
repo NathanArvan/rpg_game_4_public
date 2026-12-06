@@ -54,6 +54,7 @@ public static class RoundResolver
                 Blocked = round.TickBlocked.ToList(),
                 Reactions = round.TickReactions.ToList(),
                 Watching = round.TickWatching.ToList(),
+                CallOuts = round.TickCallOuts.ToList(),
             });
         }
 
@@ -811,6 +812,8 @@ public static class RoundResolver
     {
         var items = new List<object>(); // AttackIntent | HealIntent, in roll order
         round.TickRedirects.Clear();
+        round.TickStartStatus.Clear();
+        foreach (var (id, status) in round.Status) round.TickStartStatus[id] = status;
 
         foreach (var (attackerId, queue) in round.Plans)
         {
@@ -1252,6 +1255,7 @@ public static class RoundResolver
     private static List<EffectOutcome> ResolveEffectsPhase(RoundContext round, int tick)
     {
         var results = new List<EffectOutcome>();
+        round.TickCallOuts.Clear();
         foreach (var (combatantId, queue) in round.Plans)
         {
             // Includes combatants who fell in this tick's attack phase.
@@ -1269,9 +1273,36 @@ public static class RoundResolver
                 case ActionType.Ability when round.TickAbilities.TryGetValue(combatantId, out var active):
                     ResolveAbilityConditions(round, combatantId, active);
                     break;
+                case ActionType.CallOut:
+                    round.TickCallOuts.Add(ResolveCallOut(round, combatantId));
+                    break;
             }
         }
         return results;
+    }
+
+    /// <summary>
+    /// Call Out (3C.2, SPRINT_3C S2): every enemy the caller sees at this tick's Attack-phase moment, from where everyone
+    /// stands after the tick's movement (<see cref="Vision.Sees"/>, with the caller's standing sight: it acts in this tick
+    /// even if an attack dropped it, like every other action). Statuses are taken from before the tick's attacks, as at that
+    /// moment. Dead enemies aren't reported. It changes nothing in the fight: the Api turns it into intel for the allies.
+    /// </summary>
+    private static CallOutOutcome ResolveCallOut(RoundContext round, string callerId)
+    {
+        var caller = round.Combatants[callerId];
+        var reported = new List<ReportedEnemy>();
+        if (round.Positions.TryGetValue(callerId, out var from))
+        {
+            int range = ConditionMath.EffectiveVisionRange(caller.Profile, round.Conditions[callerId]);
+            foreach (var enemy in round.Combatants.Values)
+            {
+                if (Relations.Between(caller, enemy) != Relation.Enemy) continue;
+                var status = round.TickStartStatus.GetValueOrDefault(enemy.Id, round.Status[enemy.Id]);
+                if (status == CombatantStatus.Dead || !round.Positions.TryGetValue(enemy.Id, out var at)) continue;
+                if (Vision.Sees(round.State.Map, from, range, at)) reported.Add(new ReportedEnemy(enemy.Id, at, status));
+            }
+        }
+        return new CallOutOutcome(callerId, reported);
     }
 
     /// <summary>
@@ -1621,6 +1652,12 @@ public static class RoundResolver
 
         /// <summary>Prepared reactions that started watching in the current tick, in plan order.</summary>
         public List<PreparedReaction> TickWatching { get; } = [];
+
+        /// <summary>Call Outs resolved in the current tick's Effects phase (3C.2).</summary>
+        public List<CallOutOutcome> TickCallOuts { get; } = [];
+
+        /// <summary>Everyone's status before the current tick's Attack phase (what a Call Out reports, 3C.2).</summary>
+        public Dictionary<string, CombatantStatus> TickStartStatus { get; } = [];
 
         /// <summary>Combatants who have made their one passive reaction this tick (SPRINT_3B6 X5).</summary>
         public HashSet<string> PassiveUsedThisTick { get; } = [];

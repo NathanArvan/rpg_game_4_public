@@ -1,6 +1,7 @@
 using RpgGame.Api.CombatProfiles;
 using RpgGame.Api.Maps;
 using RpgGame.Rules;
+using RpgGame.Domain.Entities;
 using System.Text.Json;
 
 namespace RpgGame.Api.QuickBattle;
@@ -150,6 +151,9 @@ public sealed class BattlePresetCatalog
 
         if (combatants.All(c => c.Side != Party)) Fail("needs at least one party combatant");
         if (combatants.All(c => c.Side != Enemy)) Fail("needs at least one enemy");
+        var intel = dto.Intel?.Trim() ?? IntelSharingModes.Shared;
+        if (!IntelSharingModes.IsValid(intel)) Fail($"'intel' must be \"shared\" or \"callout\", not \"{dto.Intel}\"");
+        if (intel == IntelSharingModes.CallOut && dto.Fog != true) Fail("'intel': \"callout\" needs 'fog': true");
 
         return new BattlePreset(dto.Id!.Trim(), dto.Name!.Trim(), dto.Description?.Trim() ?? "",
             dto.Order ?? 100, grid[0], grid[1], combatants,
@@ -158,6 +162,7 @@ public sealed class BattlePresetCatalog
             LeyPoints = battleMap.LeySpecs,
             Heights = battleMap.Heights,
             FogOfWar = dto.Fog ?? false,
+            IntelSharing = intel,
         };
     }
 
@@ -172,6 +177,8 @@ public sealed class BattlePresetCatalog
         public string? Map { get; set; }
         /// <summary>Fog of war (3C, SPRINT_3C V5); default false.</summary>
         public bool? Fog { get; set; }
+        /// <summary>How allies share sight (3C.2, SPRINT_3C S1): "shared" (default) or "callout" (needs fog).</summary>
+        public string? Intel { get; set; }
         public List<CombatantDto>? Combatants { get; set; }
     }
 

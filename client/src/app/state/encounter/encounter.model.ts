@@ -1,4 +1,4 @@
-import { AbilityDto, ActiveConditionDto, ConditionBlockDto, LeyAffinityDto, PlannedActionEntry, TickResult } from '../../contracts/hub-contracts.generated';
+import { AbilityDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult } from '../../contracts/hub-contracts.generated';
 
 /** Where a combatant stands in the fight (3B.5). Anyone not standing is out of the fight. */
 export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead';
@@ -88,6 +88,11 @@ export interface EncounterStateModel {
   enemyPlannedActions: Record<string, PlannedActionEntry[]>;
   /** AP cost per action type ("move", "melee_attack", …), from the server's planning payload. */
   apCosts: Record<string, number>;
+  /**
+   * Last known enemy positions (3C PR 3, SPRINT_3C S4): enemies this user no longer sees, where they were last seen or
+   * reported, from the planning payload. Drawn as faded ghosts; a `targetable` one can be attacked this round (S5).
+   */
+  intel: IntelDto[];
   /**
    * The ability the next grid click uses (3B.3), for the character being planned for (or the
    * monster the GM is planning). Null: clicks queue moves and basic attacks.

@@ -12,13 +12,13 @@ import {
 import {
   DEFAULT_AP_COSTS, MELEE_REACH, abilityTakesCell, abilityTakesTargets, apCost, apSpent, canAfford,
   blockOf, canAffordEntry, canTargetWithAbility, chebyshev, describeQueue, entry, entryMoves,
-  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared,
+  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared, callOutAllowed,
 } from '../../../state/encounter/plan-queue';
 
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { Combatant, isControlledBy } from '../../../state/encounter/encounter.model';
 import { Position } from '../../../state/map/map.state.model';
-import { AbilityDto, ActiveConditionDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
+import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
@@ -152,6 +152,7 @@ export class GridComponent implements OnInit {
   private readonly enemyPlansS = this.store.selectSignal(EncounterState.enemyPlannedActions);
   private readonly apCostsS = this.store.selectSignal(EncounterState.apCosts);
   private readonly armedAbilityIdS = this.store.selectSignal(EncounterState.armedAbilityId);
+  private readonly intelS = this.store.selectSignal(EncounterState.intel);
   private readonly lockedInS = signal(false);
   private readonly pickedS = signal<string[]>([]);
   private readonly hoveredS = signal<string | null>(null);
@@ -890,13 +891,74 @@ export class GridComponent implements OnInit {
     return true;
   }
 
+  // ----- Information sharing (3C PR 3, SPRINT_3C S2, S4, S5) -----
+
+  /** Last known enemy positions, drawn as dashed ghosts while planning (fogged playback draws its own). */
+  get intelGhosts(): IntelDto[] {
+    return this.isPlayingBack ? [] : this.intelS() ?? [];
+  }
+
+  /** "Goblin — last seen round 3" / "Goblin — reported by Kestrel, round 3", and whether it can be attacked. */
+  intelTitle(ghost: IntelDto): string {
+    const when = ghost.source === 'reported'
+      ? `reported by ${ghost.reporterName ?? 'an ally'}, round ${ghost.round}`
+      : `last seen round ${ghost.round}`;
+    return `${ghost.name} — ${when}. ` + (ghost.targetable
+      ? 'Click to attack where it was: it may have moved.'
+      : 'Too old to target.');
+  }
+
+  /** A click on a ghost the planner may target (S5): melee if the queued moves end next to its cell, else a ranged attack. */
+  onIntelClick(ghost: IntelDto): void {
+    const me = this.selected;
+    if (this.isPlayingBack || this.lockedIn || this.isGm || !me || !ghost.targetable) return;
+    const from = this.walk(me, this.selectedPlan).position;
+    const melee = !!from && inMeleeReach(this.grid(), from, ghost.cell, MELEE_REACH);
+    this.plan(me, entry(melee ? 'melee_attack' : 'ranged_attack', { targetCombatantId: ghost.combatantId }));
+  }
+
+  /** "Goblin was last seen at (12, 8): it may have moved" for a queued attack on a ghost. */
+  get intelWarning(): string | null {
+    if (this.lockedIn) return null;
+    const ghosts = this.intelS() ?? [];
+    const target = this.selectedPlan
+      .map(a => ghosts.find(g => g.combatantId === a.targetCombatantId))
+      .find(g => !!g);
+    return target
+      ? `${target.name} was ${target.source === 'reported' ? 'reported' : 'last seen'} at (${target.cell.x}, ${target.cell.y}): it may have moved`
+      : null;
+  }
+
+  /** The encounter uses Call Outs (the server lists `call_out` in the AP costs only then). */
+  get callOutAllowed(): boolean {
+    return callOutAllowed(this.apCosts);
+  }
+
+  get canAffordCallOut(): boolean {
+    const selected = this.selected;
+    return !!selected && this.callOutAllowed && !skipsRoundReason(selected) && !this.selectedWatching
+      && canAfford(this.selectedPlan, 'call_out', selected.maxAp, this.apCosts, selected.abilities);
+  }
+
+  get hasCallOutPlanned(): boolean {
+    return this.selectedPlan.some(a => a.type === 'call_out');
+  }
+
+  /** Queues a Call Out (1 AP): what this character sees after that tick's movement is reported to every ally. */
+  planCallOut(): void {
+    const selected = this.selected;
+    if (this.lockedIn || !selected || !this.callOutAllowed) return;
+    this.plan(selected, entry('call_out'));
+  }
+
   get hasDefendPlanned(): boolean {
     return this.selectedPlan.some(a => a.type === 'defend');
   }
 
   get plannedActionSummary(): string {
     const abilities = this.selected?.abilities ?? [];
-    return describeQueue(this.selectedPlan, id => this.combatants.find(c => c.id === id)?.characterName,
+    return describeQueue(this.selectedPlan,
+      id => this.combatants.find(c => c.id === id)?.characterName ?? this.intelS()?.find(g => g.combatantId === id)?.name,
       id => abilities.find(a => a.id === id)?.name);
   }
 

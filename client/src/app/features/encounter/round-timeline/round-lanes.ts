@@ -10,7 +10,7 @@ import { describeDuration } from '../condition-chips/condition-format';
  * Pure, so it's easy to test; RoundTimelineComponent renders it.
  */
 
-export type SlotKind = 'move' | 'disengage' | 'melee_attack' | 'ranged_attack' | 'defend' | 'stabilize' | 'ability' | 'idle' | 'lost';
+export type SlotKind = 'move' | 'disengage' | 'melee_attack' | 'ranged_attack' | 'defend' | 'stabilize' | 'ability' | 'call_out' | 'idle' | 'lost';
 
 /** What happened. 'none' = nothing to report (idle, lost). */
 export type SlotOutcome =
@@ -54,6 +54,7 @@ const ICONS: Record<SlotKind, string> = {
   defend: '🛡',
   stabilize: '✚',
   ability: '✦',
+  call_out: '📣',
   idle: '·',
   lost: '✕',
 };
@@ -65,6 +66,7 @@ const ACTION_NAMES: Record<string, string> = {
   ranged_attack: 'Ranged attack',
   defend: 'Defend',
   stabilize: 'Stabilize',
+  call_out: 'Call Out',
 };
 
 /**
@@ -222,6 +224,13 @@ export function buildLanes(payload: ResolutionPayload, order: string[] = []): La
           `${name}'s stabilize on ${nameOf(e.targetCombatantId)} is wasted (${wastedLabel(e.wastedReason)}).`);
         return slot(i, kind, action.apCost, 'stabilized', label,
           `${name} stabilizes ${nameOf(e.targetCombatantId)}: no longer bleeding out.`);
+      }
+
+      // Call Out (3C PR 3): what it reported, as the feed line says.
+      if (kind === 'call_out') {
+        const call = (tick.callOuts ?? []).find(c => c.callerId === q.combatantId);
+        if (!call) return lost();
+        return slot(i, kind, action.apCost, 'none', label, call.feedText + '.');
       }
 
       // defend

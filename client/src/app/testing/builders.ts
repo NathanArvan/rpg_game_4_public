@@ -10,6 +10,8 @@
  */
 import {
   MapDto,
+  CallOutResult,
+  IntelDto,
   TerrainTypeDto,
   LeyAffinityDto,
   LeyPointDto,
@@ -307,7 +309,26 @@ export function makeAbilityUse(overrides: Partial<AbilityUseResult> = {}): Abili
 export function makeTick(overrides: Partial<TickResult> = {}): TickResult {
   return {
     tickIndex: 0, movements: [], attacks: [], effects: [], abilityUses: [], heals: [], conditions: [], blocked: [],
-    reactions: [], watching: [], sightings: null, ...overrides,
+    reactions: [], watching: [], sightings: null, callOuts: null, ...overrides,
+  };
+}
+
+/** A Call Out (3C PR 3); defaults to `a` reporting `b` standing at (3, 4). */
+export function makeCallOut(overrides: Partial<CallOutResult> = {}): CallOutResult {
+  const callerId = overrides.callerId ?? 'a';
+  return {
+    callerId, callerName: overrides.callerName ?? callerId,
+    reported: [{ combatantId: 'b', name: 'b', position: { x: 3, y: 4 }, status: 'standing' }],
+    feedText: `${callerId} calls out: b at (3, 4)`,
+    ...overrides,
+  };
+}
+
+/** A last known enemy position (3C PR 3); defaults to `g` reported by Kestrel at (5, 5) last round, targetable. */
+export function makeIntel(overrides: Partial<IntelDto> = {}): IntelDto {
+  return {
+    combatantId: 'g', name: 'Goblin', cell: { x: 5, y: 5 }, round: 1, tick: 0, source: 'reported', reporterName: 'Kestrel',
+    targetable: true, ...overrides,
   };
 }
 

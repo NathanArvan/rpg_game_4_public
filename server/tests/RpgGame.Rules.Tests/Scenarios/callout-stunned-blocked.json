@@ -1,0 +1,19 @@
+{
+  // SPRINT_3C S2 (3C PR 3): Stunned blocks a Call Out like any action. Shield Bash stuns the Scout in tick 1; its tick-2
+  // Call Out is reported as blocked and reports nothing.
+  "description": "Call Out: a Stunned caller's Call Out is blocked",
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 0] },
+    { "id": "Goblin", "side": "enemy", "at": [1, 0], "abilities": ["shield_bash"] }
+  ],
+  "plans": { "Goblin": ["ability shield_bash Scout"], "Scout": ["defend", "call_out"] },
+  "dice": [19, 2],
+  "expect": {
+    "ticks": 2,
+    "events": [
+      "t1 Goblin shield_bash Scout: hit 2",
+      "t1 Goblin shield_bash Scout: stunned applied (0)",
+      "t2 Scout stunned: call_out blocked"
+    ]
+  }
+}

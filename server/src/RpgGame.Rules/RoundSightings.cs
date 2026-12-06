@@ -132,9 +132,18 @@ public sealed class RoundSightings
     public bool Seen(IEnumerable<string> sourceIds, string combatantId, Moment moment)
     {
         if (PositionAt(combatantId, moment) is not { } cell) return false;
+        var sources = sourceIds as IReadOnlyCollection<string> ?? sourceIds.ToList();
+        return sources.Contains(combatantId) || SeesCell(sources, cell, moment);
+    }
+
+    /// <summary>
+    /// Whether any of <paramref name="sourceIds"/> saw the cell <paramref name="cell"/> at <paramref name="moment"/>, from where
+    /// it stood then with the sight its status gave it (3C.2: a last known position seen empty is forgotten, SPRINT_3C S4).
+    /// </summary>
+    public bool SeesCell(IEnumerable<string> sourceIds, GridPosition cell, Moment moment)
+    {
         foreach (var sourceId in sourceIds)
         {
-            if (sourceId == combatantId) return true;
             if (!_start.TryGetValue(sourceId, out var source) || FrameAt(sourceId, moment) is not { Position: { } from } frame) continue;
             if (frame.Status == CombatantStatus.Dead) continue;
             if (Vision.Sees(_map, from, Vision.RangeOf(source with { Status = frame.Status }), cell)) return true;

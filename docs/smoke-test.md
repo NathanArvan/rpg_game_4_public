@@ -74,6 +74,17 @@ On failure, Playwright keeps a trace, screenshots, and video in `e2e/test-result
 5. **B:** click a green in-range cell (move) or the monster token (attack) → Lock In. **A** sees the ✓ in the tracker → Lock In Enemies (or ⚡ Force Resolve).
 6. Both windows animate the resolution, add a "Round 1 Resolution" block to the Combat Log, and move on to Round 2.
 
+### Call Out (information sharing, 3C PR 3) — three windows
+
+Quick Battle can't show `callout` mode (its one user sees through every character), so this takes a GM and two players (three windows, each its own private session; `combat-loop.spec.ts`' "Call Out" test automates it on the blank map).
+
+1. **GM:** open a session as above, add a manual monster, and let two players join. Pick the **Night Camp** map, keep **Fog of war** ticked and choose **📣 Call Out** under "Allies share what they see". Start Encounter.
+2. Each player sees only what their own character sees (no ally's sightings), and the action bar has a **📣 Call Out** button (1 AP).
+3. **Player A:** walk toward the monster until it shows on A's board, then queue 📣 Call Out (after the move) and lock in. **Player B:** Defend, lock in. **GM:** Lock In Enemies.
+4. During playback A's token flashes 📣; A's and B's feeds both read "A calls out: Goblin at (x, y)"; the GM's too.
+5. In the next planning phase B has a faded, dashed **ghost** of the monster with 📣 on it, titled "reported by A, round n". Clicking it queues a ranged attack on it and the action bar warns "Goblin was reported at (x, y): it may have moved". Lock in: the server accepts it (no ⚠ in the feed).
+6. Leave the monster out of everyone's sight for three rounds: B's ghost turns pale ("Too old to target") the round after, and disappears after three. Start another encounter with **Shared sight** instead: both players see whatever either of them sees, and there's no Call Out button.
+
 For UI-only work with no server at all, use `http://localhost:4200/preview` (`EncounterPreviewComponent`), which seeds mock state and lets you toggle GM/player and planning/resolving.
 
 ## Known gaps

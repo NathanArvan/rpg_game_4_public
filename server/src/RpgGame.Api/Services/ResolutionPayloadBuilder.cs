@@ -158,7 +158,33 @@ internal sealed class ResolutionPayloadBuilder(
         }).ToList();
 
         return new TickResult(t, movements, attacks, effects, abilityUses, heals, conditions, blocked, reactions, watching,
-            view is null ? null : Sightings(tick, view));
+            view is null ? null : Sightings(tick, view), CallOuts(tick, view));
+    }
+
+    /// <summary>
+    /// The tick's Call Outs (3C.2, SPRINT_3C S2), null when there were none (so rounds without any look as before). A
+    /// viewer hears an ally's whole report; an enemy's only as a warning, and only if they saw the caller then.
+    /// </summary>
+    private List<CallOutResult>? CallOuts(TickOutcome tick, ResolutionViewFilter? view)
+    {
+        var moment = Moment.Attack(tick.Index);
+        var calls = new List<CallOutResult>();
+        foreach (var c in tick.CallOuts)
+        {
+            var callerName = NameOf(c.CallerId);
+            if (view is not null && !view.IsAlly(c.CallerId))
+            {
+                if (view.Knows(c.CallerId, moment))
+                    calls.Add(new CallOutResult(c.CallerId, callerName, [], ResolutionFeedFormatter.ShoutsAWarning(callerName)));
+                continue;
+            }
+            var reported = c.Reported
+                .Select(r => new ReportedEnemyDto(r.CombatantId, NameOf(r.CombatantId), Dto(r.Position), RulesWireMapping.ToWire(r.Status)))
+                .ToList();
+            calls.Add(new CallOutResult(c.CallerId, callerName, reported,
+                ResolutionFeedFormatter.CallOut(callerName, c.Reported.Select(r => (NameOf(r.CombatantId), r.Position, r.Status)))));
+        }
+        return calls.Count == 0 ? null : calls;
     }
 
     private static PositionDto Dto(GridPosition p) => new(p.X, p.Y);

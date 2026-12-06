@@ -29,12 +29,13 @@ public sealed class ResolutionViews
     private readonly EncounterState _start;
     private readonly Lazy<RoundSightings> _sightings;
 
-    internal ResolutionViews(ResolutionPayload full, ResolutionPayloadBuilder builder, EncounterState start, RoundOutcome outcome)
+    internal ResolutionViews(ResolutionPayload full, ResolutionPayloadBuilder builder, EncounterState start, RoundOutcome outcome,
+        Lazy<RoundSightings>? sightings = null)
     {
         _full = full;
         _builder = builder;
         _start = start;
-        _sightings = new Lazy<RoundSightings>(() => RoundSightings.Build(start, outcome));
+        _sightings = sightings ?? new Lazy<RoundSightings>(() => RoundSightings.Build(start, outcome));
     }
 
     /// <summary>The GM's (the full round) or a player's copy.</summary>

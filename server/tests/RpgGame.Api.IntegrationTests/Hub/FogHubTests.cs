@@ -46,7 +46,7 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
         await _player.InvokeAsync(Methods.JoinSession, session.JoinCode, "Mira's player", character!.Id.ToString());
         await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Near Goblin", ai, "grunt");
         await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Far Goblin", ai, "grunt");
-        await _gm.InvokeAsync(Methods.StartEncounter, session.JoinCode, "it-fog", fog);
+        await _gm.InvokeAsync(Methods.StartEncounter, session.JoinCode, "it-fog", fog, null);
 
         var gmStarted = await _gm.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
         return (session.JoinCode, gmStarted.Combatants.ToDictionary(c => c.CharacterName, c => c.Id));

@@ -78,6 +78,8 @@ public record QueuedActionDto(
 /// <param name="Watching">Combatants whose prepared reaction started watching at the start of this tick (3B.6).</param>
 /// <param name="Sightings">In a fogged copy (3C PR 2): enemies that didn't move this tick but were seen at some moment of
 /// it, with where they stood and when. Null in the full round.</param>
+/// <param name="CallOuts">Call Outs this tick (3C.2, SPRINT_3C S2), in plan order; null when there were none. In a fogged
+/// copy an ally's carries what it reported; an enemy's (seen calling) only "shouts a warning".</param>
 public record TickResult(
     int TickIndex,
     IReadOnlyList<MovementResult> Movements,
@@ -89,7 +91,24 @@ public record TickResult(
     IReadOnlyList<BlockedActionResult>? Blocked = null,
     IReadOnlyList<ReactionResult>? Reactions = null,
     IReadOnlyList<WatchingResult>? Watching = null,
-    IReadOnlyList<SightingDto>? Sightings = null);
+    IReadOnlyList<SightingDto>? Sightings = null,
+    IReadOnlyList<CallOutResult>? CallOuts = null);
+
+/// <summary>
+/// A Call Out (3C.2, SPRINT_3C S2): what the caller saw at the tick's Attack-phase moment, reported to every ally. Resolves
+/// in the Effects phase; it changes nothing in the fight. The reported enemies turn into last known positions on the allies'
+/// maps (<see cref="PlanningPhaseStartedPayload.Intel"/>).
+/// </summary>
+/// <param name="Reported">The enemies reported, in combatant order; empty for one that saw nothing, and for an enemy's Call Out
+/// in a player's copy (they only hear the warning).</param>
+public record CallOutResult(
+    string CallerId,
+    string CallerName,
+    IReadOnlyList<ReportedEnemyDto> Reported,
+    string FeedText);
+
+/// <summary>One enemy a Call Out reported: where it stood and its status ("standing", "downed", …) then.</summary>
+public record ReportedEnemyDto(string CombatantId, string Name, PositionDto Position, string Status);
 
 /// <summary>
 /// An enemy that stood still this tick and that the viewer saw at some moment of it (3C PR 2, SPRINT_3C V6): typically

@@ -1,0 +1,28 @@
+{
+  // SPRINT_3C S2 (3C PR 3): Call Out resolves in its tick's Effects phase and reports every enemy the caller sees at the
+  // Attack-phase moment, from where everyone stands after the tick's movement. The Scout (vision 6) steps to (3, 1) in
+  // tick 1; in tick 2 it calls out: the Goblin at (7, 1) is in sight, the Archer behind the wall isn't, and the Ogre at
+  // (14, 1) is too far. The call changes nothing else in the round.
+  "description": "Call Out: the caller reports the enemies it sees, not those behind walls or out of range",
+  "terrain": [
+    "...............",
+    "...............",
+    "......#........",
+    "......#........"
+  ],
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [1, 1], "vision": 6 },
+    { "id": "Goblin", "side": "enemy", "at": [7, 1] },
+    { "id": "Archer", "side": "enemy", "at": [8, 3] },
+    { "id": "Ogre",   "side": "enemy", "at": [14, 1] }
+  ],
+  "plans": { "Scout": ["move 3,1", "call_out"], "Goblin": ["defend", "defend"] },
+  "expect": {
+    "ticks": 2,
+    "positions": { "Scout": [3, 1] },
+    "events": [
+      "t1 Scout moves to 3,1",
+      "t2 Scout calls out: Goblin 7,1"
+    ]
+  }
+}

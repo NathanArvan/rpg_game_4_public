@@ -1,6 +1,6 @@
 import { AttackResult, HealResult, MovementResult, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
 import {
-  makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeConditionResult, makeEffect,
+  makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect,
   makeExpiredCondition, makeHeal, makeMove, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeTick, makeUnusedReaction, makeWatching,
 } from '../../testing/builders';
 import { PLAYBACK_TIMING, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
@@ -16,6 +16,13 @@ const tick = (tickIndex: number, parts: Partial<TickResult> = {}): TickResult =>
 const payload = (...ticks: TickResult[]): ResolutionPayload => makePayload({ ticks });
 
 describe('playback timeline', () => {
+  it('plays a Call Out (3C PR 3) as 📣 over the caller in the effects beat, with its feed line', () => {
+    const beats = buildTimeline(payload(tick(0, { callOuts: [makeCallOut({ callerId: 'k', feedText: 'Kestrel calls out: Goblin at (3, 4)' })] })));
+    const effects = beats.find(b => b.phase === 'effects')!;
+    expect(effects.floats).toEqual([{ combatantId: 'k', text: '📣', kind: 'status' }]);
+    expect(effects.feed).toContain('Kestrel calls out: Goblin at (3, 4)');
+  });
+
   describe('positions', () => {
     const ticks = [
       tick(0, { movements: [move('a', [[0, 0], [1, 0]])] }),

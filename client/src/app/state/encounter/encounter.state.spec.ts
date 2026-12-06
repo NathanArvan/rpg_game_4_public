@@ -18,7 +18,7 @@ import {
 import { ResolutionPayload } from '../../contracts/hub-contracts.generated';
 import { entry } from './plan-queue';
 import { CombatantDto, PlanningCombatantDto } from '../../contracts/hub-contracts.generated';
-import { makeActiveCondition, makeAttack, makeCombatantDto as makeDto, makePayload, makePlanningCombatant, makeRoll, makeTick } from '../../testing/builders';
+import { makeActiveCondition, makeAttack, makeCombatantDto as makeDto, makeIntel, makePayload, makePlanningCombatant, makeRoll, makeTick } from '../../testing/builders';
 
 // Frodo (a 20-HP Bruiser) unless a test says otherwise.
 const makeCombatantDto = (overrides: Partial<CombatantDto> = {}): CombatantDto => makeDto({
@@ -59,6 +59,15 @@ describe('EncounterState', () => {
   });
 
   describe('combat profile', () => {
+    it('keeps the intel from each planning phase and whether Call Out is allowed (3C PR 3)', () => {
+      store.dispatch(new PlanningPhaseStarted(2, 0, [], { move: 1, call_out: 1 }, [makeIntel()]));
+      expect(store.selectSnapshot(EncounterState.intel).map(i => i.combatantId)).toEqual(['g']);
+      expect(store.selectSnapshot(EncounterState.callOutAllowed)).toBeTrue();
+      store.dispatch(new PlanningPhaseStarted(3, 0, []));
+      expect(store.selectSnapshot(EncounterState.intel)).toEqual([]);
+      expect(store.selectSnapshot(EncounterState.callOutAllowed)).toBeFalse();
+    });
+
     it('keeps profile name and movement range from every combatant payload', () => {
       store.dispatch(new EncounterStarted('enc-1', [makeCombatantDto({ id: 'c1' })]));
       expect(store.snapshot().encounter.combatants[0]).toEqual(jasmine.objectContaining({ profileName: 'Bruiser', movementRange: 4 }));

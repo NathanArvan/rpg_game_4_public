@@ -21,7 +21,9 @@ import { Position } from '../map/map.state.model';
  *  - a prepared reaction (3B.6 PR 2: Brace, Overwatch) takes no target and must be the last action
  *    in the queue: nothing can follow it;
  *  - an ability that requires Channeling (3M.5: Ley Burst) needs the moves queued before it to end on a
- *    ley cell (the budgets already include Channeling: the server sends the effective values).
+ *    ley cell (the budgets already include Channeling: the server sends the effective values);
+ *  - a Call Out (3C PR 3) costs 1 AP and takes no target, and is allowed only when the server lists `call_out` in the
+ *    round's AP costs (a "callout" encounter).
  */
 
 /** A queue entry with every optional field empty, so callers only give what their action uses. */
@@ -420,6 +422,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
     const walked = walkQueue(facts.start, before, facts.abilities, movementRange, positions, grid);
     const fail = (error: string): PlanCheck => ({ error, ap, cells: walked.cells });
     if (queuedPrepared(before, facts.abilities)) return fail(PREPARED_NOT_LAST);
+    if (action.type === 'call_out' && !callOutAllowed(costs)) return fail(CALL_OUT_NOT_ALLOWED);
 
     const ability = action.type === 'ability' ? facts.abilities.find(a => a.id === action.abilityId) : undefined;
     if (action.type === 'ability') {
@@ -462,6 +465,14 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
   return { error: null, ap, cells: walkQueue(facts.start, queue, facts.abilities, movementRange, positions, grid).cells };
 }
 
+/** The server's message for a Call Out in an encounter that doesn't use them (3C PR 3, PlanValidator.CallOutNotAllowed). */
+export const CALL_OUT_NOT_ALLOWED = "Call Out isn't used in this encounter.";
+
+/** Allies Call Out in this encounter (3C PR 3): the server lists `call_out` among the round's AP costs only then. */
+export function callOutAllowed(costs: Readonly<Record<string, number>>): boolean {
+  return costs['call_out'] !== undefined;
+}
+
 /** The server's message for a cell off the grid. */
 function outOfBoundsError(gridWidth: number, gridHeight: number): string {
   return `Target cell is out of bounds (0–${gridWidth - 1}, 0–${gridHeight - 1}).`;
@@ -480,6 +491,7 @@ export function describeAction(
   if (action.type === 'melee_attack') return target ? `Melee Attack on ${target}` : 'Melee Attack';
   if (action.type === 'ranged_attack') return target ? `Ranged Attack on ${target}` : 'Ranged Attack';
   if (action.type === 'defend') return 'Defend';
+  if (action.type === 'call_out') return 'Call Out';
   if (action.type === 'stabilize') return target ? `Stabilize ${target}` : 'Stabilize';
   if (action.type === 'ability') {
     const name = (action.abilityId && abilityNameOf(action.abilityId)) || action.abilityId || 'Ability';

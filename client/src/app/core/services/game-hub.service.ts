@@ -34,6 +34,9 @@ import {
   ResolutionPayload,
 } from '../../contracts/hub-contracts.generated';
 
+/** How allies share sight in a fogged encounter (3C PR 3, SPRINT_3C S1). */
+export type IntelSharing = 'shared' | 'callout';
+
 /** A server → client event name (`HubEvents.Events`). */
 export type HubEventName = keyof typeof HubEvents.Events;
 
@@ -109,7 +112,8 @@ export class GameHubService {
         payload.roundNumber,
         payload.planningTimerDurationSeconds,
         payload.combatants,
-        payload.apCosts
+        payload.apCosts,
+        payload.intel ?? [],
       )));
 
     this.on('PlayerLockedIn', (payload: PlayerLockedInPayload) =>
@@ -173,10 +177,16 @@ export class GameHubService {
 
   /**
    * `mapId`: a map file's id (3M.2), or null for a blank 20×20 map. `fogOfWar` (3C): each player sees only what their
-   * character sees.
+   * character sees. `intelSharing` (3C PR 3, with fog): `'shared'` (allies see what any of them sees) or `'callout'` (each
+   * sees through their own characters, plus what allies Call Out).
    */
-  async startEncounter(joinCode: string, mapId: string | null = null, fogOfWar = false): Promise<void> {
-    await this.connection.invoke(HubEvents.Methods.StartEncounter, joinCode, mapId, fogOfWar);
+  async startEncounter(
+    joinCode: string,
+    mapId: string | null = null,
+    fogOfWar = false,
+    intelSharing: IntelSharing = 'shared',
+  ): Promise<void> {
+    await this.connection.invoke(HubEvents.Methods.StartEncounter, joinCode, mapId, fogOfWar, intelSharing);
   }
 
   /** @param combatantId which of your characters this is for (null if you control only one) */

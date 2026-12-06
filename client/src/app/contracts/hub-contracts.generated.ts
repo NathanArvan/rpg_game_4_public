@@ -260,6 +260,18 @@ export interface PlanningPhaseStartedPayload {
   planningTimerDurationSeconds: number;
   combatants: PlanningCombatantDto[];
   apCosts: { [key: string]: number };
+  intel: IntelDto[] | null;
+}
+
+export interface IntelDto {
+  combatantId: string;
+  name: string;
+  cell: PositionDto;
+  round: number;
+  tick: number;
+  source: string;
+  reporterName: string | null;
+  targetable: boolean;
 }
 
 export interface PlanningCombatantDto {
@@ -376,6 +388,21 @@ export interface TickResult {
   reactions: ReactionResult[] | null;
   watching: WatchingResult[] | null;
   sightings: SightingDto[] | null;
+  callOuts: CallOutResult[] | null;
+}
+
+export interface CallOutResult {
+  callerId: string;
+  callerName: string;
+  reported: ReportedEnemyDto[];
+  feedText: string;
+}
+
+export interface ReportedEnemyDto {
+  combatantId: string;
+  name: string;
+  position: PositionDto;
+  status: string;
 }
 
 export interface SightingDto {

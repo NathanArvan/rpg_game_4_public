@@ -157,6 +157,23 @@ public class BattlePresetCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Intel_DefaultsToShared_AndCalloutNeedsFog()
+    {
+        // 3C PR 3, SPRINT_3C S1: "intel" is "shared" (default) or "callout", which only makes sense with fog.
+        Write("duel.json", Valid);
+        Assert.Equal("shared", new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0].IntelSharing);
+
+        Write("duel.json", Valid.Replace("\"name\": \"Duel\",", "\"name\": \"Duel\", \"fog\": true, \"intel\": \"callout\","));
+        Assert.Equal("callout", new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0].IntelSharing);
+
+        Write("duel.json", Valid.Replace("\"name\": \"Duel\",", "\"name\": \"Duel\", \"intel\": \"callout\","));
+        Assert.Contains("needs 'fog': true", Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog)).Message);
+
+        Write("duel.json", Valid.Replace("\"name\": \"Duel\",", "\"name\": \"Duel\", \"fog\": true, \"intel\": \"radio\","));
+        Assert.Contains("'intel' must be", Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog)).Message);
+    }
+
+    [Fact]
     public void LeyAffinities_Override_ReplacesTheProfiles()
     {
         // 3M.5: a preset can give a combatant other ley affinities, or none with an empty list.
