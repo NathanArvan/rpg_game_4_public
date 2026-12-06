@@ -185,6 +185,8 @@ Not in scope: multi-storey buildings, flying, jumping or falling off cliffs, kno
 
 *Goal: Each player's client renders a personalized view based on what their character can perceive. This is a core pillar.*
 
+*Sprint plan (draft, 2026-12-06): `SPRINT_3C.md` — four PRs (vision & planning fog → per-viewer playback → information sharing → hidden enemies & ambush), decisions V1–V14, S1–S8, H1–H10 still to confirm.*
+
 ### ⬜ Slice 3C.1 — Vision Ranges & Fog of War
 
 Delivers: Each character has a vision range (`VisionRange` on the combat profile). Cells outside range **or out of line of sight** are fogged per-player. Different players see different amounts of the map. Server computes per-player visibility and filters all broadcasts per-recipient. GM always sees everything. Ley points are visible through fog.
