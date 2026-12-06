@@ -399,7 +399,7 @@ Reactions preset: the Skirmisher gets Parry, the Bruiser Intercept (keeping Brac
 - **Cell-zone overwatch** (watch a chosen area or cone) → 4.1 with cell targeting. 3B.6's Overwatch is a radius around the watcher.
 - **"Can't react" conditions** (Dazed: `blocks: ["reactions"]`). The `blocks` list is ready for it (Stunned already blocks reactions).
 - **Reach weapons** (`MeleeReach` 2 for one profile) and stances. A profile reach value would also widen opportunity attacks; add it when content needs it.
-- **Hiding enemy prepared reactions from the other side's playback** → 3C.
+- **Hiding enemy prepared reactions from the other side's playback** → 3C. *Done in 3C PR 2 (`SPRINT_3C.md` V10): in a fogged encounter, `watching` and `unusedReactions` reach only their own side; the other side sees a reaction only when it fires (and only by name if they see the reactor).*
 
 ---
 

@@ -178,3 +178,21 @@ test("Seeded dice: the Scout's Overwatch shoots the Goblin Archer at its third s
     await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1);
 });
 
+
+test('Seeded dice: the Goblin Sniper shoots the Bruiser from out of sight (Fog preset, 3C PR 2)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Fog');
+
+  // Everyone defends. The Sniper (0,14, vision 12) sees the Bruiser (8,15, vision 6); nobody in the party sees the Sniper,
+  // so its Twin Shot is anonymous. The Ogre steps into the Skirmisher's sight mid-move.
+  await page.getByRole('button', { name: /Defend/ }).click();
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expectPlanningRound(page, 2, 40_000);
+  for (const line of [
+    'An unseen enemy misses Bruiser',
+    'Ogre comes into sight at (15, 5)',
+    'Goblin Scout strikes Bruiser for 3 damage (HP: 24 → 21)',
+  ])
+    await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1);
+  await expect(feedEntries(page).filter({ hasText: 'Goblin Sniper' })).toHaveCount(0);
+});

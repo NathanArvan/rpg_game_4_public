@@ -269,7 +269,7 @@ This reverses the logged "no penalties, only bonuses" decision, from 3D.4.
 | L14 | Classes | Affinities are a profile value; "abilities over classes" revisited with progression |
 | L15 | AI | Prefer the strongest reachable ley cell on ties; use `channeled` abilities |
 | L16 | Harm | From 3D.4: combatants have aspects; a ley point of an opposed aspect mostly debuffs them, rarely damages. 3M.5 is bonuses only |
-| L17 | Visibility | Enemies' affinities and what they'd get are visible at planning; revisited in 3C |
+| L17 | Visibility | Enemies' affinities and what they'd get are visible at planning; since 3C (SPRINT_3C V10) only for the enemies you see: in a fogged encounter an unseen enemy's row (and its Channeling) isn't sent |
 | L18 | Line cells | Diagonal line segments cover a staircase of cells |
 | L19 | Name | "Affinity" |
 

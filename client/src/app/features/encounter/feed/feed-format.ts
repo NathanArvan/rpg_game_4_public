@@ -12,7 +12,8 @@
  *   "Goblin is Marked until the end of next round", "is still Marked, now …", "is no longer Marked",
  *   "isn't Marked — the attack missed", "resists Burning"; the ability in "Kestrel's Mark: …" is purple),
  *   end-of-round periodic lines (3B.4 PR 2: "Goblin takes 3 damage from Burning (HP: 7 → 4)" orange,
- *   "Mira heals 2 from Regenerating" teal, the condition blue)
+ *   "Mira heals 2 from Regenerating" teal, the condition blue), and a fogged view's "an unseen enemy" / "someone out of
+ *   sight" (3C PR 2) red, like an enemy's name
  */
 
 export type FeedLineKind = 'round' | 'tick' | 'event';
@@ -44,13 +45,16 @@ const SAVE = String.raw`stabilizes|for \d+ \(HP: \d+ → \d+\)(?: — back on th
 // or after "uses " / "can't use " and before " on " / " —" / the end; and in movement lines made by
 // an ability: "moves to (9, 5) with Dash", "stays at (5, 6) (Charge)".
 // (Not the basic "X's attack on …", "X's stabilize on …" and "X's opportunity attack on …" (3B.6) lines.)
-const ABILITY = String.raw`(?<='s )(?!attack |stabilize |opportunity attack )[\p{L}\p{N} ]+?(?= (?:hits|misses|heals|on) |: )|(?<=(?:uses|can't use) )[\p{L}\p{N} ]+?(?= on | —|$)|(?<=\) with )[\p{L}\p{N} ]+?(?= \(blocked\)|$)|(?<=\) \()[\p{L}\p{N} ]+?(?=\)$)`;
+const ABILITY = String.raw`(?<='s )(?!attack |shot |stabilize |opportunity attack )[\p{L}\p{N} ]+?(?= (?:hits|misses|heals|on|at) |: )|(?<=(?:uses|can't use) )[\p{L}\p{N} ]+?(?= on | —|$)|(?<=\) with )[\p{L}\p{N} ]+?(?= \(blocked\)|$)|(?<=\) \()[\p{L}\p{N} ]+?(?=\)$)`;
 
 // Condition names in the server's condition lines (3B.4): after "is ", "is still ", "is no longer ",
 // "isn't " or "resists ", a capitalised name, up to " until", " for N", ",", " —" or the end; and in periodic
 // lines (3B.4 PR 2) after "damage from " / "heals N from ", up to " (" or the end; and in blocked lines (3B.4 PR 3),
 // "Brakka is Stunned and can't act", up to " and can't".
 const CONDITION = String.raw`(?<=(?:\bis (?:still |no longer )?|\bisn't |\bresists |\bdamage from |\bheals \d+ from ))\p{Lu}[\p{L}\p{N} ]*?(?= until | for \d|,| —| \(| and can't|$)`;
+
+// Whoever a fogged view didn't see (3C PR 2): "An unseen enemy hits Mira …", "Kestrel's shot at an unseen enemy hits".
+const UNSEEN = String.raw`[Aa]n unseen enemy|someone out of sight`;
 
 export function formatFeedLine(text: string, sides: NameSides): FeedLine {
   if (text === BATTLE_START_LINE || /^— Round \d+ Resolution —$/.test(text) || text.startsWith('— Encounter over')) {
@@ -65,7 +69,7 @@ function highlight(text: string, sides: NameSides): FeedSegment[] {
   // more letters or digits ("Goblin 1" is not part of "Goblin 12").
   const names = [...sides.keys()].filter(n => n.length > 0).sort((a, b) => b.length - a.length);
   const nameAlternatives = names.map(n => `${escapeRegExp(n)}(?![\\p{L}\\p{N}])`);
-  const pattern = new RegExp([DAMAGE, MISS, SAVE, ABILITY, CONDITION, ...nameAlternatives].map(p => `(${p})`).join('|'), 'gu');
+  const pattern = new RegExp([DAMAGE, MISS, SAVE, ABILITY, CONDITION, UNSEEN, ...nameAlternatives].map(p => `(${p})`).join('|'), 'gu');
 
   const segments: FeedSegment[] = [];
   let last = 0;
@@ -85,6 +89,7 @@ function styleOf(match: RegExpMatchArray, sides: NameSides): SegmentStyle {
   if (match[3] !== undefined) return 'save';
   if (match[4] !== undefined) return 'ability';
   if (match[5] !== undefined) return 'condition';
+  if (match[6] !== undefined) return 'enemy';
   return sides.get(match[0]) ?? 'party';
 }
 

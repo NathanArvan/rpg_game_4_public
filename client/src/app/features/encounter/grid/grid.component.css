@@ -260,6 +260,21 @@
 .aura-buff { --aura: #1e88e5; }
 .aura-debuff { --aura: #8e24aa; }
 .aura-lunge { --aura: #ef6c00; }
+/* Hit by an enemy out of sight (3C PR 2): a dashed red flash from the fog. */
+.aura-fog { --aura: #b71c1c; border-style: dashed; box-shadow: 0 0 14px 6px rgba(120, 20, 20, 0.7); }
+
+/* Fogged playback (3C PR 2): tokens fade in as they come into sight; one that goes out of it stays as a faded,
+   dashed "last seen" ghost. */
+.fog-token { animation: token-fade-in 400ms ease-out; }
+.ghost-token {
+  opacity: 0.35;
+  border-style: dashed;
+  filter: grayscale(0.6);
+  pointer-events: none;
+}
+@keyframes token-fade-in {
+  from { opacity: 0; }
+}
 @keyframes aura-glow {
   0%   { opacity: 0; transform: scale(0.8); }
   20%, 70% { opacity: 1; transform: scale(1); }

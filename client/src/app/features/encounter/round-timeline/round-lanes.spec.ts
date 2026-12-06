@@ -317,4 +317,32 @@ describe('buildLanes: movement abilities (3B.3)', () => {
       expect(lane.slots[2].detail).toBe('W has no action left. 👁 Still watching with Brace. Brace goes unused.');
     });
   });
+
+  describe('fog of war (3C PR 2)', () => {
+    it("shows an enemy's actions only in the ticks the viewer saw it, and says when it was out of sight", () => {
+      const queue = makeQueue({ combatantId: 'G', combatantName: 'Goblin', maxAp: 4, actions: [
+        makeQueuedAction({ type: 'move', apCost: 1, tick: 1 })] });
+      const seen = makeMove({ combatantId: 'G', combatantName: 'Goblin', path: [{ x: 3, y: 0 }, { x: 4, y: 0 }],
+        pathSteps: [2, 3], finalPosition: { x: 4, y: 0 } });
+      const [lane] = buildLanes(payload([queue], tick(0), tick(1, { movements: [seen] })));
+      expect(lane.slots.map(s => `${s.label}:${s.outcome}`)).toEqual(['Out of sight:none', 'Move (1 AP):moved']);
+      expect(lane.slots[1].detail).toBe('Goblin comes into sight and ends at (4, 0).');
+    });
+
+    it('says a move went out of sight', () => {
+      const queue = makeQueue({ combatantId: 'G', combatantName: 'Goblin', actions: [makeQueuedAction({ type: 'move', apCost: 1, tick: 0 })] });
+      const gone = makeMove({ combatantId: 'G', combatantName: 'Goblin', path: [{ x: 3, y: 0 }], pathSteps: [0], finalPosition: null });
+      const [lane] = buildLanes(payload([queue], tick(0, { movements: [gone] })));
+      expect(lane.slots[0].detail).toBe('Goblin moves out of sight.');
+    });
+
+    it('adds attacks from the fog to the target\'s slot, and a shot into the fog says only hit or miss', () => {
+      const fromFog = attack('G', 'A', { attackerId: null, attackerName: null, damage: 3, targetNewHp: 9, roll: null });
+      const [lane] = buildLanes(payload([q('A', 4, ['defend', 1])], tick(0, {
+        attacks: [fromFog], effects: [makeEffect({ combatantId: 'A', effectType: 'defend' })] })));
+      expect(lane.slots[0].detail).toContain('🌫 Attacked from the fog: hit for 3 (now 9 HP).');
+      expect(attackDetail('A', makeAttack({ targetId: null, targetName: null, hit: true, roll: makeRoll({ d20: 12, accuracy: 2, targetDodge: 0 }) })))
+        .toBe('A → an unseen enemy: rolled 12 + 2 = 14, hit.');
+    });
+  });
 });

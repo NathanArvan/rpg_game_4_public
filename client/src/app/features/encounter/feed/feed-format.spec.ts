@@ -146,4 +146,14 @@ describe('formatFeedLine conditions (3B.4)', () => {
       .toEqual(['[enemy]Goblin 1', "'s opportunity attack on ", '[party]Zara Forge', ' hits ', '[damage]for 4 damage (HP: 12 → 8)']);
     expect(show(formatFeedLine("Goblin 1's opportunity attack on Zara Forge misses", sides).segments).pop()).toBe('[miss]misses');
   });
+
+  it('styles a fogged view\'s "an unseen enemy" like an enemy name (3C PR 2)', () => {
+    const sides: NameSides = new Map([['Mira', 'party']]);
+    expect(show(formatFeedLine('An unseen enemy hits Mira for 4 damage (HP: 12 → 8)', sides).segments))
+      .toEqual(['[enemy]An unseen enemy', ' hits ', '[party]Mira', ' ', '[damage]for 4 damage (HP: 12 → 8)']);
+    expect(show(formatFeedLine("Mira's shot at an unseen enemy misses", sides).segments))
+      .toEqual(['[party]Mira', "'s shot at ", '[enemy]an unseen enemy', ' ', '[miss]misses']);
+    expect(show(formatFeedLine("Mira's Twin Shot at an unseen enemy hits", sides).segments))
+      .toEqual(['[party]Mira', "'s ", '[ability]Twin Shot', ' at ', '[enemy]an unseen enemy', ' hits']);
+  });
 });

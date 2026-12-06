@@ -62,7 +62,10 @@
           [class.ability-target]="isAbilityTarget(token.combatant)"
           [class.out-of-sight]="isOutOfSight(token.combatant) || isAcrossCliff(token.combatant)"
           [class.picked-token]="pickNumber(token.combatant) !== null"
-          [title]="tokenTitle(token.combatant)"
+          [class.fog-token]="token.fog"
+          [class.ghost-token]="token.ghost"
+          [attr.data-testid]="token.ghost ? 'ghost-token' : null"
+          [title]="token.ghost ? token.combatant.characterName + ' — last seen here' : tokenTitle(token.combatant)"
           (click)="onTokenClick(token)"
           (mouseenter)="onTokenHover(token)"
           (mouseleave)="onTokenHover(null)">

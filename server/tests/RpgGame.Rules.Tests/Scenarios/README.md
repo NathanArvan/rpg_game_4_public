@@ -409,6 +409,8 @@ Every key is optional, and only what you list gets checked. **Ticks are numbered
 | `revived` | The exact set of combatants who were down at the start of the round and are standing at its end |
 | `plans` | `{ "id": "move 0,13" }` or `{ "id": ["move 5,6", "melee Hero"] }`, the queue the AI chose for an `"ai"` plan (same syntax as `plans`). A single string means a one-action queue |
 | `events` | Lines of the round's **event log** (below) that must happen, in the order listed. Other lines may come between them |
+| `seen` | `{ "party": ["G1"] }`, per side, the **exact** set of enemies its members (any of them, with their `vision`) see at the end of the round (3C) |
+| `sightings` | `{ "Hero": { "G1": ["t1 step 5", "t1 step 6", "t1 attack", "end of round"] } }`, per viewer and enemy, **every** moment the viewer saw it, in order (3C PR 2). A tick's moments are its start (`t1 start`), each movement step (`t1 step 1`, …), its Attack phase (`t1 attack`); then `end of round`. A mover stands on its path's cell for that step, a still combatant where it was; a Downed viewer sees adjacent cells only |
 
 When a check fails, the test lists every mismatch, for example
 `hp of B: expected 12, got 13`, followed by the round's whole event log.

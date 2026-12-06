@@ -51,6 +51,7 @@ public partial class ScenarioTests
 
             var expect = round.Expect ?? new ExpectDto();
             var roundFailures = Check(expect, outcome);
+            CheckSightings(expect, state, outcome, roundFailures);
             CheckAiPlans(ExpectedAiPlans(expect.Plans, file), aiPlans, roundFailures);
             var log = EventLog(outcome);
             CheckEvents(expect.Events, log, roundFailures);
@@ -446,6 +447,34 @@ public partial class ScenarioTests
         : throw new InvalidDataException($"{where}: expected [x, y]");
 
     // ----- Checking -----
+
+    /// <summary>
+    /// <c>expect.seen</c> (per side, the enemies its members see at the end of the round) and <c>expect.sightings</c> (per
+    /// viewer and enemy, every moment the viewer saw it), SPRINT_3C A2, through <see cref="RoundSightings"/>.
+    /// </summary>
+    private static void CheckSightings(ExpectDto e, EncounterState start, RoundOutcome o, List<string> failures)
+    {
+        if (e.Seen is null && e.Sightings is null) return;
+        var sightings = RoundSightings.Build(start, o);
+
+        foreach (var (side, expected) in e.Seen ?? [])
+        {
+            var sources = start.Combatants.Where(c => c.Team == side).Select(c => c.Id).ToList();
+            var seen = start.Combatants
+                .Where(c => c.Team != side && sightings.Seen(sources, c.Id, Moment.EndOfRound))
+                .Select(c => c.Id);
+            CompareSets($"seen by {side} (at end of round)", expected, seen, failures);
+        }
+
+        var moments = Enumerable.Range(0, sightings.TickCount).SelectMany(sightings.MomentsOf).Append(Moment.EndOfRound).ToList();
+        foreach (var (viewer, targets) in e.Sightings ?? [])
+            foreach (var (target, expected) in targets)
+            {
+                var actual = moments.Where(m => sightings.Seen([viewer], target, m)).Select(m => m.ToString()).ToList();
+                if (!actual.SequenceEqual(expected))
+                    failures.Add($"sightings of {target} by {viewer}: expected [{string.Join(", ", expected)}], got [{string.Join(", ", actual)}]");
+            }
+    }
 
     private static List<string> Check(ExpectDto e, RoundOutcome o)
     {
@@ -950,6 +979,10 @@ public partial class ScenarioTests
         public Dictionary<string, int[]>? Positions { get; set; }
         /// <summary>The cells each mover walked this round, start first, all its moves joined (SPRINT_3M M24).</summary>
         public Dictionary<string, List<int[]>>? Paths { get; set; }
+        /// <summary>Per side, the exact set of enemies its members see at the end of the round (3C).</summary>
+        public Dictionary<string, List<string>>? Seen { get; set; }
+        /// <summary>Per viewer, per enemy: every moment the viewer saw it ("t1 start", "t1 step 2", "t1 attack", "end of round"), 3C.</summary>
+        public Dictionary<string, Dictionary<string, List<string>>>? Sightings { get; set; }
         public Dictionary<string, int>? Hp { get; set; }
         public List<string>? Defeated { get; set; }
         /// <summary>Status at the end of the round, per combatant (3B.5).</summary>

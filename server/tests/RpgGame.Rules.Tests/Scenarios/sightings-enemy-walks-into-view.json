@@ -1,0 +1,23 @@
+{
+  // SPRINT_3C V6 (PR 2): sight is checked at the start of each tick, after every movement step, at the Attack phase and at
+  // the end of the round. The Goblin walks 4 cells toward the Hero (vision 4) and comes into sight at step 4, when it
+  // reaches (4, 1). In tick 2 it steps back out of range: seen as the tick starts, gone from step 1.
+  "description": "Sightings: an enemy walks into view, then back out of it",
+  "terrain": [
+    "..........",
+    "..........",
+    ".........."
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 1], "vision": 4 },
+    { "id": "Goblin", "side": "enemy", "at": [8, 1] }
+  ],
+  "plans": { "Goblin": ["move 4,1", "move 6,1"], "Hero": ["defend", "defend"] },
+  "expect": {
+    "positions": { "Goblin": [6, 1] },
+    "sightings": {
+      "Hero": { "Goblin": ["t1 step 4", "t1 attack", "t2 start"] }
+    },
+    "seen": { "party": [], "enemy": ["Hero"] }
+  }
+}

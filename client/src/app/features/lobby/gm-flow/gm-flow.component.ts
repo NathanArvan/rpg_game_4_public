@@ -40,10 +40,10 @@ export class GmFlowComponent {
   maps$: Observable<MapSummaryDto[]>;
   mapId: string | null = null;
   /**
-   * Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees. Off by default until resolution
-   * playback is filtered too (3C PR 2).
+   * Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees, in planning and in playback.
+   * On by default since resolution playback is filtered too (3C PR 2).
    */
-  fogOfWar = false;
+  fogOfWar = true;
   readonly mapLabel = MapCatalogService.label;
 
   constructor(

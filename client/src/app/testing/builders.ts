@@ -199,7 +199,7 @@ export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> =
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, status: 'standing', bleedoutRoundsLeft: 0, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [], visionRange: 8, perception: 0,
+    leyAffinities: [], visionRange: 8, perception: 0, position: null,
     ...overrides,
   };
 }
@@ -233,7 +233,7 @@ export function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
 
 /** One resolved queue entry; defaults to a 1-AP defend. */
 export function makeQueuedAction(overrides: Partial<QueuedActionDto> = {}): QueuedActionDto {
-  return { type: 'defend', apCost: 1, targetCombatantId: null, targetCell: null, abilityId: null, targetCombatantIds: null, ...overrides };
+  return { type: 'defend', apCost: 1, targetCombatantId: null, targetCell: null, abilityId: null, targetCombatantIds: null, tick: null, ...overrides };
 }
 
 /** A combatant's resolved queue; `actions` defaults to none. */
@@ -250,7 +250,7 @@ export function makeMove(overrides: Partial<MovementResult> = {}): MovementResul
   const path: PositionDto[] = overrides.path ?? [{ x: 0, y: 0 }, { x: 1, y: 0 }];
   return {
     combatantId, combatantName: combatantId, path, finalPosition: path[path.length - 1],
-    wasBlocked: false, blockedByCombatantId: null, abilityId: null, stopReason: 'none', disengaging: false,
+    wasBlocked: false, blockedByCombatantId: null, abilityId: null, stopReason: 'none', disengaging: false, pathSteps: null,
     ...overrides,
   };
 }
@@ -307,7 +307,7 @@ export function makeAbilityUse(overrides: Partial<AbilityUseResult> = {}): Abili
 export function makeTick(overrides: Partial<TickResult> = {}): TickResult {
   return {
     tickIndex: 0, movements: [], attacks: [], effects: [], abilityUses: [], heals: [], conditions: [], blocked: [],
-    reactions: [], watching: [], ...overrides,
+    reactions: [], watching: [], sightings: null, ...overrides,
   };
 }
 
@@ -379,7 +379,7 @@ export function makeBleedout(overrides: Partial<BleedoutResultDto> = {}): Bleedo
 export function makePayload(overrides: Partial<ResolutionPayload> = {}): ResolutionPayload {
   return {
     ticks: [], newRoundNumber: 2, defeatedCombatantIds: [], updatedCombatants: [], queues: [], endOfRound: [], revivedCombatantIds: [],
-    expiredConditions: [], periodic: [], unusedReactions: [],
+    expiredConditions: [], periodic: [], unusedReactions: [], fogged: false,
     ...overrides,
   };
 }

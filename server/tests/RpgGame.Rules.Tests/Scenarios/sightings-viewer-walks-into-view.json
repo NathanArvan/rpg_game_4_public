@@ -1,0 +1,24 @@
+{
+  // SPRINT_3C V6 (PR 2): the viewer's own position counts at each moment too. The Scout (vision 3) walks toward a Goblin
+  // that stands still: it sees it from step 6, when it's 3 cells away. The Downed Hero beside the Scout's start sees only
+  // adjacent cells, so it never sees the Goblin.
+  "description": "Sightings: the viewer walks into view of a still enemy; a Downed viewer sees adjacent cells only",
+  "terrain": [
+    "....................",
+    "....................",
+    "...................."
+  ],
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 1], "vision": 3 },
+    { "id": "Hero",   "side": "party", "at": [0, 2], "hp": 0, "status": "downed", "bleedout": 2 },
+    { "id": "Goblin", "side": "enemy", "at": [9, 1] }
+  ],
+  "plans": { "Scout": ["move 6,1"] },
+  "expect": {
+    "sightings": {
+      "Scout": { "Goblin": ["t1 step 6", "t1 attack", "end of round"] },
+      "Hero": { "Goblin": [] }
+    },
+    "seen": { "party": ["Goblin"] }
+  }
+}

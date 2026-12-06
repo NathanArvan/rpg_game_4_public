@@ -6,6 +6,7 @@ import {
   gmAddMonster,
   gmLockInEnemies,
   gmOpenSession,
+  gmSetFog,
   newActor,
   playerCreateCharacter,
   playerJoinSession,
@@ -38,6 +39,7 @@ test('GM and player play two simultaneous rounds', async ({ browser }) => {
   });
 
   await test.step('GM starts the encounter; both screens enter round 1 planning', async () => {
+    await gmSetFog(gm, false); // both screens see the whole board (fog of war has its own test)
     await gm.getByRole('button', { name: 'Start Encounter' }).click();
     for (const page of [gm, player]) {
       await expect(page.locator('app-combat-layout')).toBeVisible();
@@ -80,4 +82,42 @@ test('GM and player play two simultaneous rounds', async ({ browser }) => {
       await expectPlanningRound(page, 3);
     }
   });
+});
+
+/**
+ * Fog of war (3C PR 2, on by default): the GM's manual goblin shoots the player's character from beyond its sight. The GM's
+ * feed names the goblin; the player's says "An unseen enemy", and the goblin never shows on the player's board.
+ */
+test('Fog of war: the GM sees who attacked, the player sees an unseen enemy', async ({ browser }) => {
+  const gm = await newActor(browser);
+  const player = await newActor(browser);
+  const displayName = `E2E Fog ${Date.now() % 10000}`;
+  let characterName = '';
+
+  const joinCode = await gmOpenSession(gm, `E2E Fog Campaign ${Date.now()}`);
+  await gmAddMonster(gm, 'Goblin', { ai: false });
+  await playerCreateCharacter(player);
+  characterName = await playerJoinSession(player, joinCode, displayName);
+  await expect(gm.locator('.players-section li', { hasText: displayName })).toBeVisible();
+
+  await expect(gm.getByTestId('gm-fog-of-war')).toBeChecked();
+  await gm.getByRole('button', { name: 'Start Encounter' }).click();
+  for (const page of [gm, player]) await expectPlanningRound(page, 1);
+  await expect(tokenAt(gm, 0, 19)).toBeVisible();
+  await expect(tokenAt(player, 0, 19)).toHaveCount(0); // 19 rows away: out of the character's sight
+
+  // The player defends; the GM has the goblin shoot them (a token out of reach → ranged attack).
+  await player.getByRole('button', { name: /Defend/ }).click();
+  await playerLockIn(player);
+  await gm.locator('.enemy-row .enemy-info', { hasText: 'Goblin' }).click();
+  await tokenAt(gm, 0, 0).click();
+  await expect(gm.locator('.enemy-plan-badge').first()).toContainText("Ranged Attack");
+  await gmLockInEnemies(gm);
+
+  // Hit or miss is random, so match either.
+  await expect(feedEntries(gm).filter({ hasText: new RegExp(`Goblin shoots at ${characterName}`) })).toHaveCount(1);
+  await expect(feedEntries(player).filter({ hasText: new RegExp(`An unseen enemy (hits|misses) ${characterName}`) })).toHaveCount(1);
+  await expect(feedEntries(player).filter({ hasText: 'Goblin' })).toHaveCount(0);
+  for (const page of [gm, player]) await expectPlanningRound(page, 2);
+  await expect(tokenAt(player, 0, 19)).toHaveCount(0);
 });

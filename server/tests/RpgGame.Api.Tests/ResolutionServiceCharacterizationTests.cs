@@ -167,7 +167,7 @@ public partial class ResolutionServiceTests
                 .Returns(Task.CompletedTask);
 
             var service = new ResolutionService(Db, Redis.Object, dice, NullLogger<ResolutionService>.Instance);
-            var result = await service.ResolveRoundAsync(EncounterId);
+            var result = (await service.ResolveRoundAsync(EncounterId)).Payload;
             Assert.Equal(0, dice.Remaining); // every scripted roll consumed — catches roll-count drift
             return result;
         }

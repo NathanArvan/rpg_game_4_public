@@ -283,6 +283,21 @@ test('Fog: only the enemies the party sees are on screen, and fogged cells are o
   await expect(cell(page, 15, 8)).not.toHaveAttribute('title', /Out of sight/);
 });
 
+test('Fog: a shot from out of sight reads "An unseen enemy", and the shooter stays hidden (3C PR 2)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Fog');
+  await fitMap(page);
+
+  // The Goblin Sniper (0,14, vision 12) has the Bruiser (8,15, vision 6) in sight; nobody in the party sees it.
+  await expect(tokenAt(page, 0, 14)).toHaveCount(0);
+  await page.getByRole('button', { name: /Defend/ }).click(); // the selected hero defends; the others default to it
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expectPlanningRound(page, 2, 40_000);
+  await expect(feedEntries(page).filter({ hasText: /An unseen enemy (hits|misses) Bruiser/ }).first()).toBeVisible();
+  await expect(feedEntries(page).filter({ hasText: 'Goblin Sniper' })).toHaveCount(0);
+  await expect(page.locator('app-encounter-tracker')).not.toContainText('Goblin Sniper');
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

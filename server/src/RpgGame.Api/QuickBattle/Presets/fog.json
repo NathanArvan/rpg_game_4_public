@@ -5,7 +5,9 @@
   // E2E: the Skirmisher (15,13) sees the Goblin Sentry (15,6) through the north gate; nobody sees the Goblin Lurker (3,2)
   // in the west woods. The Bruiser (8,15) sees the Goblin Scout (2,15) through the west gate. Keep those cells as they are
   // (MapCatalogTests pins the sight lines).
-  // Resolution playback isn't filtered until 3C PR 2: enemies show up during the round, then vanish again at planning.
+  // 3C PR 2: resolution playback is filtered too. The Goblin Sniper (0,14) sees far (vision 12) and has the Bruiser in sight
+  // through the west gate, 8 cells off: beyond the Bruiser's 6, so its Twin Shot reads "An unseen enemy hits Bruiser …"
+  // (or "misses") on your screen. E2E: keep the Sniper and the Bruiser where they are.
   "id": "fog",
   "name": "Fog",
   "description": "Fog of war: a night camp. You see only what your characters see; walls and thickets hide the rest.",
@@ -20,6 +22,7 @@
     { "name": "Goblin Lurker", "side": "enemy", "profile": "grunt",      "at": [3, 2] },
     { "name": "Goblin Archer", "side": "enemy", "profile": "grunt",      "at": [25, 3], "rangedAccuracy": 2, "abilities": ["twin_shot"] },
     { "name": "Goblin Scout",  "side": "enemy", "profile": "grunt",      "at": [2, 15] },
+    { "name": "Goblin Sniper", "side": "enemy", "profile": "grunt",      "at": [0, 14], "vision": 12, "abilities": ["twin_shot"] },
     { "name": "Ogre",          "side": "enemy", "profile": "brute",      "at": [17, 2] }
   ]
 }

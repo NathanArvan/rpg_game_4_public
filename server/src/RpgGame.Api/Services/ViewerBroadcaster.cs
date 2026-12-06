@@ -21,7 +21,12 @@ public interface IViewerBroadcaster
     Task LockedInAsync(Guid sessionId, IEnumerable<LockInNotice> lockIns);
     /// <summary>A monster spawning mid-fight: with fog, to the GM and the viewers who see its cell (V8).</summary>
     Task MonsterAddedAsync(Guid sessionId, Guid encounterId, MonsterAddedPayload payload);
-    /// <summary>Everyone in the session, whatever the fog (resolution until 3C PR 2, AllLockedIn, EncounterEnded, …).</summary>
+    /// <summary>
+    /// A resolved round: <c>ResolutionCompleted</c>, then one <c>CombatantDefeated</c> per newly defeated combatant. With
+    /// fog, each viewer gets their own copy and only the defeats it shows (3C PR 2, SPRINT_3C V7, V8).
+    /// </summary>
+    Task ResolutionCompletedAsync(Guid sessionId, ResolvedRound round);
+    /// <summary>Everyone in the session, whatever the fog (AllLockedIn, EncounterEnded, …).</summary>
     Task ToSessionAsync(Guid sessionId, string eventName, object payload);
 }
 
@@ -61,6 +66,26 @@ public sealed class ViewerBroadcaster(
                 PlanningViewFilter.ForViewer(payload, PlanningViewFilter.KnownIds(fogged.State, viewer)));
     }
 
+    public async Task ResolutionCompletedAsync(Guid sessionId, ResolvedRound round)
+    {
+        var viewers = await FoggedViewersAsync(sessionId);
+        if (viewers is null)
+        {
+            await SendResolutionAsync(ToSessionAsync, sessionId, round.Payload);
+            return;
+        }
+        foreach (var viewer in viewers)
+            await SendResolutionAsync((sid, name, payload) => ToViewerAsync(sid, viewer, name, payload), sessionId, round.For(viewer));
+    }
+
+    private static async Task SendResolutionAsync(
+        Func<Guid, string, object, Task> send, Guid sessionId, ResolutionPayload payload)
+    {
+        await send(sessionId, HubEvents.Events.ResolutionCompleted, payload);
+        foreach (var defeatedId in payload.DefeatedCombatantIds)
+            await send(sessionId, HubEvents.Events.CombatantDefeated, new CombatantDefeatedPayload(defeatedId));
+    }
+
     public async Task LockedInAsync(Guid sessionId, IEnumerable<LockInNotice> lockIns)
     {
         var notices = lockIns.ToList();
@@ -96,6 +121,15 @@ public sealed class ViewerBroadcaster(
         hubContext.Clients.Group(ViewerScope.Group(sessionId, viewer.UserId)).SendAsync(eventName, payload);
 
     private sealed record FoggedEncounter(IReadOnlyList<Viewer> Viewers, EncounterState State);
+
+    /// <summary>The viewers when the session's encounter is fogged; null when it isn't (one send).</summary>
+    private async Task<IReadOnlyList<Viewer>?> FoggedViewersAsync(Guid sessionId)
+    {
+        var active = await redisState.GetActiveEncounterAsync(sessionId.ToString());
+        if (active is not { FogOfWar: true }) return null;
+        var players = await redisState.GetPlayersAsync(sessionId.ToString());
+        return ViewerScope.ViewersOf(active, players.Keys);
+    }
 
     /// <summary>The viewers and the live state when the session's encounter is fogged; null when it isn't (one send).</summary>
     private async Task<FoggedEncounter?> FoggedAsync(Guid sessionId, Guid encounterId)

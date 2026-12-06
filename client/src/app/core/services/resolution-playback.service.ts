@@ -1,9 +1,9 @@
 import { Injectable, signal } from '@angular/core';
 import { Actions, ofActionDispatched, Store } from '@ngxs/store';
-import { ActiveConditionDto, ResolutionPayload } from '../../contracts/hub-contracts.generated';
+import { ActiveConditionDto, PlanningCombatantDto, ResolutionPayload } from '../../contracts/hub-contracts.generated';
 import { ClearEncounter, EncounterStarted, ResolutionCompleted } from '../../state/encounter/encounter.actions';
 import { Combatant, CombatantStatus } from '../../state/encounter/encounter.model';
-import { EncounterState } from '../../state/encounter/encounter.state';
+import { EncounterState, fromPlanningRow } from '../../state/encounter/encounter.state';
 import { ApplyResolutionPositions } from '../../state/map/map.actions';
 import { MapState } from '../../state/map/map.state';
 import { Position } from '../../state/map/map.state.model';
@@ -11,7 +11,7 @@ import { AddFeedBatch } from '../../state/feed/feed.actions';
 import { leyAt } from '../../rules/ley-field';
 import { channelingChip } from '../../rules/channeling-preview';
 import {
-  AuraKind, FloatCue, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
+  AuraKind, FloatCue, FogView, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
   buildTimeline, positionsAfterResolution, positionsBeforeResolution,
 } from './playback-timeline';
 
@@ -24,6 +24,12 @@ export interface ActiveAura {
 export interface ActiveFloat extends FloatCue {
   key: number;
 }
+
+/**
+ * How a combatant shows in a fogged round's playback (3C PR 2): on screen, a faded "last seen" ghost where it was when it
+ * went out of sight, or not at all (not seen yet this round).
+ */
+export type Sighting = 'shown' | 'ghost' | 'hidden';
 
 /**
  * Plays back a round's resolution on every screen that shows it (grid, tracker, feed).
@@ -60,6 +66,12 @@ export class ResolutionPlaybackService {
    * camera brings them into view. Empty when the beat involves no one, and outside playback.
    */
   readonly focusCells = signal<Position[]>([]);
+  /**
+   * Fogged playback (3C PR 2): everyone who may appear this round (the board before it, enemies that came into view,
+   * and stand-ins for enemies only seen mid-round), or null when the round isn't fogged (the store's combatants are).
+   */
+  readonly roster = signal<Combatant[] | null>(null);
+  private readonly sightings = signal<Record<string, Sighting>>({});
 
   private readonly hp = signal<Record<string, number>>({});
   private readonly statuses = signal<Record<string, StatusView>>({});
@@ -130,6 +142,12 @@ export class ResolutionPlaybackService {
     return this.watching()[c.id] ?? null;
   }
 
+  /** How a combatant shows during a fogged round's playback (3C PR 2); always 'shown' otherwise. */
+  sightingOf(id: string): Sighting {
+    if (!this.playing() || this.roster() === null) return 'shown';
+    return this.sightings()[id] ?? 'shown';
+  }
+
   /** Out of the fight as far as the screen has shown: downed, stable or dead. */
   isDefeated(c: Combatant): boolean {
     return this.statusOf(c).status !== 'standing';
@@ -153,6 +171,8 @@ export class ResolutionPlaybackService {
     this.statuses.set({});
     this.conditions.set({});
     this.watching.set({});
+    this.roster.set(null);
+    this.sightings.set({});
   }
 
   private start(payload: ResolutionPayload): void {
@@ -168,6 +188,7 @@ export class ResolutionPlaybackService {
     const conditionsBefore = Object.fromEntries(combatantsBefore.map(c => [c.id, c.conditions ?? []]));
     this.conditions.set(conditionsBefore);
     this.watching.set({});
+    const fog = this.fogFor(payload, combatantsBefore, positionsBefore);
     this.moveMs.set(0);
     this.tick.set(0);
     this.tickCount.set(payload.ticks.length);
@@ -176,9 +197,35 @@ export class ResolutionPlaybackService {
     this.playing.set(true);
 
     this.store.dispatch(new ResolutionCompleted(payload));
-    this.store.dispatch(new ApplyResolutionPositions(positionsAfterResolution(positionsBefore, payload.ticks)));
+    this.store.dispatch(new ApplyResolutionPositions(
+      positionsAfterResolution(positionsBefore, payload.ticks, payload.fogged ? payload.updatedCombatants : [])));
 
-    void this.play(buildTimeline(payload, this.timing, conditionsBefore), generation);
+    void this.play(buildTimeline(payload, this.timing, conditionsBefore, fog ?? undefined), generation);
+  }
+
+  /**
+   * Sets up a player's fogged round (3C PR 2): the roster and who is on screen as it starts. Enemies that come into view
+   * later start hidden; ones only seen mid-round get a stand-in combatant (their row isn't sent).
+   */
+  private fogFor(payload: ResolutionPayload, before: Combatant[], positions: Record<string, Position>): FogView | null {
+    if (!payload.fogged) {
+      this.roster.set(null);
+      this.sightings.set({});
+      return null;
+    }
+    const roster = [...before];
+    const known = new Set(roster.map(c => c.id));
+    const add = (c: Combatant) => { if (!known.has(c.id)) { known.add(c.id); roster.push(c); } };
+    for (const u of payload.updatedCombatants ?? []) add(fromPlanningRow(u));
+    for (const tick of payload.ticks) {
+      for (const m of tick.movements) add(standIn(m.combatantId, m.combatantName));
+      for (const x of tick.sightings ?? []) add(standIn(x.combatantId, x.combatantName));
+    }
+    const allies = new Set(roster.filter(c => c.combatantType === 'player').map(c => c.id));
+    const shownAtStart = new Set(before.filter(c => positions[c.id]).map(c => c.id));
+    this.roster.set(roster);
+    this.sightings.set(Object.fromEntries(roster.map(c => [c.id, shownAtStart.has(c.id) || allies.has(c.id) ? 'shown' : 'hidden'])));
+    return { allies, shownAtStart };
   }
 
   private async play(beats: PlaybackBeat[], generation: number): Promise<void> {
@@ -214,6 +261,14 @@ export class ResolutionPlaybackService {
     if (beat.statuses) this.statuses.update(st => ({ ...st, ...beat.statuses }));
     if (beat.conditions) this.conditions.update(c => ({ ...c, ...beat.conditions }));
     if (beat.feed?.length) this.store.dispatch(new AddFeedBatch(beat.feed));
+    if (beat.visible) {
+      const changes = beat.visible;
+      this.sightings.update(v => {
+        const next = { ...v };
+        for (const [id, seen] of Object.entries(changes)) next[id] = seen ? 'shown' : 'ghost';
+        return next;
+      });
+    }
     if (beat.watching) {
       const changes = beat.watching;
       this.watching.update(w => {
@@ -242,4 +297,12 @@ export class ResolutionPlaybackService {
   private sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
+}
+
+/** An enemy seen only mid-round in a fogged copy (3C PR 2): enough to draw its token while it's in view. */
+function standIn(id: string, name: string): Combatant {
+  return fromPlanningRow({
+    id, userId: '', characterName: name, currentHp: 0, maxHp: 0, isDefeated: false, combatantType: 'monster',
+    isAiControlled: true, status: 'standing', bleedoutRoundsLeft: 0,
+  } as PlanningCombatantDto);
 }
