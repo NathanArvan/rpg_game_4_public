@@ -1,0 +1,15 @@
+{
+  // SPRINT_3C H3: a Hidden enemy in sight but not adjacent is spotted at the end of a tick when d20 + Perception ≥ 15. The
+  // Scout (Perception 3) rolls 12: 15, spotted.
+  "description": "Spotting: d20 + Perception meets 15 and the Hidden enemy is spotted",
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 0], "perception": 3 },
+    { "id": "Goblin", "side": "enemy", "at": [4, 0], "hidden": true }
+  ],
+  "plans": { "Scout": ["defend"] },
+  "dice": [12],
+  "expect": {
+    "hidden": [],
+    "events": [ "t1 Scout spots Goblin: 15 ≥ 15" ]
+  }
+}

@@ -202,6 +202,24 @@ public class RedisGameState : IRedisGameState
         await db.KeyDeleteAsync($"encounter:{encounterId}:intel");
     }
 
+    // Hidden (3C.3, SPRINT_3C H10): encounter:{id}:hidden, a set of combatant ids. Replaced after each round from the
+    // resolver's state; deleted when empty and when the encounter ends.
+    public async Task<HashSet<string>> GetHiddenAsync(string encounterId)
+    {
+        var db = _redis.GetDatabase();
+        var members = await db.SetMembersAsync($"encounter:{encounterId}:hidden");
+        return members.Select(m => m.ToString()).ToHashSet();
+    }
+
+    public async Task SetHiddenAsync(string encounterId, IReadOnlyCollection<string> combatantIds)
+    {
+        var db = _redis.GetDatabase();
+        var key = $"encounter:{encounterId}:hidden";
+        await db.KeyDeleteAsync(key);
+        if (combatantIds.Count > 0)
+            await db.SetAddAsync(key, combatantIds.Select(id => (RedisValue)id).ToArray());
+    }
+
     // --- Planning phase ---
 
     public async Task SetPlannedActionAsync(string encounterId, string combatantId, string actionJson)

@@ -73,7 +73,7 @@ public class QuickBattleService(
             LeyPoints: preset.LeyPoints.Count == 0 ? null : preset.LeyPoints.Select(Maps.LeyPointFile.ToEntry).ToList(),
             Heights: preset.MapId is null ? null : preset.Heights?.ToList());
 
-        var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp)).ToList();
+        var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp, x.Preset.Hidden)).ToList();
         var encounterResult = await EncounterLaunch.PublishAsync(
             redisState, session.Id, encounter, starts, map, planningTimerEnabled: false, mapName: preset.MapName);
 

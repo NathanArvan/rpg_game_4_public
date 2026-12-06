@@ -1,15 +1,26 @@
 {
+  // 3C PR 4 (SPRINT_3C H1–H8): an ambush in the Woods, with fog of war. Two goblins wait openly at the east end of the
+  // path; the rest start Hidden (enemies can't see or target them, even in plain sight): an archer in the north-middle
+  // clearing and one in the south-west clearing, both with Twin Shot, and an ogre behind the south hedge's east gap,
+  // waiting to Charge. A Hidden AI holds still until it can strike from hiding (+2 to hit), then it's in plain sight.
+  // Spot them first: an adjacent hero spots a Hidden enemy at once, others roll d20 + Perception (Scout 3, Skirmisher 1)
+  // ≥ 15 at the end of each tick for every Hidden enemy they could otherwise see. The Goblin Skulker has Hide: out of
+  // everyone's sight it hides on its own.
   "id": "ambush",
   "name": "Ambush",
-  "description": "Two heroes in the middle of the field, five goblins and an ogre closing in from every side.",
+  "description": "Hidden enemies: a path through the woods, goblins waiting in the thickets. Spot them before they strike.",
   "order": 2,
+  "map": "woods",
+  "fog": true,
   "combatants": [
-    { "name": "Knight",   "side": "party", "profile": "bruiser", "hp": 30, "at": [9, 9] },
-    { "name": "Archer",   "side": "party", "profile": "scout",   "hp": 18, "at": [10, 9] },
-    { "name": "Goblin 1", "side": "enemy", "profile": "grunt",   "hp": 8,  "at": [2, 2] },
-    { "name": "Goblin 2", "side": "enemy", "profile": "grunt",   "hp": 8,  "at": [17, 2] },
-    { "name": "Goblin 3", "side": "enemy", "profile": "grunt",   "hp": 8,  "at": [2, 17] },
-    { "name": "Goblin 4", "side": "enemy", "profile": "grunt",   "hp": 8,  "at": [17, 17] },
-    { "name": "Ogre",     "side": "enemy", "profile": "brute",   "at": [9, 18] }
+    { "name": "Knight",         "side": "party", "profile": "bruiser",    "hp": 30, "at": [1, 7] },
+    { "name": "Archer",         "side": "party", "profile": "scout",      "at": [0, 6] },
+    { "name": "Skirmisher",     "side": "party", "profile": "skirmisher", "at": [0, 8] },
+    { "name": "Goblin 1",       "side": "enemy", "profile": "grunt",      "at": [27, 6] },
+    { "name": "Goblin 2",       "side": "enemy", "profile": "grunt",      "at": [27, 8] },
+    { "name": "Goblin Skulker", "side": "enemy", "profile": "grunt",      "at": [28, 7], "abilities": ["hide"] },
+    { "name": "Goblin Archer",  "side": "enemy", "profile": "grunt",      "at": [14, 2], "rangedAccuracy": 2, "abilities": ["twin_shot"], "hidden": true },
+    { "name": "Goblin Bowman",  "side": "enemy", "profile": "grunt",      "at": [4, 11], "rangedAccuracy": 2, "abilities": ["twin_shot"], "hidden": true },
+    { "name": "Ogre",           "side": "enemy", "profile": "brute",      "at": [21, 11], "hidden": true }
   ]
 }

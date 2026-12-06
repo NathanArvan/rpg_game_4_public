@@ -65,7 +65,9 @@ Comments (`//`, `/* */`) and trailing commas are allowed.
 | `conditions` | none | `[{ "id": "marked", "rounds": 1 }]`: conditions at the start of the round (3B.4). `rounds` = full rounds it lasts after this one (default 0: until the end of this round) |
 | `conditionResist` | 0 | Percent chance (0–100) to resist a harmful condition from an enemy: a d100 at or under it resists (3B.4 PR 2). At 0 nothing is rolled |
 | `opportunityAttacks` | true | Strikes enemies that step out of its reach (3B.6). `false` for a harmless dummy |
-| `vision` | 8 | Vision range in cells (3C PR 1). Decides only what each player is shown, never how the round resolves |
+| `vision` | 8 | Vision range in cells (3C PR 1). Decides what each player is shown, and who can spot a Hidden enemy (3C PR 4) |
+| `perception` | 0 | Spotting bonus (3C PR 4): d20 + it ≥ 15 spots a Hidden enemy it sees, at the end of each tick |
+| `hidden` | false | Starts the round Hidden from its enemies (3C PR 4): they can't target it until it gives itself away or is spotted |
 | `leyAffinities` | none | Ley affinity ids (3M.5) from the scenario's `affinities` block or [`library/affinities.json`](library/affinities.json): what standing on a ley point does for it (see [`leyPoints`](#leypoints-optional-3m5)) |
 
 ### `plans`
@@ -281,6 +283,12 @@ puts on a combatant whose `conditionResist` is above 0, in the Effects phase (af
 and heal rolls, in plan order, then effect order, then target order); and **periodic dice** at the end of
 the round, before anything else rolls there (combatant order, then the order the conditions were applied).
 
+**Spotting rolls last** (3C PR 4): at the end of each tick (after its Effects phase), for each Hidden combatant in
+the order the scenario lists combatants, an adjacent standing enemy that sees it spots it with no roll; otherwise each
+standing enemy that sees it (its `vision` and line of sight) rolls a d20 (+ its `perception`, spotting on 15+), in
+combatant order, until one spots it. Nothing is rolled when nobody is Hidden or no enemy sees them, so scenarios
+without hiding keep their dice.
+
 **Reactions roll first** (3B.6): an opportunity attack or a prepared movement reaction rolls at its movement step,
 before any of the tick's attack rolls. Within a step: movers in plan order, then reactors in the order the scenario
 lists combatants (a reactor's opportunity attack before its prepared one), and for each reaction its d20, then (on a
@@ -410,6 +418,7 @@ Every key is optional, and only what you list gets checked. **Ticks are numbered
 | `revived` | The exact set of combatants who were down at the start of the round and are standing at its end |
 | `plans` | `{ "id": "move 0,13" }` or `{ "id": ["move 5,6", "melee Hero"] }`, the queue the AI chose for an `"ai"` plan (same syntax as `plans`). A single string means a one-action queue |
 | `events` | Lines of the round's **event log** (below) that must happen, in the order listed. Other lines may come between them |
+| `hidden` | `["G1"]`, the **exact** set of combatants Hidden at the end of the round (3C PR 4) |
 | `seen` | `{ "party": ["G1"] }`, per side, the **exact** set of enemies its members (any of them, with their `vision`) see at the end of the round (3C) |
 | `sightings` | `{ "Hero": { "G1": ["t1 step 5", "t1 step 6", "t1 attack", "end of round"] } }`, per viewer and enemy, **every** moment the viewer saw it, in order (3C PR 2). A tick's moments are its start (`t1 start`), each movement step (`t1 step 1`, …), its Attack phase (`t1 attack`); then `end of round`. A mover stands on its path's cell for that step, a still combatant where it was; a Downed viewer sees adjacent cells only |
 
@@ -434,6 +443,7 @@ blocked actions, ability uses, prepared reactions starting to watch (3B.6), Defe
 | Heal | `t1 Mira ley_mend Hero: +7 (+2 channeling)` (3M.5), `t1 Mira mend Hero: +6`, `t1 Mira mend Hero: +6, revived`, `t1 Mira mend Hero: +4, too late`, `t1 Mira mend Hero: wasted out_of_range` |
 | Blocked (3B.4 PR 3) | `t2 Goblin stunned: melee Hero blocked`, `t1 Hero rooted: move 3,0 blocked` (first in the tick) |
 | Call Out (3C PR 3) | `t2 Scout calls out: Goblin 7,1`, `t1 Scout calls out: nothing`; a fallen enemy gets ` (downed)` / ` (stable)` after its cell |
+| Hiding (3C PR 4) | `t1 Kestrel hides`, `t1 Kestrel can't hide: seen by Goblin`; leaving hiding: `t1 Goblin reveals itself`; end of tick: `t1 Goblin spotted by Hero (adjacent)`, `t1 Scout spots Goblin: 15 ≥ 15`, `t1 Scout fails to spot Goblin: 14 < 15`; an attack from hiding: `t1 Goblin melee Hero: hit 4 (+2 ambush)` |
 | Effect | `t1 Hero defends`, `t1 Knight stabilizes Archer`, `t1 Knight stabilizes Archer: wasted target_not_downed` |
 | Condition (3B.4) | `t1 Kestrel mark Goblin: marked applied (1)`, `t1 Kestrel mark Goblin: marked refreshed (2)`, `t1 A blinding_strike B: dazzled wasted missed`, `t1 Kestrel mark Brute: marked resisted`; Defend's: `t1 B defend B: guarded applied (0)`. The number is rounds left |
 | End of round | Periodic effects first (3B.4 PR 2): `end G burning: -3`, `end G burning: -1 (-2 conditions)`, `end Mira regenerating: +4`, `end Hero burning: -3, Hero downed`; then `end Hero bleeds, 1 left`, `end Hero bleeds out`, `end Goblin: marked expires` |

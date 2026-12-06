@@ -57,7 +57,7 @@ public class IntelHubTests(ApiFactory api) : IAsyncLifetime
         await _gm.InvokeAsync(Methods.JoinSession, session!.JoinCode, "GM", null);
         await JoinWithCharacterAsync(_mira, session.JoinCode, "Mira");
         await JoinWithCharacterAsync(_kestrel, session.JoinCode, "Kestrel");
-        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Goblin", false, "grunt");
+        await _gm.InvokeAsync(Methods.AddMonster, session.JoinCode, "Goblin", false, "grunt", false);
         await _gm.InvokeAsync(Methods.StartEncounter, session.JoinCode, "it-callout", true, intelSharing);
 
         var started = await _gm.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);

@@ -85,6 +85,12 @@ Quick Battle can't show `callout` mode (its one user sees through every characte
 5. In the next planning phase B has a faded, dashed **ghost** of the monster with 📣 on it, titled "reported by A, round n". Clicking it queues a ranged attack on it and the action bar warns "Goblin was reported at (x, y): it may have moved". Lock in: the server accepts it (no ⚠ in the feed).
 6. Leave the monster out of everyone's sight for three rounds: B's ghost turns pale ("Too old to target") the round after, and disappears after three. Start another encounter with **Shared sight** instead: both players see whatever either of them sees, and there's no Call Out button.
 
+### Hidden enemies & ambush (3C PR 4)
+
+- **Lurkers** battle (Woods map, fog on): your Scout starts in the clearing north of the path, translucent with a dashed **🫥 Hidden** chip in the tracker and under the token. Defend a round: the goblin patrol walks down the path and doesn't target or spot it while it's out of their sight. When a goblin passes the hedge gap, shoot it: the feed reads "Scout springs from hiding!" and the shot has "(+2 ambush)" (also in the round timeline's roll details); "AMBUSH!" floats over the Scout, which turns solid. Hover **Hide** on the ability bar: with a goblin in view it warns "⚠ Goblin can see you there — Hide will fail"; queue it anyway and the feed says "Scout can't hide — Goblin is watching".
+- **Ambush** battle: only the Knight, the Archer, the Skirmisher and whichever open goblins they see are on screen. Walk east along the path: at the hedge gaps a Hidden archer may shoot from hiding ("springs from hiding!", "(+2 ambush)"), or one of yours spots it at the end of a tick ("❗ SPOTTED", "Archer spots Goblin Archer! (d20 … + 3 = …)", or "(right next to it)" when adjacent) and it fades in. The ogre behind the south hedge Charges whoever comes within 6 through the gap.
+- **GM (two browsers):** tick **🫥 Hidden** when adding a monster, keep **Fog of war** on, and start: the GM sees the monster translucent with its chip; the player isn't sent it, even inside their vision, and planning against it is refused ("Unknown target.").
+
 For UI-only work with no server at all, use `http://localhost:4200/preview` (`EncounterPreviewComponent`), which seeds mock state and lets you toggle GM/player and planning/resolving.
 
 ## Known gaps

@@ -1,0 +1,16 @@
+{
+  // SPRINT_3C H6: the target's attack triggers don't fire against an attack from hiding. The Hero is watching with Parry,
+  // but the Hidden Goblin's strike gets no Parry Dodge: 10 + 2 = 12 hits Dodge 10 (with Parry's +4 it would have missed).
+  // Parry goes unused.
+  "description": "Ambush: Parry doesn't fire against an attack from hiding",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [5, 5], "abilities": ["parry"] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 4], "hidden": true }
+  ],
+  "plans": { "Hero": ["ability parry"], "Goblin": ["melee Hero"] },
+  "dice": [10, 3],
+  "expect": {
+    "hp": { "Hero": 17 },
+    "events": [ "t1 Hero prepares parry", "t1 Goblin melee Hero: hit 3 (+2 ambush)", "t1 Goblin reveals itself", "end Hero: parry unused" ]
+  }
+}

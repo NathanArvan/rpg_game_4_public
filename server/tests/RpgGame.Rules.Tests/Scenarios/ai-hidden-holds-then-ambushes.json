@@ -1,0 +1,33 @@
+{
+  // SPRINT_3C H8: a Hidden AI combatant holds (an empty queue) until it can strike without walking up first. Round 1: the
+  // Hero is behind the wall, so the Archer would have to walk to a shooting spot: it holds. The Hero steps out into the
+  // Archer's sight (the Hero's vision 4 doesn't reach it). Round 2: the Archer shoots from hiding, +2 ambush, and is revealed.
+  "description": "AI: a Hidden archer holds, then shoots from hiding",
+  "terrain": [
+    "............",
+    "..#.........",
+    "..#.........",
+    "..#........."
+  ],
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [1, 2], "vision": 4 },
+    { "id": "Archer", "side": "enemy", "at": [10, 2], "hidden": true, "abilities": ["twin_shot"] }
+  ],
+  "rounds": [
+    {
+      "plans": { "Archer": ["ai"], "Hero": ["move 4,2"] },
+      "dice": [],
+      "expect": { "plans": { "Archer": [] }, "hidden": ["Archer"] }
+    },
+    {
+      "plans": { "Archer": ["ai"] },
+      "dice": [8, 5],
+      "expect": {
+        "plans": { "Archer": ["ability twin_shot Hero"] },
+        "hp": { "Hero": 15 },
+        "hidden": [],
+        "events": [ "t1 Archer twin_shot Hero: hit 5 (+2 ambush)", "t1 Archer reveals itself" ]
+      }
+    }
+  ]
+}

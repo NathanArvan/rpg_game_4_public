@@ -18,6 +18,7 @@
   //   opportunityAttacks optional (default true): strikes enemies that step out of its reach (3B.6)
   //   visionRange     optional cells it sees (1-20, default 8; 3C): Chebyshev, +1 a level above, through line of sight.
   //                   Decides only what each player is shown in a fogged encounter
+  //   perception      optional spotting bonus (0-10, default 0; 3C.3): d20 + perception >= 15 spots a Hidden enemy in sight
   //   leyAffinities   optional list of ley affinity ids from Ley/affinities.json (3M.5): what standing on a ley
   //                   point does for it (none = nothing)
   //
@@ -34,15 +35,15 @@
     {
       "id": "skirmisher", "name": "Skirmisher", "side": "party",
       "description": "Quick all-rounder that wins races for contested cells.",
-      "hp": 16, "move": 6, "speed": 14, "meleeAccuracy": 1, "rangedAccuracy": 1, "dodge": 12, "damage": "d6", "ap": 5, "visionRange": 8,
+      "hp": 16, "move": 6, "speed": 14, "meleeAccuracy": 1, "rangedAccuracy": 1, "dodge": 12, "damage": "d6", "ap": 5, "visionRange": 8, "perception": 1,
       "abilities": ["mend", "dash", "charge"],
       "leyAffinities": ["mender"]
     },
     {
       "id": "scout", "name": "Scout", "side": "party",
       "description": "Fragile, far-moving and hard to pin down; best at range.",
-      "hp": 12, "move": 8, "speed": 12, "meleeAccuracy": 0, "rangedAccuracy": 2, "dodge": 13, "damage": "d4", "ap": 5, "visionRange": 10,
-      "abilities": ["twin_shot", "dash"],
+      "hp": 12, "move": 8, "speed": 12, "meleeAccuracy": 0, "rangedAccuracy": 2, "dodge": 13, "damage": "d4", "ap": 5, "visionRange": 10, "perception": 3,
+      "abilities": ["twin_shot", "dash", "hide"],
       "leyAffinities": ["marksman"]
     },
     {

@@ -1,0 +1,18 @@
+{
+  // SPRINT_3C H5: a Hidden mover goes unnoticed. The Lurker starts next to the Hero, who is watching with Overwatch, and walks
+  // away: leaving the Hero's reach provokes no opportunity attack, and moving within 6 doesn't set off Overwatch, which goes
+  // unused. The Hero (vision 3) doesn't see where the Lurker ends up, so there's no spot check and no dice.
+  "description": "Hidden: a Hidden mover provokes no opportunity attack and sets off no Overwatch",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [5, 5], "vision": 3, "abilities": ["overwatch"] },
+    { "id": "Lurker", "side": "enemy", "at": [5, 4], "hidden": true }
+  ],
+  "plans": { "Hero": ["ability overwatch"], "Lurker": ["move 5,1"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Lurker": [5, 1] },
+    "hp": { "Lurker": 20 },
+    "hidden": ["Lurker"],
+    "events": [ "t1 Hero prepares overwatch", "t1 Lurker moves to 5,1", "end Hero: overwatch unused" ]
+  }
+}

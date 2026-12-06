@@ -51,6 +51,11 @@ public class CombatProfileValues
     /// </summary>
     public int? VisionRange { get; set; }
 
+    /// <summary>
+    /// Bonus to spotting Hidden enemies (3C.3, SPRINT_3C H7). Null on rows stored before 3C.3, and whenever it's 0.
+    /// </summary>
+    public int? Perception { get; set; }
+
     /// <summary>A deep copy (each combatant row needs its own instance). Copies every field, so keep it in step with them.</summary>
     public CombatProfileValues Copy() => new()
     {
@@ -70,5 +75,6 @@ public class CombatProfileValues
         OpportunityAttacks = OpportunityAttacks,
         LeyAffinities = LeyAffinities?.Select(a => a.Copy()).ToList(),
         VisionRange = VisionRange,
+        Perception = Perception,
     };
 }

@@ -28,8 +28,9 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "rescue");
         Assert.Contains(catalog.All, p => p.Id == "reactions");
         Assert.Contains(catalog.All, p => p.Id == "open-field");
-        Assert.True(catalog.Find("fog")!.FogOfWar); // 3C PR 1
-        Assert.All(catalog.All.Where(p => p.Id != "fog"), p => Assert.False(p.FogOfWar)); // the rest stay unfogged (V5)
+        string[] fogged = ["fog", "ambush", "lurkers"]; // 3C PR 1, PR 4
+        Assert.All(fogged, id => Assert.True(catalog.Find(id)!.FogOfWar));
+        Assert.All(catalog.All.Where(p => !fogged.Contains(p.Id)), p => Assert.False(p.FogOfWar)); // the rest stay unfogged (V5)
         Assert.Contains(catalog.All, p => p.Id == "farmstead");
         Assert.Contains(catalog.All, p => p.Id == "ruins");
         Assert.Contains(catalog.All, p => p.Id == "ley-points");
@@ -150,6 +151,28 @@ public class BattlePresetCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Perception_And_Hidden_Apply_AndHiddenNeedsFog()
+    {
+        // 3C PR 4, SPRINT_3C H2/H3: "perception" overrides the spotting bonus (0–10, 0 stored as null); "hidden" starts a
+        // combatant Hidden, which only means something in a fogged battle.
+        Write("h.json", """
+            { "id": "h", "name": "H", "fog": true, "combatants": [
+                { "name": "A", "side": "party", "profile": "bruiser", "perception": 4, "at": [0, 0] },
+                { "name": "B", "side": "enemy", "profile": "scout", "perception": 0, "hidden": true, "at": [0, 4] } ] }
+            """);
+        var preset = new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0];
+        Assert.Equal((4, false), (preset.Combatants[0].Profile.Perception, preset.Combatants[0].Hidden));
+        Assert.Equal(((int?)null, true), (preset.Combatants[1].Profile.Perception, preset.Combatants[1].Hidden));
+
+        Write("h.json", Valid.Replace("\"at\": [0, 1]", "\"hidden\": true, \"at\": [0, 1]"));
+        Assert.Contains("'hidden' needs 'fog': true", Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog)).Message);
+        File.Delete(Path.Combine(_dir, "h.json"));
+
+        Write("p.json", Valid.Replace("\"damage\": \"d6\",", "\"damage\": \"d6\", \"perception\": 11,"));
+        Assert.Contains("'perception' must be between 0 and 10", Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog)).Message);
+    }
+
+    [Fact]
     public void Fog_DefaultsToOff()
     {
         Write("duel.json", Valid);
@@ -200,6 +223,22 @@ public class BattlePresetCatalogTests : IDisposable
         var ex = Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog));
         Assert.Contains("'leyAffinities'", ex.Message);
         Assert.Contains("brawler", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("ambush", new[] { "Goblin Archer", "Goblin Bowman", "Ogre" })]
+    [InlineData("lurkers", new[] { "Scout" })]
+    public void ShippedHidingPresets_StartTheirLurkersOutOfTheOtherSidesSight(string id, string[] hidden)
+    {
+        // 3C PR 4: on the Woods map, behind the hedges. Seen at the start, they'd face spot rolls at the end of tick 1.
+        var preset = BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog).All.Single(p => p.Id == id);
+        Assert.Equal("woods", preset.MapId);
+        Assert.Equal(hidden, preset.Combatants.Where(c => c.Hidden).Select(c => c.Name));
+        var map = BattleMap.Parse(preset.Terrain!);
+        foreach (var lurker in preset.Combatants.Where(c => c.Hidden))
+            foreach (var other in preset.Combatants.Where(c => c.Side != lurker.Side))
+                Assert.False(Vision.Sees(map, new GridPosition(other.X, other.Y), CombatProfileMapping.VisionRange(other.Profile),
+                    new GridPosition(lurker.X, lurker.Y)), $"{other.Name} sees {lurker.Name}");
     }
 
     [Fact]

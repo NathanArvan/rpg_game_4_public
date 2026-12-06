@@ -137,15 +137,18 @@ public class GameHub(
     }
 
     /// <param name="profileId">Combat profile preset; null or empty means the default enemy profile.</param>
-    public async Task AddMonster(string joinCode, string monsterName, bool isAiControlled, string? profileId)
+    /// <param name="hidden">Hidden from the party (3C.3, SPRINT_3C H2); only in a fogged encounter.</param>
+    public async Task AddMonster(string joinCode, string monsterName, bool isAiControlled, string? profileId, bool hidden)
     {
         logger.LogInformation("AddMonster hub: joinCode={JoinCode} userId={UserId} monsterName={MonsterName}", joinCode, Context.UserIdentifier, monsterName);
         try
         {
-            var r = await encounterSvc.AddMonsterAsync(joinCode, Context.UserIdentifier!, monsterName, isAiControlled, profileId);
+            var r = await encounterSvc.AddMonsterAsync(joinCode, Context.UserIdentifier!, monsterName, isAiControlled, profileId, hidden);
             logger.LogInformation("AddMonster hub: broadcasting MonsterAdded to session {SessionId}", r.SessionId);
             var added = new MonsterAddedPayload(r.MonsterDto, r.SpawnPosition);
-            if (string.IsNullOrEmpty(r.EncounterId)) // staged in the lobby: no encounter, no fog
+            if (string.IsNullOrEmpty(r.EncounterId) && hidden) // staged Hidden: only the GM knows it's coming (3C.3)
+                await Clients.Caller.SendAsync(HubEvents.Events.MonsterAdded, added);
+            else if (string.IsNullOrEmpty(r.EncounterId)) // staged in the lobby: no encounter, no fog
                 await broadcaster.ToSessionAsync(r.SessionId, HubEvents.Events.MonsterAdded, added);
             else
                 await broadcaster.MonsterAddedAsync(r.SessionId, Guid.Parse(r.EncounterId), added);

@@ -141,6 +141,12 @@ public class ResolutionService(
             await redisState.SetConditionsAsync(encounterIdStr, final.Id, finalConditions[final.Id]);
         }
 
+        // Hidden (3C.3, SPRINT_3C H10): the set as the round left it, written only when it changed.
+        var hiddenBefore = records.Values.Where(r => r.State.Hidden).Select(r => r.State.Id).ToHashSet();
+        var hiddenAfter = outcome.Next.Combatants.Where(c => c.Hidden).Select(c => c.Id).ToList();
+        if (!hiddenBefore.SetEquals(hiddenAfter))
+            await redisState.SetHiddenAsync(encounterIdStr, hiddenAfter);
+
         // Start from the stored map so entries the engine doesn't know about are kept as-is, and the terrain snapshot
         // (3M.2) is carried through.
         var positions = new Dictionary<string, Position>(mapEntry.Positions);
@@ -345,6 +351,26 @@ public class ResolutionService(
                     }, _jsonOptions),
                 });
             }
+            // Hiding (3C.3, SPRINT_3C H10): "hidden" (a Hide that worked or failed), "revealed", "spotted".
+            foreach (var hide in tick.Hides ?? [])
+                events.Add(new GameEvent
+                {
+                    Id = Guid.NewGuid(), EncounterId = encounterId, OccurredAt = now,
+                    EventType = hide.Success ? "hidden" : "hide_failed",
+                    Payload = JsonSerializer.Serialize(new { hide.CombatantId, hide.SeenById }, _jsonOptions),
+                });
+            foreach (var reveal in tick.Revealed ?? [])
+                events.Add(new GameEvent
+                {
+                    Id = Guid.NewGuid(), EncounterId = encounterId, OccurredAt = now, EventType = "revealed",
+                    Payload = JsonSerializer.Serialize(new { reveal.CombatantId, reveal.Step }, _jsonOptions),
+                });
+            foreach (var spot in tick.Spotted ?? [])
+                events.Add(new GameEvent
+                {
+                    Id = Guid.NewGuid(), EncounterId = encounterId, OccurredAt = now, EventType = "spotted",
+                    Payload = JsonSerializer.Serialize(new { spot.HiddenId, spot.SpotterId, spot.Roll, spot.Perception, spot.Automatic }, _jsonOptions),
+                });
             foreach (var attack in tick.Attacks)
             {
                 var eventType = attack.Wasted ? "attack_wasted" : (attack.Hit ? "attack_hit" : "attack_miss");

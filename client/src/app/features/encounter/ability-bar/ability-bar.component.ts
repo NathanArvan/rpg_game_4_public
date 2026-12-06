@@ -5,6 +5,7 @@ import { DEFAULT_AP_COSTS, abilityUnavailableReason, isPrepared } from '../../..
 import { describeAppliedDuration, describeModifiers } from '../condition-chips/condition-format';
 import { LeyCell } from '../../../rules/ley-field';
 import { abilityChannelingNotes } from '../../../rules/channeling-preview';
+import { HIDDEN_DESCRIPTION, hideWarning, isHideAbility } from '../../../rules/hiding';
 
 /** One button's worth of display data. */
 export interface AbilityButton {
@@ -43,6 +44,11 @@ export class AbilityBarComponent {
    */
   @Input() leyCell: LeyCell | null = null;
   @Input() leyKnown = false;
+  /**
+   * Enemies that would see where the queue so far leaves the combatant (3C PR 4): the Hide button warns that it would fail.
+   * Empty when none, or not worked out (the GM's planner).
+   */
+  @Input() hideWatchers: readonly string[] = [];
 
   /** The ability clicked: arm it, or disarm it if it was armed. */
   @Output() toggle = new EventEmitter<string>();
@@ -60,7 +66,8 @@ export class AbilityBarComponent {
         cooldownLeft: c.cooldowns[ability.id] ?? 0,
         armed: this.armedAbilityId === ability.id,
         prepared: isPrepared(ability),
-        tooltip: AbilityBarComponent.tooltip(ability, unavailable, ley),
+        tooltip: AbilityBarComponent.tooltip(ability, unavailable,
+          isHideAbility(ability) ? [...ley, HIDDEN_DESCRIPTION, c.isHidden ? 'You are already Hidden' : '', hideWarning(this.hideWatchers) ?? ''] : ley),
       };
     });
   }

@@ -39,6 +39,11 @@ public interface IRedisGameState
     /// <summary>Deletes the encounter's intel (when it ends).</summary>
     Task ClearIntelAsync(string encounterId);
 
+    /// <summary>Combatants Hidden from their enemies (3C.3, SPRINT_3C H1, H10): <c>encounter:{id}:hidden</c>. Empty when none.</summary>
+    Task<HashSet<string>> GetHiddenAsync(string encounterId);
+    /// <summary>Replaces the encounter's Hidden set; an empty one removes the key (also used when the encounter ends).</summary>
+    Task SetHiddenAsync(string encounterId, IReadOnlyCollection<string> combatantIds);
+
     // Planning phase
     Task SetPlannedActionAsync(string encounterId, string combatantId, string actionJson);
     /// <summary>Removes one combatant's plan (an empty plan from the client: "plan nothing yet").</summary>

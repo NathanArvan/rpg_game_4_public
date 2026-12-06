@@ -10,7 +10,7 @@ namespace RpgGame.Api.Services;
 /// <summary>Builds the combatant wire DTOs, including the combat profile fields the client shows.</summary>
 internal static class CombatantDtos
 {
-    public static CombatantDto Combatant(EncounterCombatant c, int currentHp) => new(
+    public static CombatantDto Combatant(EncounterCombatant c, int currentHp, bool hidden = false) => new(
         c.Id.ToString(),
         c.UserId,
         c.CharacterId?.ToString() ?? "",
@@ -27,16 +27,19 @@ internal static class CombatantDtos
         [],
         CombatProfileMapping.OpportunityAttacks(c.Profile),
         LeyAffinities(c.Profile),
-        CombatProfileMapping.VisionRange(c.Profile));
+        CombatProfileMapping.VisionRange(c.Profile),
+        CombatProfileMapping.Perception(c.Profile),
+        hidden);
 
     /// <param name="cooldowns">Abilities on cooldown at the start of the planning phase (3B.3); null = none.</param>
     /// <param name="conditions">Conditions at the start of the planning phase (3B.4); null = none.</param>
     /// <param name="position">Where it stands as the planning phase opens, and <paramref name="map"/> the battlefield: Channeling
     /// a ley cell there changes the round's budgets (3M.5, SPRINT_3M M16). Either null: no Channeling.</param>
+    /// <param name="hidden">Hidden from its enemies (3C PR 4).</param>
     public static PlanningCombatantDto Planning(
         EncounterCombatant c, int currentHp, CombatantStatus status = CombatantStatus.Standing, int bleedoutRoundsLeft = 0,
         IReadOnlyDictionary<string, int>? cooldowns = null, IReadOnlyList<ActiveConditionValues>? conditions = null,
-        GridPosition? position = null, BattleMap? map = null)
+        GridPosition? position = null, BattleMap? map = null, bool hidden = false)
     {
         conditions ??= [];
         // Budgets and blocks for the round this planning phase opens (3B.4 PR 3, SPRINT_3B4 C6): worked out here
@@ -70,7 +73,9 @@ internal static class CombatantDtos
         CombatProfileMapping.OpportunityAttacks(c.Profile),
         LeyAffinities(c.Profile),
         CombatProfileMapping.VisionRange(c.Profile),
-        Position: position is { } p ? new PositionDto(p.X, p.Y) : null);
+        CombatProfileMapping.Perception(c.Profile),
+        Position: position is { } p ? new PositionDto(p.X, p.Y) : null,
+        IsHidden: hidden);
     }
 
     /// <summary>The combatant's ley affinities (3M.5), for tooltips and the client's Channeling preview; none on older rows.</summary>

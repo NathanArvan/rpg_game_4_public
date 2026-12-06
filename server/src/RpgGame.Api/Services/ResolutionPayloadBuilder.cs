@@ -38,7 +38,7 @@ internal sealed class ResolutionPayloadBuilder(
                 var id = c.Id.ToString();
                 var final = finalStates[id];
                 return CombatantDtos.Planning(c, final.Hp, final.Status, final.BleedoutRoundsLeft, final.Cooldowns, finalConditions[id],
-                    final.Position, outcome.Next.Map);
+                    final.Position, outcome.Next.Map, final.Hidden);
             }).ToList();
 
         var endOfRound = outcome.EndOfRound.Where(b => Ends(b.CombatantId)).Select(b =>
@@ -158,7 +158,61 @@ internal sealed class ResolutionPayloadBuilder(
         }).ToList();
 
         return new TickResult(t, movements, attacks, effects, abilityUses, heals, conditions, blocked, reactions, watching,
-            view is null ? null : Sightings(tick, view), CallOuts(tick, view));
+            view is null ? null : Sightings(tick, view), CallOuts(tick, view), Hides(tick, view), Revealed(tick, view),
+            Spotted(tick, view));
+    }
+
+    /// <summary>
+    /// Hide attempts (3C PR 4), null when there were none: shown to a viewer who saw the hider then; the enemy who stopped it
+    /// is named only if the viewer knows it.
+    /// </summary>
+    private List<HideResult>? Hides(TickOutcome tick, ResolutionViewFilter? view)
+    {
+        var moment = Moment.Attack(tick.Index);
+        var list = tick.Hides
+            .Where(h => view is null || view.Knows(h.CombatantId, moment))
+            .Select(h =>
+            {
+                var name = NameOf(h.CombatantId);
+                var seenBy = h.SeenById is { } id && (view is null || view.Knows(id, moment)) ? id : null;
+                var seenByName = seenBy is null ? null : NameOf(seenBy);
+                return new HideResult(h.CombatantId, name, h.Success, seenBy, seenByName,
+                    h.Success ? ResolutionFeedFormatter.Hides(name) : ResolutionFeedFormatter.CantHide(name, seenByName));
+            }).ToList();
+        return list.Count == 0 ? null : list;
+    }
+
+    /// <summary>Reveals (3C PR 4), null when there were none: shown to a viewer who sees the combatant once it gave itself away.</summary>
+    private List<RevealedResult>? Revealed(TickOutcome tick, ResolutionViewFilter? view)
+    {
+        var list = tick.Revealed
+            .Where(r => view is null || view.Knows(r.CombatantId, r.Step > 0 ? Moment.AtStep(tick.Index, r.Step) : Moment.Attack(tick.Index)))
+            .Select(r =>
+            {
+                var name = NameOf(r.CombatantId);
+                return new RevealedResult(r.CombatantId, name, r.Step, ResolutionFeedFormatter.SpringsFromHiding(name));
+            }).ToList();
+        return list.Count == 0 ? null : list;
+    }
+
+    /// <summary>
+    /// Spots (3C PR 4), null when there were none. The spotter's side learns who it spotted (it's visible to them from now
+    /// on); the Hidden one's side learns it's been spotted, by whom only if it sees the spotter.
+    /// </summary>
+    private List<SpottedResult>? Spotted(TickOutcome tick, ResolutionViewFilter? view)
+    {
+        var moment = Moment.Attack(tick.Index);
+        var list = new List<SpottedResult>();
+        foreach (var s in tick.Spotted)
+        {
+            bool knowsSpotter = view is null || view.Knows(s.SpotterId, moment);
+            if (!knowsSpotter && !view!.Knows(s.HiddenId, moment)) continue;
+            var hiddenName = NameOf(s.HiddenId);
+            var spotterName = knowsSpotter ? NameOf(s.SpotterId) : null;
+            list.Add(new SpottedResult(s.HiddenId, hiddenName, knowsSpotter ? s.SpotterId : null, spotterName,
+                s.D20, s.Perception, s.Automatic, ResolutionFeedFormatter.Spotted(s, spotterName, hiddenName)));
+        }
+        return list.Count == 0 ? null : list;
     }
 
     /// <summary>
@@ -237,7 +291,7 @@ internal sealed class ResolutionPayloadBuilder(
 
     private static AttackRollDto? RollDto(AttackRoll? r) => r is null ? null
         : new AttackRollDto(r.D20, r.Accuracy, r.TargetDodge, r.ConditionAccuracy, r.ConditionDodge, r.ReactionDodge,
-            r.ChannelingAccuracy, r.ChannelingDodge, r.HeightAccuracy);
+            r.ChannelingAccuracy, r.ChannelingDodge, r.HeightAccuracy, r.AmbushAccuracy);
 
     private AttackResult FullAttack(AttackOutcome a, string feedText) => new(
         a.AttackerId, NameOf(a.AttackerId),

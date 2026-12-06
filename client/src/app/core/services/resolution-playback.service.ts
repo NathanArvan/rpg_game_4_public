@@ -10,6 +10,7 @@ import { Position } from '../../state/map/map.state.model';
 import { AddFeedBatch } from '../../state/feed/feed.actions';
 import { leyAt } from '../../rules/ley-field';
 import { channelingChip } from '../../rules/channeling-preview';
+import { hiddenChip } from '../../rules/hiding';
 import {
   AuraKind, FloatCue, FogView, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
   buildTimeline, positionsAfterResolution, positionsBeforeResolution,
@@ -78,6 +79,8 @@ export class ResolutionPlaybackService {
   private readonly conditions = signal<Record<string, ActiveConditionDto[]>>({});
   /** Prepared reactions watching as far as playback has shown (3B.6): combatant → ability name. */
   private readonly watching = signal<Record<string, string>>({});
+  /** Who is Hidden as far as playback has shown (3C PR 4). */
+  private readonly hidden = signal<Record<string, boolean>>({});
 
   timing: PlaybackTiming = PLAYBACK_TIMING;
 
@@ -125,7 +128,9 @@ export class ResolutionPlaybackService {
    * off) with ley affinities, worked out from the map as the server does.
    */
   conditionsOf(c: Combatant): ActiveConditionDto[] {
-    const shown = (this.playing() ? this.conditions()[c.id] : undefined) ?? c.conditions ?? [];
+    const conditions = (this.playing() ? this.conditions()[c.id] : undefined) ?? c.conditions ?? [];
+    // Hidden (3C PR 4) shows as a derived chip too.
+    const shown = this.hiddenOf(c) ? [...conditions, hiddenChip()] : conditions;
     const field = this.leyField();
     if (field.size === 0 || c.leyAffinities.length === 0 || this.isDefeated(c)) return shown;
     const at = this.playing() ? this.positions()[c.id] ?? this.storePositions()[c.id] : this.storePositions()[c.id];
@@ -140,6 +145,15 @@ export class ResolutionPlaybackService {
   watchingOf(c: Combatant): string | null {
     if (!this.playing() || this.isDefeated(c)) return null;
     return this.watching()[c.id] ?? null;
+  }
+
+  /**
+   * Hidden from its enemies (3C PR 4) as far as playback has shown, else the store's. The server only ever sends a Hidden
+   * combatant to its own side and the GM.
+   */
+  hiddenOf(c: Combatant): boolean {
+    if (this.isDefeated(c)) return false;
+    return this.playing() ? this.hidden()[c.id] ?? c.isHidden : c.isHidden;
   }
 
   /** How a combatant shows during a fogged round's playback (3C PR 2); always 'shown' otherwise. */
@@ -171,6 +185,7 @@ export class ResolutionPlaybackService {
     this.statuses.set({});
     this.conditions.set({});
     this.watching.set({});
+    this.hidden.set({});
     this.roster.set(null);
     this.sightings.set({});
   }
@@ -188,6 +203,7 @@ export class ResolutionPlaybackService {
     const conditionsBefore = Object.fromEntries(combatantsBefore.map(c => [c.id, c.conditions ?? []]));
     this.conditions.set(conditionsBefore);
     this.watching.set({});
+    this.hidden.set(Object.fromEntries(combatantsBefore.map(c => [c.id, c.isHidden])));
     const fog = this.fogFor(payload, combatantsBefore, positionsBefore);
     this.moveMs.set(0);
     this.tick.set(0);
@@ -269,6 +285,7 @@ export class ResolutionPlaybackService {
         return next;
       });
     }
+    if (beat.hidden) this.hidden.update(h => ({ ...h, ...beat.hidden }));
     if (beat.watching) {
       const changes = beat.watching;
       this.watching.update(w => {

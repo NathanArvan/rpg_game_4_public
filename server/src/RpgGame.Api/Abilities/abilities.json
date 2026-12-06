@@ -41,6 +41,8 @@
   //               Conditions/conditions.json. duration: full rounds it lasts after the current one (0 =
   //               until the end of this round; 1 = until the end of next round). requiresHit: only targets
   //               the same ability's attack hit get it (default: true if the ability attacks)
+  //               { "kind": "hide" }  (3C.3) "self" abilities only: in the Effects phase the caster becomes Hidden from
+  //               its enemies unless a standing enemy sees it then (wasted, "seen")
   //   channeled   optional (3M.5, SPRINT_3M M18): { "minPower": 3, "aspect": "flame", "effects": [ … ] }. When the
   //               ability resolves and its user stands on a ley cell (is Channeling) with a power for it of at least
   //               minPower (an aspect it's tagged with counts one higher, max 4), and the cell has "aspect" if given,
@@ -98,6 +100,13 @@
         { "kind": "move", "to": "target", "maxCells": 6, "usesMovementBudget": true },
         { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonusIfMoved": { "minCells": 2, "bonus": 3 } } }
       ]
+    },
+    {
+      "id": "hide", "name": "Hide",
+      "description": "Slip out of sight: Hidden from enemies until spotted or you attack. Fails if an enemy can see you.",
+      "ap": 1, "cooldown": 2, "tags": ["stealth"],
+      "target": { "kind": "self" },
+      "effects": [ { "kind": "hide" } ]
     },
     {
       "id": "dash", "name": "Dash",

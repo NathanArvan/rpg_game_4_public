@@ -235,6 +235,12 @@ describe('buildLanes: movement abilities (3B.3)', () => {
       .toBe('A → G: rolled 8 + 3 = 11 vs dodge 12, miss.');
   });
 
+  it('calls out the ambush bonus on a roll (3C PR 4)', () => {
+    const roll = makeRoll({ d20: 9, accuracy: 5, targetDodge: 12, ambushAccuracy: 2 });
+    expect(attackDetail('L', makeAttack({ targetName: 'M', hit: true, damage: 4, targetNewHp: 8, roll })))
+      .toBe('L → M: rolled 9 + 5 (+2 ambush) = 14 vs dodge 12, hit for 4 (M now 8 HP).');
+  });
+
   describe('reactions (3B.6)', () => {
     const disengageQueue = (id: string) => makeQueue({ combatantId: id, maxAp: 4, actions: [
       makeQueuedAction({ type: 'disengage', apCost: 2, targetCell: { x: 2, y: 5 } })] });

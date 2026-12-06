@@ -1,0 +1,18 @@
+{
+  // SPRINT_3C H5 (3C PR 4): a Hidden enemy can't be targeted. The Goblin is Hidden; the Hero's shot at it is wasted as
+  // target_hidden (planning would never accept it; the resolver guards anyway). The Hero (vision 4) doesn't see the Goblin's
+  // cell, so nobody rolls to spot it and it stays Hidden.
+  "description": "Hidden: an attack on a Hidden enemy is wasted, and it stays Hidden",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [0, 0], "vision": 4 },
+    { "id": "Goblin", "side": "enemy", "at": [8, 0], "hidden": true }
+  ],
+  "plans": { "Hero": ["ranged Goblin"] },
+  "dice": [],
+  "expect": {
+    "hp": { "Goblin": 20 },
+    "wasted": [ { "tick": 1, "attacker": "Hero" } ],
+    "hidden": ["Goblin"],
+    "events": [ "t1 Hero ranged Goblin: wasted target_hidden" ]
+  }
+}

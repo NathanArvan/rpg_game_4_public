@@ -269,6 +269,11 @@
 .intel-token { background: #c62828; opacity: 0.45; border: 2px dashed #fff; }
 .intel-token.intel-stale { opacity: 0.25; cursor: default; }
 .intel-badge { position: absolute; top: -8px; right: -8px; font-size: 9px; }
+/* Hidden from its enemies (3C PR 4): your own lurking characters, or a lurking enemy on the GM's screen. */
+.hidden-token {
+  opacity: 0.5;
+  border-style: dashed;
+}
 .ghost-token {
   opacity: 0.35;
   border-style: dashed;

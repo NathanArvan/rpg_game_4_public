@@ -25,6 +25,15 @@ public sealed record RulesConfig
     /// <summary>Largest vision range a profile may have (SPRINT_3C V3).</summary>
     public const int MaxVisionRange = 20;
 
+    /// <summary>
+    /// What d20 + Perception must reach to spot a Hidden enemy that isn't adjacent (3C.3, SPRINT_3C H3). An adjacent one is
+    /// spotted automatically.
+    /// </summary>
+    public const int SpotDifficulty = 15;
+
+    /// <summary>Accuracy for an attack made while Hidden from its target (3C.3, SPRINT_3C H6): the ambush bonus.</summary>
+    public const int AmbushAccuracy = 2;
+
     /// <summary>How far a Downed or Stable combatant sees (SPRINT_3C V1): adjacent cells only.</summary>
     public const int DownedVisionRange = 1;
 

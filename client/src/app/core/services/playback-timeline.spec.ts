@@ -1,6 +1,6 @@
 import { AttackResult, HealResult, MovementResult, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
 import {
-  makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect,
+  makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeHide, makeRevealed, makeSpotted,
   makeExpiredCondition, makeHeal, makeMove, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeTick, makeUnusedReaction, makeWatching,
 } from '../../testing/builders';
 import { PLAYBACK_TIMING, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
@@ -21,6 +21,67 @@ describe('playback timeline', () => {
     const effects = beats.find(b => b.phase === 'effects')!;
     expect(effects.floats).toEqual([{ combatantId: 'k', text: '📣', kind: 'status' }]);
     expect(effects.feed).toContain('Kestrel calls out: Goblin at (3, 4)');
+  });
+
+  describe('hiding (3C PR 4)', () => {
+    it('plays a Hide in the effects beat: 🫥 HIDDEN and a translucent token, or "seen" when an enemy was watching', () => {
+      const beats = buildTimeline(payload(tick(0, { hides: [
+        makeHide({ combatantId: 'k', feedText: 'Kestrel hides' }),
+        makeHide({ combatantId: 'm', success: false, seenById: 'g', feedText: 'Mira can\'t hide — Goblin is watching' }),
+      ] })));
+      const effects = beats.find(b => b.phase === 'effects')!;
+      expect(effects.hidden).toEqual({ k: true });
+      expect(effects.floats).toEqual([
+        { combatantId: 'k', text: '🫥 HIDDEN', kind: 'status' },
+        { combatantId: 'm', text: 'seen', kind: 'wasted' },
+      ]);
+      expect(effects.feed).toEqual(['— Round 1 Resolution —', 'Kestrel hides', 'Mira can\'t hide — Goblin is watching']);
+    });
+
+    it('says "springs from hiding!" before the attack it makes, with AMBUSH! on the attacks beat', () => {
+      const beats = buildTimeline(payload(tick(0, {
+        revealed: [makeRevealed({ combatantId: 'g', feedText: 'Goblin springs from hiding!' })],
+        attacks: [attack('g', 'm', true, 4, 8)],
+      })));
+      const attacks = beats.find(b => b.phase === 'attacks')!;
+      expect(attacks.feed).toEqual(['— Round 1 Resolution —', 'Goblin springs from hiding!', 'g → m']);
+      expect(attacks.hidden).toEqual({ g: false });
+      expect(attacks.floats).toContain({ combatantId: 'g', text: 'AMBUSH!', kind: 'reaction' });
+    });
+
+    it('plays a reveal at a movement step on that step (a reaction fired from hiding)', () => {
+      const beats = buildTimeline(payload(tick(0, {
+        movements: [move('m', [[0, 0], [1, 0], [2, 0]])],
+        revealed: [makeRevealed({ combatantId: 'w', step: 2, feedText: 'Watcher springs from hiding!' })],
+      })));
+      const moves = beats.filter(b => b.phase === 'movement');
+      expect(moves[0].hidden).toBeUndefined();
+      expect(moves[1].hidden).toEqual({ w: false });
+      expect(moves[1].feed).toContain('Watcher springs from hiding!');
+    });
+
+    it('closes the tick with a spotted beat: ❗ SPOTTED, out of hiding, and in sight for the spotter\'s side', () => {
+      const fog = { allies: new Set(['k']), shownAtStart: new Set(['k']) };
+      const beats = buildTimeline(makePayload({ fogged: true, ticks: [tick(0, {
+        spotted: [makeSpotted({ hiddenId: 'g', spotterId: 'k', feedText: 'Kestrel spots Goblin! (d20 13 + 3 = 16)' })],
+      })] }), PLAYBACK_TIMING, {}, fog);
+      const spotted = beats.find(b => b.phase === 'spotted')!;
+      expect(spotted.hidden).toEqual({ g: false });
+      expect(spotted.visible).toEqual({ g: true });
+      expect(spotted.floats).toEqual([{ combatantId: 'g', text: '❗ SPOTTED', kind: 'reaction' }]);
+      expect(spotted.feed).toContain('Kestrel spots Goblin! (d20 13 + 3 = 16)');
+      expect(spotted.focus).toEqual(['g']);
+    });
+
+    it('leaves sight alone when the viewer was the one spotted (no spotter named)', () => {
+      const fog = { allies: new Set(['k']), shownAtStart: new Set(['k']) };
+      const beats = buildTimeline(makePayload({ fogged: true, ticks: [tick(0, {
+        spotted: [makeSpotted({ hiddenId: 'k', spotterId: null, spotterName: null, feedText: 'Kestrel has been spotted!' })],
+      })] }), PLAYBACK_TIMING, {}, fog);
+      const spotted = beats.find(b => b.phase === 'spotted')!;
+      expect(spotted.hidden).toEqual({ k: false });
+      expect(spotted.visible).toBeUndefined();
+    });
   });
 
   describe('positions', () => {

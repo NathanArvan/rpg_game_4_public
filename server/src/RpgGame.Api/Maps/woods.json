@@ -1,0 +1,30 @@
+{
+  // 3C PR 4 (SPRINT_3C H1–H8): hidden enemies and ambushes. A path runs east–west through dense woods, three cells wide,
+  // between two thicket hedges (rows 5 and 9) with gaps in them. Behind the hedges are clearings. Thickets block sight and
+  // cost 2 to cross, so whoever waits in a clearing is out of sight of the path until someone reaches a gap.
+  // Ambush: goblin archers start Hidden in the clearings and an ogre lurks behind the south hedge; Lurkers: the party's
+  // Scout lies in wait in the north-middle clearing for an AI patrol coming down the path.
+  "id": "woods",
+  "name": "Woods",
+  "description": "A path through dense woods, hedged by thickets with clearings behind them: perfect for an ambush.",
+  "terrain": [
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+    "TT....TTTTTTT....TTTTTTT....TT",
+    "T......TTTTT......TTTTT......T",
+    "T...,...TTT...,,...TTT...,...T",
+    "TT......TT..........TT......TT",
+    "TTTT..TTTTTT..TTTTTTTTTT..TTTT",
+    "..............................",
+    "...,,...........,,............",
+    "..............................",
+    "TTTTTTTTT..TTTTTTTTT..TTTTTTTT",
+    "T.....TTT....TTTTT.....TTT...T",
+    "T..,......,....TT....,......TT",
+    "TT.....TTT.......TTT.......TTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "spawns": {
+    "party": [[0, 6], [0, 7], [0, 8], [1, 7]],
+    "enemy": [[29, 6], [29, 7], [29, 8], [28, 7]]
+  }
+}

@@ -4,13 +4,17 @@
       <span
         class="chip"
         [class.harmful]="c.condition.harmful"
-        [class.helpful]="!c.condition.harmful && c.condition.id !== channelingId"
+        [class.helpful]="!c.condition.harmful && !derived(c)"
         [class.channeling]="c.condition.id === channelingId"
+        [class.hidden-chip]="c.condition.id === hiddenId"
         [attr.data-condition]="c.condition.id"
         [title]="tooltip(c)">
         @if (c.condition.id === channelingId) {
           <!-- Channeling (3M.5): derived from where the combatant stands, so it has no duration. -->
           @if (compact) { ⚡ } @else { ⚡ {{ c.condition.name }} }
+        } @else if (c.condition.id === hiddenId) {
+          <!-- Hidden (3C PR 4): a state, not a condition, so it has no duration either. -->
+          @if (compact) { 🫥 } @else { 🫥 Hidden }
         } @else if (compact) {
           {{ c.condition.name[0] }}
         } @else {

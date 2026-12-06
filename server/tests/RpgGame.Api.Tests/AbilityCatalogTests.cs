@@ -70,7 +70,7 @@ public class AbilityCatalogTests : IDisposable
         Assert.Equal(["power_strike", "cleave"], Ids("bruiser"));
         Assert.Equal(["power_strike", "charge"], Ids("brute"));
         Assert.Equal(["mend", "dash", "charge"], Ids("skirmisher"));
-        Assert.Equal(["twin_shot", "dash"], Ids("scout"));
+        Assert.Equal(["twin_shot", "dash", "hide"], Ids("scout"));
         Assert.Empty(Ids("grunt"));
     }
 
@@ -118,6 +118,17 @@ public class AbilityCatalogTests : IDisposable
         Assert.Equal(new AttackEffect(AttackKind.Ranged, DamageSpec.Weapon), Assert.Single(overwatch.Effects));
 
         Assert.Null(AbilityMapping.ToRules(catalog.Find("power_strike")!).Trigger);
+    }
+
+    [Fact]
+    public void ShippedHide_MapsToTheRulesEngine()
+    {
+        // 3C PR 4, SPRINT_3C H2: Hide is 1 AP, cooldown 2, targets the user and has one hide effect.
+        var hide = AbilityMapping.ToRules(AbilityCatalog.FromAppDirectory().Find("hide")!);
+        Assert.Equal((1, 2), (hide.ApCost, hide.Cooldown));
+        Assert.Equal(TargetKind.Self, hide.Targeting.Kind);
+        Assert.IsType<HideEffect>(Assert.Single(hide.Effects));
+        Assert.False(hide.IsPrepared);
     }
 
     [Fact]
@@ -217,6 +228,9 @@ public class AbilityCatalogTests : IDisposable
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "auto", "filter": "enemy", "range": 1 }, "effects": [] }""", "'effects' must list at least one")]
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "self" }, "effects": [ { "kind": "heal", "amount": { "bonus": 1 } } ], "channeled": { "minPower": 1, "effects": [ { "kind": "attack", "roll": "none" } ] } }""", "can't attack")]
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "activation": "prepared", "trigger": { "kind": "enemy_enters_reach" }, "target": { "kind": "trigger" }, "effects": [ { "kind": "attack", "roll": "melee" } ], "channeled": { "minPower": 1, "effects": [ { "kind": "attack", "roll": "melee" } ] } }""", "a prepared ability can't have a \"channeled\" block")]
+    // Hide (3C PR 4).
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "ally", "range": 1 }, "effects": [ { "kind": "hide" } ] }""", "a \"hide\" effect needs a \"self\" target kind")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "self" }, "effects": [ { "kind": "hide" } ], "channeled": { "minPower": 1, "effects": [ { "kind": "hide" } ] } }""", "can't be channeled")]
     public void BrokenAbility_FailsWithTheFileAndAbility(string ability, string expected)
     {
         var path = Write("abilities.json", $$"""{ "abilities": [ {{ability}} ] }""");

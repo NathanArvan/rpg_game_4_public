@@ -105,6 +105,9 @@ public sealed class BattlePresetCatalog
                 Fail($"{who}: 'conditionResist' must be between 0 and {CombatProfileCatalog.MaxConditionResist}");
             if (c.Vision is < CombatProfileCatalog.MinVision or > RulesConfig.MaxVisionRange)
                 Fail($"{who}: 'vision' must be between {CombatProfileCatalog.MinVision} and {RulesConfig.MaxVisionRange}");
+            if (c.Perception is < 0 or > CombatProfileCatalog.MaxPerception)
+                Fail($"{who}: 'perception' must be between 0 and {CombatProfileCatalog.MaxPerception}");
+            if (c.Hidden == true && dto.Fog != true) Fail($"{who}: 'hidden' needs 'fog': true");
             if (c.Damage is not null)
             {
                 try { DamageDie.Parse(c.Damage); }
@@ -129,6 +132,7 @@ public sealed class BattlePresetCatalog
             profile.MaxAp = c.Ap ?? profile.MaxAp;
             profile.ConditionResist = c.ConditionResist ?? profile.ConditionResist;
             profile.VisionRange = c.Vision ?? profile.VisionRange; // 3C
+            if (c.Perception is { } perception) profile.Perception = perception == 0 ? null : perception; // 3C.3
             if (c.OpportunityAttacks is { } oa) profile.OpportunityAttacks = oa ? null : false; // 3B.6
             profile.CanBeDowned = c.Downs; // null: by side (party goes down, enemies die) (3B.5)
             if (c.Abilities is not null) // replaces the profile's loadout (3B.3)
@@ -146,7 +150,7 @@ public sealed class BattlePresetCatalog
             combatants.Add(new PresetCombatant(
                 c.Name!.Trim(), side!, profile, x, y,
                 IsAiControlled: side == Enemy && (c.Ai ?? true),
-                StartHp: c.StartHp));
+                StartHp: c.StartHp) { Hidden = c.Hidden ?? false });
         }
 
         if (combatants.All(c => c.Side != Party)) Fail("needs at least one party combatant");
@@ -203,6 +207,10 @@ public sealed class BattlePresetCatalog
         public bool? OpportunityAttacks { get; set; }
         /// <summary>Vision range in cells (3C); unset: the profile's.</summary>
         public int? Vision { get; set; }
+        /// <summary>Spotting bonus 0–10 (3C.3).</summary>
+        public int? Perception { get; set; }
+        /// <summary>Starts Hidden from its enemies (3C.3); needs 'fog'.</summary>
+        public bool? Hidden { get; set; }
         /// <summary>Goes Downed at 0 HP (true) or dies (false); unset: by side (3B.5).</summary>
         public bool? Downs { get; set; }
         /// <summary>Ability ids replacing the profile's loadout (3B.3).</summary>

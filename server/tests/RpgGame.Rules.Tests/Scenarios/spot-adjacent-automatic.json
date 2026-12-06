@@ -1,0 +1,18 @@
+{
+  // SPRINT_3C H3: at the end of each tick, a Hidden combatant is spotted automatically by an adjacent enemy that sees it,
+  // with no dice. The Hero walks up next to the Hidden Goblin.
+  "description": "Spotting: an adjacent enemy spots a Hidden one automatically",
+  "combatants": [
+    { "id": "Hero",   "side": "party", "at": [5, 7] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 4], "hidden": true }
+  ],
+  "plans": { "Hero": ["move 5,5"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Hero": [5, 5] },
+    "hidden": [],
+    "sightings": { "Hero": { "Goblin": ["end of round"] } },
+    "seen": { "party": ["Goblin"], "enemy": ["Hero"] },
+    "events": [ "t1 Hero moves to 5,5", "t1 Goblin spotted by Hero (adjacent)" ]
+  }
+}

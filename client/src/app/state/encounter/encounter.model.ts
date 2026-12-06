@@ -48,6 +48,13 @@ export interface Combatant {
   leyAffinities: LeyAffinityDto[];
   /** How far it sees, in cells (3C): with fog of war the client fogs what its side's characters don't see. */
   visionRange: number;
+  /** Spotting bonus (3C PR 4): d20 + it ≥ 15 spots a Hidden enemy in sight at the end of a tick. */
+  perception: number;
+  /**
+   * Hidden from its enemies (3C PR 4). The server sends a Hidden combatant only to its own side and the GM, so it's
+   * always one of yours (drawn translucent with a Hidden chip) or, for the GM, a lurking enemy.
+   */
+  isHidden: boolean;
 }
 
 /** Vision range for a combatant whose server DTO doesn't carry one (SPRINT_3C V3). */

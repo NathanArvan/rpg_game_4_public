@@ -8,7 +8,7 @@ import { FeedState } from '../../state/feed/feed.state';
 import { ClearEncounter, PlanningPhaseStarted } from '../../state/encounter/encounter.actions';
 import { MapInitialized } from '../../state/map/map.actions';
 import { PlanningCombatantDto, ResolutionPayload } from '../../contracts/hub-contracts.generated';
-import { makeAttack, makeLeyAffinity, makeLeyPoint, makeMove, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
+import { makeRevealed, makeAttack, makeLeyAffinity, makeLeyPoint, makeMove, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
 
 describe('ResolutionPlaybackService', () => {
   let playback: ResolutionPlaybackService;
@@ -68,6 +68,29 @@ describe('ResolutionPlaybackService', () => {
 
     playback.receiveResolution(resolution);                                      // tick 1: the Hero steps off the heart
     expect(names('hero')).toEqual([]);
+    playback.reset();
+  }));
+
+  it('shows a Hidden combatant (3C PR 4) with a Hidden chip until playback reaches the beat it springs from hiding', fakeAsync(() => {
+    store.dispatch(new PlanningPhaseStarted(1, 0, [row('hero'), makePlanningCombatant({ id: 'goblin', isHidden: true })]));
+    const goblin = () => store.selectSnapshot(EncounterState.combatants).find(c => c.id === 'goblin')!;
+    expect(playback.hiddenOf(goblin())).toBeTrue();
+    expect(playback.conditionsOf(goblin()).map(c => c.condition.id)).toEqual(['hidden']);
+
+    playback.receiveResolution(makePayload({
+      updatedCombatants: [row('hero', 7), makePlanningCombatant({ id: 'goblin' })],
+      ticks: [makeTick({
+        tickIndex: 0,
+        movements: [makeMove({ combatantId: 'hero', path: [{ x: 0, y: 0 }, { x: 1, y: 0 }] })],
+        revealed: [makeRevealed({ combatantId: 'goblin' })],
+        attacks: [makeAttack({ attackerId: 'goblin', targetId: 'hero', hit: true, damage: 3, targetNewHp: 7 })],
+      })],
+    }));
+    expect(goblin().isHidden).toBeFalse();            // the store has the round's end already…
+    expect(playback.hiddenOf(goblin())).toBeTrue();   // …the screen hasn't got there (the Hero's step plays first)
+    tick(T.maxStepMs);
+    expect(playback.hiddenOf(goblin())).toBeFalse();  // the attacks beat: AMBUSH!
+    expect(playback.conditionsOf(goblin())).toEqual([]);
     playback.reset();
   }));
 

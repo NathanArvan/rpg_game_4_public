@@ -39,6 +39,10 @@
         <input type="checkbox" [(ngModel)]="newMonsterAi" />
         🤖 AI controls this monster
       </label>
+      <label class="ai-toggle" title="Starts hidden from the party (fog of war only): players aren't told it exists until it's spotted or attacks">
+        <input type="checkbox" [(ngModel)]="newMonsterHidden" data-testid="gm-monster-hidden" />
+        🫥 Hidden
+      </label>
     </div>
 
     <div class="monster-list" *ngIf="(monsters$ | async)?.length">
@@ -46,6 +50,7 @@
         <span class="monster-name">{{ m.characterName }}</span>
         <span class="monster-profile" *ngIf="m.profileName">{{ m.profileName }}</span>
         <span class="ai-badge" *ngIf="m.isAiControlled" title="Planned by the enemy AI">🤖 AI</span>
+        <span class="ai-badge" *ngIf="m.isHidden" title="Hidden from the party (with fog of war)">🫥 Hidden</span>
         <span class="monster-hp">{{ m.currentHp }}/{{ m.maxHp }} HP</span>
       </div>
     </div>

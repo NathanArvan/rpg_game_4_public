@@ -154,6 +154,25 @@ public class RedisCombatantStateTests(RedisFixture redis)
         Assert.Empty(await redis.State.GetIntelAsync(encounterId));
     }
 
+    // --- Hidden (3C PR 4) ---
+
+    [Fact]
+    public async Task Hidden_round_trips_as_a_set_and_an_empty_one_deletes_the_key()
+    {
+        var encounterId = RedisFixture.NewId();
+        Assert.Empty(await redis.State.GetHiddenAsync(encounterId));
+
+        await redis.State.SetHiddenAsync(encounterId, ["g1", "g2"]);
+        Assert.Equal(["g1", "g2"], (await redis.State.GetHiddenAsync(encounterId)).Order());
+        Assert.Equal(RedisType.Set, await _db.KeyTypeAsync($"encounter:{encounterId}:hidden"));
+
+        await redis.State.SetHiddenAsync(encounterId, ["g2"]); // replaces, doesn't add
+        Assert.Equal(["g2"], await redis.State.GetHiddenAsync(encounterId));
+
+        await redis.State.SetHiddenAsync(encounterId, []);
+        Assert.False(await _db.KeyExistsAsync($"encounter:{encounterId}:hidden"));
+    }
+
     // --- Conditions (3B.4) ---
 
     private static ActiveConditionValues Marked(int roundsLeft) => new()

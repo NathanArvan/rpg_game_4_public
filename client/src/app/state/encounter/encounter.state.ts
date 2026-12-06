@@ -50,6 +50,8 @@ export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
     opportunityAttacks: c.opportunityAttacks ?? true,
     leyAffinities: c.leyAffinities ?? [],
     visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
+    perception: c.perception ?? 0,
+    isHidden: c.isHidden ?? false,
   };
 }
 
@@ -194,6 +196,8 @@ export class EncounterState {
       opportunityAttacks: c.opportunityAttacks ?? true,
       leyAffinities: c.leyAffinities ?? [],
       visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
+      perception: c.perception ?? 0,
+      isHidden: c.isHidden ?? false,
     }));
     ctx.patchState({ encounterId, combatants: mapped, active: true });
   }
@@ -257,6 +261,7 @@ export class EncounterState {
         bleedoutRoundsLeft: u ? u.bleedoutRoundsLeft ?? 0 : c.bleedoutRoundsLeft,
         cooldowns: u?.cooldowns ?? c.cooldowns,
         conditions: u?.conditions ?? c.conditions,
+        isHidden: u ? u.isHidden ?? false : c.isHidden,
       };
     }), ...joined];
 
@@ -343,6 +348,8 @@ export class EncounterState {
       opportunityAttacks: payload.monster.opportunityAttacks ?? true,
       leyAffinities: payload.monster.leyAffinities ?? [],
       visionRange: payload.monster.visionRange ?? DEFAULT_VISION_RANGE,
+      perception: payload.monster.perception ?? 0,
+      isHidden: payload.monster.isHidden ?? false,
     };
     ctx.patchState({ combatants: [...state.combatants, monster] });
   }

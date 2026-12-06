@@ -121,6 +121,25 @@ internal static class ResolutionFeedFormatter
     /// <summary>An enemy's Call Out, as the other side hears it (3C.2, SPRINT_3C S2): "Kestrel shouts a warning".</summary>
     public static string ShoutsAWarning(string callerName) => $"{callerName} shouts a warning";
 
+    /// <summary>Hide worked (3C PR 4): "Kestrel hides".</summary>
+    public static string Hides(string name) => $"{name} hides";
+
+    /// <summary>Hide failed (3C PR 4): "Kestrel can't hide — Goblin is watching", or "— someone is watching" for an unknown enemy.</summary>
+    public static string CantHide(string name, string? seenByName) =>
+        $"{name} can't hide — {seenByName ?? "someone"} is watching";
+
+    /// <summary>A Hidden combatant gives itself away (3C PR 4): "Goblin Lurker springs from hiding!".</summary>
+    public static string SpringsFromHiding(string name) => $"{name} springs from hiding!";
+
+    /// <summary>
+    /// A spot (3C PR 4): "Kestrel spots Goblin Lurker! (d20 12 + 3 = 15)", "Mira spots Goblin Lurker! (right next to it)",
+    /// "Goblin Lurker has been spotted!" when the viewer doesn't know who spotted it.
+    /// </summary>
+    public static string Spotted(SpotOutcome spot, string? spotterName, string hiddenName) =>
+        spotterName is null ? $"{hiddenName} has been spotted!"
+        : spot.Automatic ? $"{spotterName} spots {hiddenName}! (right next to it)"
+        : $"{spotterName} spots {hiddenName}! (d20 {spot.D20} + {spot.Perception} = {spot.Total})";
+
     /// <summary>A prepared reaction starts watching (3B.6): "Brakka prepares Brace".</summary>
     public static string Watching(string combatantName, string abilityName) => $"{combatantName} prepares {abilityName}";
 
@@ -164,7 +183,8 @@ internal static class ResolutionFeedFormatter
     /// "Goblin strikes Mira (+2 high ground) for 4 damage". Nothing when there's none, so every older line reads as it did.
     /// </summary>
     private static string HighGroundSuffix(AttackOutcome attack) =>
-        attack.Roll is { HeightAccuracy: > 0 } roll ? $" (+{roll.HeightAccuracy} high ground)" : "";
+        (attack.Roll is { HeightAccuracy: > 0 } roll ? $" (+{roll.HeightAccuracy} high ground)" : "")
+        + (attack.Roll is { AmbushAccuracy: > 0 } ambush ? $" (+{ambush.AmbushAccuracy} ambush)" : ""); // 3C PR 4, SPRINT_3C H6
 
     /// <summary>
     /// How much Channeling changed a hit (3M.5, SPRINT_3M M18 (d)): " (+3 channeling)", or nothing when it changed nothing,
@@ -241,6 +261,9 @@ internal static class ResolutionFeedFormatter
     public static string AbilityUse(AbilityUse use, string combatantName, string abilityName, IReadOnlyList<string> targetNames) =>
         use.WastedReason == WastedReason.NotChanneling
             ? $"{combatantName} uses {abilityName}, but isn't on a ley point"
+            // A Hide that didn't work (3C PR 4) is used all the same; its own line says who saw.
+            : use.WastedReason == WastedReason.Seen
+            ? $"{combatantName} uses {abilityName}"
             : use.WastedReason == WastedReason.NoTargets
             ? $"{combatantName} uses {abilityName} — {WastedReasonText(use.WastedReason)}"
             : use.Wasted
@@ -298,6 +321,8 @@ internal static class ResolutionFeedFormatter
         WastedReason.Missed => "the attack missed",
         WastedReason.NoLineOfSight => "no line of sight",
         WastedReason.NotChanneling => "not on a ley point",
+        WastedReason.TargetHidden => "the target has vanished from sight",
+        WastedReason.Seen => "an enemy can see them",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 }

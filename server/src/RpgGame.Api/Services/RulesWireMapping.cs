@@ -97,6 +97,8 @@ internal static class RulesWireMapping
         WastedReason.Missed => "missed",
         WastedReason.NoLineOfSight => "no_line_of_sight",
         WastedReason.NotChanneling => "not_channeling",
+        WastedReason.TargetHidden => "target_hidden",
+        WastedReason.Seen => "seen",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 

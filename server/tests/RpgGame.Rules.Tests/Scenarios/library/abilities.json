@@ -126,6 +126,12 @@
       "effects": [ { "kind": "apply_condition", "condition": "stunned", "duration": 1 } ]
     },
     {
+      // Hiding (3C PR 4): the caster becomes Hidden in the Effects phase, unless a standing enemy sees it then.
+      "id": "hide", "name": "Hide", "ap": 1, "cooldown": 2, "tags": [],
+      "target": { "kind": "self", "filter": "ally", "range": 0 },
+      "effects": [ { "kind": "hide" } ]
+    },
+    {
       // Prepared reactions (3B.6 PR 2): queued last, they watch from their tick to the end of the round.
       "id": "brace", "name": "Brace", "activation": "prepared", "ap": 2, "cooldown": 1, "tags": ["melee"],
       "trigger": { "kind": "enemy_enters_reach" },

@@ -50,8 +50,8 @@ public sealed class RoundSightings
     private readonly List<TickFrames> _ticks = [];
     private readonly Dictionary<string, Frame> _end;
 
-    /// <summary>Everyone's cell and status at one moment.</summary>
-    private sealed record Frame(GridPosition? Position, CombatantStatus Status);
+    /// <summary>Everyone's cell, status and whether it's Hidden (3C.3) at one moment.</summary>
+    private sealed record Frame(GridPosition? Position, CombatantStatus Status, bool Hidden = false);
 
     /// <summary>One tick's moments: the frames at each step (0 = the tick's start) and at its Attack phase.</summary>
     private sealed record TickFrames(List<Dictionary<string, Frame>> Steps, Dictionary<string, Frame> Attack);
@@ -69,13 +69,19 @@ public sealed class RoundSightings
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(outcome);
         var combatants = start.Combatants.ToDictionary(c => c.Id);
-        var end = outcome.Next.Combatants.ToDictionary(c => c.Id, c => new Frame(c.Position, c.Status));
+        var end = outcome.Next.Combatants.ToDictionary(c => c.Id, c => new Frame(c.Position, c.Status, c.Hidden));
         var sightings = new RoundSightings(start.Map, combatants, end);
 
         var positions = start.Combatants.ToDictionary(c => c.Id, c => c.Position);
         var statuses = start.Combatants.ToDictionary(c => c.Id, c => c.Status);
+        var hidden = start.Combatants.Where(c => c.Hidden && !c.IsDefeated).Select(c => c.Id).ToHashSet();
         Dictionary<string, Frame> Snapshot() =>
-            positions.ToDictionary(kv => kv.Key, kv => new Frame(kv.Value, statuses[kv.Key]));
+            positions.ToDictionary(kv => kv.Key, kv => new Frame(kv.Value, statuses[kv.Key], hidden.Contains(kv.Key)));
+        void SetStatus(string id, CombatantStatus status)
+        {
+            statuses[id] = status;
+            if (status != CombatantStatus.Standing) hidden.Remove(id); // a body is in plain sight
+        }
 
         foreach (var tick in outcome.Ticks)
         {
@@ -89,17 +95,24 @@ public sealed class RoundSightings
                 foreach (var m in tick.Movements)
                     if (m.Path.Count > 0) positions[m.CombatantId] = m.Path[Math.Min(s, m.Path.Count - 1)];
                 foreach (var r in reactions.Where(r => r.Step == s))
-                    statuses[r.Attack!.TargetId] = r.Attack.TargetStatus;
+                    SetStatus(r.Attack!.TargetId, r.Attack.TargetStatus);
+                // A reaction from hiding reveals its reactor at that step (3C.3, SPRINT_3C H4).
+                foreach (var r in tick.Revealed.Where(r => r.Step == s)) hidden.Remove(r.CombatantId);
                 frames.Add(Snapshot());
             }
             foreach (var m in tick.Movements) positions[m.CombatantId] = m.FinalPosition;
+            // Reveals in the Attack or Effects phase (an attack, a condition, an attack trigger) show at the Attack phase.
+            foreach (var r in tick.Revealed.Where(r => r.Step == 0 || r.Step > steps)) hidden.Remove(r.CombatantId);
             sightings._ticks.Add(new TickFrames(frames, Snapshot()));
 
             // The Attack phase's falls and revivals, and stabilizes, count from the start of the next tick.
-            foreach (var a in tick.Attacks.Where(a => !a.Wasted)) statuses[a.TargetId] = a.TargetStatus;
-            foreach (var h in tick.Heals.Where(h => !h.Wasted)) statuses[h.TargetId] = h.TargetStatus;
+            foreach (var a in tick.Attacks.Where(a => !a.Wasted)) SetStatus(a.TargetId, a.TargetStatus);
+            foreach (var h in tick.Heals.Where(h => !h.Wasted)) SetStatus(h.TargetId, h.TargetStatus);
             foreach (var e in tick.Effects.Where(e => e is { Type: EffectType.Stabilize, Wasted: false, TargetId: not null }))
-                statuses[e.TargetId!] = CombatantStatus.Stable;
+                SetStatus(e.TargetId!, CombatantStatus.Stable);
+            // Hiding (the Effects phase) and spotting (the end of the tick) count from the start of the next tick.
+            foreach (var h in tick.Hides.Where(h => h.Success)) hidden.Add(h.CombatantId);
+            foreach (var spot in tick.Spotted) hidden.Remove(spot.HiddenId);
         }
         return sightings;
     }
@@ -127,14 +140,23 @@ public sealed class RoundSightings
     /// <summary>
     /// Whether any of <paramref name="sourceIds"/> saw <paramref name="combatantId"/> at <paramref name="moment"/>, each
     /// from where it stood then with the sight its status gave it. A source sees itself; whether the two are enemies isn't
-    /// checked here (allies are always visible to each other, SPRINT_3C V1, which the caller decides).
+    /// checked here (allies are always visible to each other, SPRINT_3C V1, which the caller decides). A combatant Hidden at
+    /// that moment (3C.3, SPRINT_3C H1) is seen only by itself and its allies.
     /// </summary>
     public bool Seen(IEnumerable<string> sourceIds, string combatantId, Moment moment)
     {
-        if (PositionAt(combatantId, moment) is not { } cell) return false;
+        if (FrameAt(combatantId, moment) is not { Position: { } cell } frame) return false;
         var sources = sourceIds as IReadOnlyCollection<string> ?? sourceIds.ToList();
-        return sources.Contains(combatantId) || SeesCell(sources, cell, moment);
+        if (sources.Contains(combatantId)) return true;
+        if (frame.Hidden)
+            return sources.Any(s => _start.TryGetValue(s, out var source) && _start.TryGetValue(combatantId, out var target)
+                                    && Relations.Between(source, target) == Relation.Ally)
+                   && SeesCell(sources, cell, moment);
+        return SeesCell(sources, cell, moment);
     }
+
+    /// <summary>Whether <paramref name="combatantId"/> was Hidden from its enemies at <paramref name="moment"/> (3C.3).</summary>
+    public bool HiddenAt(string combatantId, Moment moment) => FrameAt(combatantId, moment)?.Hidden ?? false;
 
     /// <summary>
     /// Whether any of <paramref name="sourceIds"/> saw the cell <paramref name="cell"/> at <paramref name="moment"/>, from where

@@ -33,6 +33,13 @@
   border-color: #ffd54f;
 }
 
+.chip.hidden-chip {
+  background: #eceff1;
+  color: #37474f;
+  border-color: #90a4ae;
+  border-style: dashed;
+}
+
 .left {
   opacity: 0.75;
 }
