@@ -65,6 +65,7 @@ Comments (`//`, `/* */`) and trailing commas are allowed.
 | `conditions` | none | `[{ "id": "marked", "rounds": 1 }]`: conditions at the start of the round (3B.4). `rounds` = full rounds it lasts after this one (default 0: until the end of this round) |
 | `conditionResist` | 0 | Percent chance (0–100) to resist a harmful condition from an enemy: a d100 at or under it resists (3B.4 PR 2). At 0 nothing is rolled |
 | `opportunityAttacks` | true | Strikes enemies that step out of its reach (3B.6). `false` for a harmless dummy |
+| `vision` | 8 | Vision range in cells (3C PR 1). Decides only what each player is shown, never how the round resolves |
 | `leyAffinities` | none | Ley affinity ids (3M.5) from the scenario's `affinities` block or [`library/affinities.json`](library/affinities.json): what standing on a ley point does for it (see [`leyPoints`](#leypoints-optional-3m5)) |
 
 ### `plans`

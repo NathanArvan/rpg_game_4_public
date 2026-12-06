@@ -46,7 +46,7 @@ public class CombatProfileCatalogTests : IDisposable
         var rules = CombatProfileMapping.ToRules(snapshot);
         Assert.Equal(
             new CombatProfile(bruiser.MaxHp, bruiser.MovementRange, bruiser.Speed, bruiser.MeleeAccuracy,
-                bruiser.RangedAccuracy, bruiser.Dodge, DamageDie.Parse(bruiser.BaseDamage), bruiser.MaxAp),
+                bruiser.RangedAccuracy, bruiser.Dodge, DamageDie.Parse(bruiser.BaseDamage), bruiser.MaxAp) { VisionRange = 6 },
             rules with { Abilities = [], Affinities = [] });
         // The loadout (3B.3) is copied in full and reaches the rules engine, and so are the ley affinities (3M.5).
         Assert.Equal(["power_strike", "cleave"], rules.Abilities.Select(a => a.Id));
@@ -54,6 +54,26 @@ public class CombatProfileCatalogTests : IDisposable
         Assert.Equal(new Modifiers(DamageDealt: 1, AttackKind: AttackKindFilter.Melee), rules.Affinities[0].PerPower);
         Assert.NotSame(snapshot, bruiser.Snapshot());
         Assert.NotSame(snapshot.Abilities![0], bruiser.Snapshot().Abilities![0]);
+    }
+
+    [Fact]
+    public void ShippedProfiles_HaveVisionRanges_FromTheSprintDoc()
+    {
+        // SPRINT_3C V3: Scout 10, Skirmisher 8, Bruiser 6, Grunt 7, Brute 6.
+        var vision = TestProfiles.Catalog.All.ToDictionary(p => p.Id, p => p.Snapshot().VisionRange);
+        Assert.Equal(10, vision["scout"]);
+        Assert.Equal(8, vision["skirmisher"]);
+        Assert.Equal(6, vision["bruiser"]);
+        Assert.Equal(7, vision["grunt"]);
+        Assert.Equal(6, vision["brute"]);
+    }
+
+    [Fact]
+    public void StoredProfileWithoutVisionRange_SeesTheDefault8()
+    {
+        var stored = TestProfiles.Catalog.Find("scout")!.Snapshot();
+        stored.VisionRange = null; // a row from before 3C
+        Assert.Equal(8, CombatProfileMapping.ToRules(stored).VisionRange);
     }
 
     [Fact]

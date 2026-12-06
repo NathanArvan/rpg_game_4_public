@@ -34,6 +34,15 @@ describe('MapState', () => {
     });
   });
 
+  describe('fog of war (3C PR 1)', () => {
+    it('is off unless the encounter says so', () => {
+      store.dispatch(new MapInitialized('enc-1', 5, 5, {}));
+      expect(store.selectSnapshot(MapState.fogOfWar)).toBeFalse();
+      store.dispatch(new MapInitialized('enc-2', 5, 5, {}, { fogOfWar: true }));
+      expect(store.selectSnapshot(MapState.fogOfWar)).toBeTrue();
+    });
+  });
+
   describe('MapInitialized', () => {
     it('sets gridWidth, gridHeight, and positions', () => {
       const positions = { c1: { x: 3, y: 5 }, c2: { x: 10, y: 10 } };

@@ -1,6 +1,7 @@
 import {
   ASPECT_COLORS, DEFAULT_PALETTE, FALLBACK_TERRAIN_STYLE, TERRAIN_STYLES, drawMap, leyAlpha, leyColors, readPalette, terrainStyle,
   heightShade, terrainLegend, visibleCells, visibleHeightEdges, visibleLeyCells, visibleTerrain, visibleWalls,
+  FOG_COLOR, visibleFog,
 } from './map-render';
 import { compileLeyField } from '../../../rules/ley-field';
 import { blankGrid } from '../../../rules/pathfinder';
@@ -17,6 +18,19 @@ describe('map render (SPRINT_3M M2)', () => {
     // Off the map's right edge: nothing to draw.
     const off = visibleCells({ x: -48 * 32 - 10, y: 0, zoom: 1 }, view, map);
     expect(off.x1).toBeLessThan(off.x0);
+  });
+
+  it('fogs every visible cell the viewer doesn\'t see, last, and nothing without fog (3C PR 1)', () => {
+    const lit = new Set(['0,0', '1,0', '0,1']);
+    expect(visibleFog({ width: 2, height: 2 }, { x0: 0, y0: 0, x1: 1, y1: 1 })).toEqual([]);
+    expect(visibleFog({ width: 2, height: 2, lit }, { x0: 0, y0: 0, x1: 1, y1: 1 })).toEqual([{ x: 1, y: 1 }]);
+
+    const fills: string[] = [];
+    const ctx = jasmine.createSpyObj<CanvasRenderingContext2D>('ctx',
+      ['setTransform', 'clearRect', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'stroke', 'strokeRect']);
+    ctx.fillRect.and.callFake(((x: number, y: number, w: number, h: number) => { fills.push(`${ctx.fillStyle} ${x},${y} ${w}x${h}`); }) as never);
+    drawMap(ctx, { width: 2, height: 2, lit }, { x: 0, y: 0, zoom: 1 }, view);
+    expect(fills[fills.length - 1]).toBe(`${FOG_COLOR} 32,32 32x32`);
   });
 
   it('reads the palette from CSS custom properties, falling back to the defaults', () => {

@@ -22,7 +22,9 @@ export interface MapStateModel {
   aspects: AspectsDto | null;
   /** Height of each cell by row (3M PR 6); null for a flat map. */
   heights: number[][] | null;
+  /** Fog of war is on (3C, SPRINT_3C V5): cells the viewer's characters don't see are fogged. */
+  fogOfWar: boolean;
 }
 
 /** The map fields beyond size and positions that arrive with the encounter (SPRINT_3M M6). */
-export type MapDetails = Partial<Pick<MapStateModel, 'mapId' | 'mapName' | 'terrain' | 'terrainTypes' | 'leyPoints' | 'aspects' | 'heights'>>;
+export type MapDetails = Partial<Pick<MapStateModel, 'mapId' | 'mapName' | 'terrain' | 'terrainTypes' | 'leyPoints' | 'aspects' | 'heights' | 'fogOfWar'>>;

@@ -1,0 +1,111 @@
+using Microsoft.AspNetCore.SignalR;
+using RpgGame.Api.Contracts.Hub;
+using RpgGame.Api.Hubs;
+using RpgGame.Infrastructure.Data;
+using RpgGame.Rules;
+
+namespace RpgGame.Api.Services;
+
+/// <summary>A combatant locking in, and which side it's on (enemy lock-ins are the GM's business, SPRINT_3C V8).</summary>
+public sealed record LockInNotice(string CharacterName, bool IsParty);
+
+/// <summary>
+/// Sends encounter broadcasts to a session (3C, SPRINT_3C V11). With fog of war off, one send to <c>session:{id}</c> with
+/// the one payload, exactly as before 3C. With it on, each viewer's group gets that viewer's copy.
+/// </summary>
+public interface IViewerBroadcaster
+{
+    Task EncounterStartedAsync(Guid sessionId, EncounterStartedPayload payload);
+    Task PlanningPhaseStartedAsync(Guid sessionId, Guid encounterId, PlanningPhaseStartedPayload payload);
+    /// <summary>Party lock-ins go to everyone; with fog, enemy lock-ins only to the GM (V8).</summary>
+    Task LockedInAsync(Guid sessionId, IEnumerable<LockInNotice> lockIns);
+    /// <summary>A monster spawning mid-fight: with fog, to the GM and the viewers who see its cell (V8).</summary>
+    Task MonsterAddedAsync(Guid sessionId, Guid encounterId, MonsterAddedPayload payload);
+    /// <summary>Everyone in the session, whatever the fog (resolution until 3C PR 2, AllLockedIn, EncounterEnded, …).</summary>
+    Task ToSessionAsync(Guid sessionId, string eventName, object payload);
+}
+
+/// <param name="db">Read only when fog is on, to work out who sees what.</param>
+public sealed class ViewerBroadcaster(
+    IHubContext<GameHub> hubContext,
+    IRedisGameState redisState,
+    AppDbContext db,
+    ILogger<ViewerBroadcaster> logger) : IViewerBroadcaster
+{
+    public Task ToSessionAsync(Guid sessionId, string eventName, object payload) =>
+        hubContext.Clients.Group($"session:{sessionId}").SendAsync(eventName, payload);
+
+    public async Task EncounterStartedAsync(Guid sessionId, EncounterStartedPayload payload)
+    {
+        var fogged = await FoggedAsync(sessionId, Guid.Parse(payload.EncounterId));
+        if (fogged is null)
+        {
+            await ToSessionAsync(sessionId, HubEvents.Events.EncounterStarted, payload);
+            return;
+        }
+        foreach (var viewer in fogged.Viewers)
+            await ToViewerAsync(sessionId, viewer, HubEvents.Events.EncounterStarted,
+                PlanningViewFilter.ForViewer(payload, PlanningViewFilter.KnownIds(fogged.State, viewer)));
+    }
+
+    public async Task PlanningPhaseStartedAsync(Guid sessionId, Guid encounterId, PlanningPhaseStartedPayload payload)
+    {
+        var fogged = await FoggedAsync(sessionId, encounterId);
+        if (fogged is null)
+        {
+            await ToSessionAsync(sessionId, HubEvents.Events.PlanningPhaseStarted, payload);
+            return;
+        }
+        foreach (var viewer in fogged.Viewers)
+            await ToViewerAsync(sessionId, viewer, HubEvents.Events.PlanningPhaseStarted,
+                PlanningViewFilter.ForViewer(payload, PlanningViewFilter.KnownIds(fogged.State, viewer)));
+    }
+
+    public async Task LockedInAsync(Guid sessionId, IEnumerable<LockInNotice> lockIns)
+    {
+        var notices = lockIns.ToList();
+        if (notices.Count == 0) return;
+        var active = await redisState.GetActiveEncounterAsync(sessionId.ToString());
+        foreach (var notice in notices)
+        {
+            var payload = new PlayerLockedInPayload(notice.CharacterName);
+            if (active is not { FogOfWar: true } || notice.IsParty)
+                await ToSessionAsync(sessionId, HubEvents.Events.PlayerLockedIn, payload);
+            else if (active.GmUserId is { } gm)
+                await hubContext.Clients.Group(ViewerScope.Group(sessionId, gm)).SendAsync(HubEvents.Events.PlayerLockedIn, payload);
+        }
+    }
+
+    public async Task MonsterAddedAsync(Guid sessionId, Guid encounterId, MonsterAddedPayload payload)
+    {
+        var fogged = await FoggedAsync(sessionId, encounterId);
+        if (fogged is null)
+        {
+            await ToSessionAsync(sessionId, HubEvents.Events.MonsterAdded, payload);
+            return;
+        }
+        foreach (var viewer in fogged.Viewers)
+        {
+            var known = PlanningViewFilter.KnownIds(fogged.State, viewer);
+            if (known is null || known.Contains(payload.Monster.Id))
+                await ToViewerAsync(sessionId, viewer, HubEvents.Events.MonsterAdded, payload);
+        }
+    }
+
+    private Task ToViewerAsync(Guid sessionId, Viewer viewer, string eventName, object payload) =>
+        hubContext.Clients.Group(ViewerScope.Group(sessionId, viewer.UserId)).SendAsync(eventName, payload);
+
+    private sealed record FoggedEncounter(IReadOnlyList<Viewer> Viewers, EncounterState State);
+
+    /// <summary>The viewers and the live state when the session's encounter is fogged; null when it isn't (one send).</summary>
+    private async Task<FoggedEncounter?> FoggedAsync(Guid sessionId, Guid encounterId)
+    {
+        var active = await redisState.GetActiveEncounterAsync(sessionId.ToString());
+        if (active is not { FogOfWar: true }) return null;
+        var players = await redisState.GetPlayersAsync(sessionId.ToString());
+        var viewers = ViewerScope.ViewersOf(active, players.Keys);
+        var state = (await EncounterStateLoader.LoadAsync(db, redisState, encounterId)).ToRulesState();
+        logger.LogInformation("ViewerBroadcaster: fogged encounter={EncounterId}, {Count} viewers", encounterId, viewers.Count);
+        return new FoggedEncounter(viewers, state);
+    }
+}

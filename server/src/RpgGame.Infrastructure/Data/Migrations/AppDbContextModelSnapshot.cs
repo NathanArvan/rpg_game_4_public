@@ -251,6 +251,9 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("FogOfWar")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("GameSessionId")
                         .HasColumnType("uuid");
 
@@ -608,6 +611,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
                             b1.Property<int>("RangedAccuracy");
 
                             b1.Property<int>("Speed");
+
+                            b1.Property<int?>("VisionRange");
 
                             b1.HasKey("EncounterCombatantId");
 

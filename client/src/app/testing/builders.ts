@@ -184,7 +184,7 @@ export function makeMapDto(overrides: Partial<MapDto> = {}): MapDto {
   const gridWidth = overrides.gridWidth ?? 20;
   const gridHeight = overrides.gridHeight ?? 20;
   return {
-    gridWidth, gridHeight, positions: {}, fogOfWar: [], mapId: null, mapName: null,
+    gridWidth, gridHeight, positions: {}, mapId: null, mapName: null,
     terrain: Array.from({ length: gridHeight }, () => '.'.repeat(gridWidth)),
     terrainTypes: TERRAIN_TYPES.map(t => ({ ...t })),
     heights: null, leyPoints: [], aspects: null,
@@ -199,7 +199,7 @@ export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> =
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, status: 'standing', bleedoutRoundsLeft: 0, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [],
+    leyAffinities: [], visionRange: 8, perception: 0,
     ...overrides,
   };
 }
@@ -211,6 +211,7 @@ export function makeCombatantDto(overrides: Partial<CombatantDto> = {}): Combata
     id, userId: 'me', characterId: '', characterName: id, currentHp: 10, maxHp: 10,
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, abilities: [], conditions: [], opportunityAttacks: true, leyAffinities: [],
+    visionRange: 8, perception: 0,
     ...overrides,
   };
 }
@@ -223,7 +224,7 @@ export function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
     status: 'standing', bleedoutRoundsLeft: 0, combatantType: 'player', isAiControlled: false,
     profileName: 'Test', movementRange: 6, maxAp: 4, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [],
+    leyAffinities: [], visionRange: 8,
     ...overrides,
   };
 }

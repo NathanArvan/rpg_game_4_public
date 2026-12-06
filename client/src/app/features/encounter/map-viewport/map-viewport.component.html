@@ -13,6 +13,11 @@
             [title]="showHeights() ? 'Hide cell heights' : 'Show the height of each cell'"
             (click)="showHeights.set(!showHeights())">Heights</button>
   }
+  @if (partyVisionAvailable()) {
+    <button type="button" data-testid="party-vision-toggle" [class.active]="partyVision()"
+            [title]="partyVision() ? 'Back to your full view' : 'See the map as the party sees it (fog of war)'"
+            (click)="partyVision.set(!partyVision())">👁 Party vision</button>
+  }
   @if (legend().length > 0) {
     <button type="button" data-testid="terrain-legend-toggle" [class.active]="legendOpen()"
             [title]="legendOpen() ? 'Hide the terrain legend' : 'Show the terrain legend'"

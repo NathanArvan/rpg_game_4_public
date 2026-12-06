@@ -39,8 +39,10 @@ public class RoundOrchestratorTests
         _ai.Setup(a => a.PlanAndLockInAsync(It.IsAny<Guid>(), It.IsAny<string?>()))
             .ReturnsAsync(Array.Empty<AiLockIn>());
 
+        // Fog of war is off in these tests (no active encounter, or one without fog), so the broadcaster never reads the db.
+        var broadcaster = new ViewerBroadcaster(hub.Object, _redis.Object, db: null!, NullLogger<ViewerBroadcaster>.Instance);
         return new RoundOrchestrator(_resolution.Object, _encounters.Object, _ai.Object, _redis.Object, _timer.Object,
-            hub.Object, NullLogger<RoundOrchestrator>.Instance)
+            broadcaster, NullLogger<RoundOrchestrator>.Instance)
         {
             PlaybackDelay = TimeSpan.Zero,
         };

@@ -65,7 +65,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 sp.GetRequiredService<IAiPlanningService>(),
                 sp.GetRequiredService<IRedisGameState>(),
                 sp.GetRequiredService<IPlanningTimer>(),
-                sp.GetRequiredService<IHubContext<GameHub>>(),
+                sp.GetRequiredService<IViewerBroadcaster>(),
                 sp.GetRequiredService<ILogger<RoundOrchestrator>>())
             {
                 PlaybackDelay = TimeSpan.Zero,

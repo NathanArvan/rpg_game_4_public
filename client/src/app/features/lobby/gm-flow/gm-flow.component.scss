@@ -108,3 +108,11 @@ button {
     flex: 1;
   }
 }
+
+.fog-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  cursor: pointer;
+}

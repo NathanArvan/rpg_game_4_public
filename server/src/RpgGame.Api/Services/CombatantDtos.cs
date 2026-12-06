@@ -26,7 +26,8 @@ internal static class CombatantDtos
         Abilities(c.Profile),
         [],
         CombatProfileMapping.OpportunityAttacks(c.Profile),
-        LeyAffinities(c.Profile));
+        LeyAffinities(c.Profile),
+        CombatProfileMapping.VisionRange(c.Profile));
 
     /// <param name="cooldowns">Abilities on cooldown at the start of the planning phase (3B.3); null = none.</param>
     /// <param name="conditions">Conditions at the start of the planning phase (3B.4); null = none.</param>
@@ -67,7 +68,8 @@ internal static class CombatantDtos
         CombatProfileMapping.MaxAp(c.Profile),
         Blocks(rulesConditions),
         CombatProfileMapping.OpportunityAttacks(c.Profile),
-        LeyAffinities(c.Profile));
+        LeyAffinities(c.Profile),
+        CombatProfileMapping.VisionRange(c.Profile));
     }
 
     /// <summary>The combatant's ley affinities (3M.5), for tooltips and the client's Channeling preview; none on older rows.</summary>

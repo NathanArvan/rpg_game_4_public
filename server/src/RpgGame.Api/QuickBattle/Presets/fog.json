@@ -1,0 +1,25 @@
+{
+  // 3C PR 1 (SPRINT_3C): fog of war on the Night Camp map. Each character sees only so far (vision: Scout 10, Skirmisher 8,
+  // Bruiser 6, Grunt 7, Brute 6) and not through walls or thickets; the Scout stands on the rise (+2 vision over lower
+  // ground). Enemies nobody in the party sees aren't on your screen, and can't be targeted ("Unknown target.").
+  // E2E: the Skirmisher (15,13) sees the Goblin Sentry (15,6) through the north gate; nobody sees the Goblin Lurker (3,2)
+  // in the west woods. The Bruiser (8,15) sees the Goblin Scout (2,15) through the west gate. Keep those cells as they are
+  // (MapCatalogTests pins the sight lines).
+  // Resolution playback isn't filtered until 3C PR 2: enemies show up during the round, then vanish again at planning.
+  "id": "fog",
+  "name": "Fog",
+  "description": "Fog of war: a night camp. You see only what your characters see; walls and thickets hide the rest.",
+  "order": 15,
+  "map": "night-camp",
+  "fog": true,
+  "combatants": [
+    { "name": "Skirmisher",    "side": "party", "profile": "skirmisher", "at": [15, 13] },
+    { "name": "Scout",         "side": "party", "profile": "scout",      "at": [21, 13] },
+    { "name": "Bruiser",       "side": "party", "profile": "bruiser",    "at": [8, 15] },
+    { "name": "Goblin Sentry", "side": "enemy", "profile": "grunt",      "at": [15, 6] },
+    { "name": "Goblin Lurker", "side": "enemy", "profile": "grunt",      "at": [3, 2] },
+    { "name": "Goblin Archer", "side": "enemy", "profile": "grunt",      "at": [25, 3], "rangedAccuracy": 2, "abilities": ["twin_shot"] },
+    { "name": "Goblin Scout",  "side": "enemy", "profile": "grunt",      "at": [2, 15] },
+    { "name": "Ogre",          "side": "enemy", "profile": "brute",      "at": [17, 2] }
+  ]
+}

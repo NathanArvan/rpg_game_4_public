@@ -52,6 +52,7 @@ public class QuickBattleService(
             RoundNumber = 1,
             StartedAt = now,
             MapId = preset.MapId,
+            FogOfWar = preset.FogOfWar,
             Combatants = placed.Select(x => x.Combatant).ToList(),
         };
 

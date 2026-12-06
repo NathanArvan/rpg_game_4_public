@@ -46,7 +46,12 @@ export interface Combatant {
   opportunityAttacks: boolean;
   /** Ley affinities (3M.5): what Channeling a ley cell does for it (public for everyone until 3C). */
   leyAffinities: LeyAffinityDto[];
+  /** How far it sees, in cells (3C): with fog of war the client fogs what its side's characters don't see. */
+  visionRange: number;
 }
+
+/** Vision range for a combatant whose server DTO doesn't carry one (SPRINT_3C V3). */
+export const DEFAULT_VISION_RANGE = 8;
 
 /** Movement range for a combatant whose server DTO doesn't carry one (the 3A default). */
 export const DEFAULT_MOVEMENT_RANGE = 6;

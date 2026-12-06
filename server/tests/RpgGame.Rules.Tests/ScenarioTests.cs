@@ -172,6 +172,7 @@ public partial class ScenarioTests
             {
                 ConditionResist = c.ConditionResist ?? 0,
                 OpportunityAttacks = c.OpportunityAttacks ?? true,
+                VisionRange = c.Vision ?? RulesConfig.DefaultVisionRange,
                 Abilities = (c.Abilities ?? []).Select(id => abilities.TryGetValue(id, out var a) ? a
                     : throw new InvalidDataException($"{file}: combatant {c.Id} lists ability '{id}', which is neither in 'abilities' nor in Scenarios/library/abilities.json")).ToList(),
                 Affinities = (c.LeyAffinities ?? []).Select(id => affinities.TryGetValue(id, out var a) ? a
@@ -931,6 +932,8 @@ public partial class ScenarioTests
         public int? ConditionResist { get; set; }
         /// <summary>Makes passive opportunity attacks (3B.6; default true).</summary>
         public bool? OpportunityAttacks { get; set; }
+        /// <summary>Vision range in cells (3C; default 8). Doesn't change how a round resolves.</summary>
+        public int? Vision { get; set; }
         /// <summary>Ley affinity ids (3M.5) from the scenario's 'affinities' block or the library.</summary>
         public List<string>? LeyAffinities { get; set; }
     }

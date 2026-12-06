@@ -37,6 +37,25 @@ public class MapCatalogTests : IDisposable
     }
 
     [Fact]
+    public void FogPreset_EachCharacterSeesADifferentPartOfTheNightCamp()
+    {
+        // 3C PR 1: the Fog preset's E2E needs one enemy the party sees and one it doesn't. Vision: Skirmisher 8, Bruiser 6,
+        // Scout 10 (on the rise at height 2: +2 over the ground).
+        var camp = MapCatalog.FromAppDirectory().Find("night-camp")!.Map;
+        GridPosition skirmisher = new(15, 13), scout = new(21, 13), bruiser = new(8, 15);
+        bool PartySees(GridPosition enemy) =>
+            Vision.Sees(camp, skirmisher, 8, enemy) || Vision.Sees(camp, scout, 10, enemy) || Vision.Sees(camp, bruiser, 6, enemy);
+
+        Assert.Equal(2, camp.HeightAt(scout));
+        Assert.True(Vision.Sees(camp, skirmisher, 8, new GridPosition(15, 6)));  // Goblin Sentry, through the north gate
+        Assert.True(Vision.Sees(camp, bruiser, 6, new GridPosition(2, 15)));     // Goblin Scout, through the west gate
+        Assert.False(Vision.Sees(camp, skirmisher, 8, new GridPosition(2, 15)));
+        Assert.False(PartySees(new GridPosition(3, 2)));   // Goblin Lurker, in the west woods
+        Assert.False(PartySees(new GridPosition(25, 3)));  // Goblin Archer: in the Scout's range from the rise, behind the wall
+        Assert.False(PartySees(new GridPosition(17, 2)));  // Ogre
+    }
+
+    [Fact]
     public void ShippedMaps_SpawnsCanReachEachOther()
     {
         // Risks: spawn cells walled off from the other side would make a GM encounter unwinnable.

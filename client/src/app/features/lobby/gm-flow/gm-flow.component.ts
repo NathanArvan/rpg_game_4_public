@@ -39,6 +39,11 @@ export class GmFlowComponent {
   /** Map files the encounter can be fought on (3M.2); null (the default) is a blank 20×20 map. */
   maps$: Observable<MapSummaryDto[]>;
   mapId: string | null = null;
+  /**
+   * Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees. Off by default until resolution
+   * playback is filtered too (3C PR 2).
+   */
+  fogOfWar = false;
   readonly mapLabel = MapCatalogService.label;
 
   constructor(
@@ -116,7 +121,7 @@ export class GmFlowComponent {
     if (!this.gmJoinCode) return;
     try {
       this.encounterError = '';
-      await this.hub.startEncounter(this.gmJoinCode, this.mapId);
+      await this.hub.startEncounter(this.gmJoinCode, this.mapId, this.fogOfWar);
     } catch (e: any) {
       console.error('[startEncounter] error:', e);
       this.encounterError = 'Failed to start encounter: ' + (e?.message ?? 'Unknown error');

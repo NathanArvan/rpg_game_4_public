@@ -21,6 +21,7 @@ public record AspectsDto(List<string> Names, List<List<string>> Opposed);
 /// The battlefield as sent on <c>EncounterStarted</c>. Carries every map field of Phase 3M (SPRINT_3M M6), so the payload
 /// changes once: fields are empty or null until the PR that fills them.
 /// </summary>
+/// <param name="Positions">Where everyone the receiver may know about stands (with fog of war: allies and seen enemies, 3C).</param>
 /// <param name="MapId">The map file it came from, or null for a blank map (3M PR 2).</param>
 /// <param name="MapName">The map's name, or null for a blank map.</param>
 /// <param name="Terrain">One row string per y, top first; one character per cell, a code from <see cref="TerrainTypes"/>.</param>
@@ -32,7 +33,6 @@ public record MapDto(
     int GridWidth,
     int GridHeight,
     Dictionary<string, PositionDto> Positions,
-    List<string> FogOfWar,
     string? MapId,
     string? MapName,
     List<string> Terrain,

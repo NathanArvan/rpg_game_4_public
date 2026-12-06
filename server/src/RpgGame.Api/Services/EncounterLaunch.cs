@@ -21,7 +21,8 @@ internal static class EncounterLaunch
         IReadOnlyList<CombatantStart> starts,
         MapEntry map,
         bool planningTimerEnabled,
-        string? mapName = null)
+        string? mapName = null,
+        string? gmUserId = null)
     {
         var sessionIdStr = sessionId.ToString();
         var timerSeconds = planningTimerEnabled ? GameConstants.PlanningTimerSeconds : 0;
@@ -33,7 +34,9 @@ internal static class EncounterLaunch
             DateTimeOffset.UtcNow.AddSeconds(timerSeconds),
             starts.Select(s => new CombatantRef(
                 s.Combatant.Id.ToString(), s.Combatant.UserId, s.Combatant.CombatantType, s.Combatant.IsAiControlled)).ToList(),
-            planningTimerEnabled);
+            planningTimerEnabled,
+            encounter.FogOfWar,
+            gmUserId);
 
         await redisState.SetActiveEncounterAsync(sessionIdStr, activeEncounterEntry);
         await redisState.SetMapAsync(encounter.Id.ToString(), map);
@@ -52,7 +55,7 @@ internal static class EncounterLaunch
 
         return new EncounterStartedResult(
             sessionId,
-            new EncounterStartedPayload(encounter.Id.ToString(), combatantDtos, mapDto),
+            new EncounterStartedPayload(encounter.Id.ToString(), combatantDtos, mapDto, encounter.FogOfWar),
             new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts()));
     }
 
@@ -62,7 +65,6 @@ internal static class EncounterLaunch
         new(map.GridWidth,
             map.GridHeight,
             map.Positions.ToDictionary(kv => kv.Key, kv => new PositionDto(kv.Value.X, kv.Value.Y)),
-            new List<string>(),
             map.MapId,
             mapName,
             map.Terrain is { Count: > 0 } rows ? rows : RpgGame.Rules.BattleMap.Open(map.GridWidth, map.GridHeight).Terrain.ToList(),

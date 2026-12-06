@@ -17,7 +17,7 @@ public class EncounterService(
     MapCatalog? maps = null) : IEncounterService
 {
 
-    public async Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId, string? mapId = null)
+    public async Task<EncounterStartedResult> StartEncounterAsync(string joinCode, string userId, string? mapId = null, bool fogOfWar = false)
     {
         var gameSession = await db.GameSessions.FirstOrDefaultAsync(s => s.JoinCode == joinCode)
             ?? throw new GameActionException("Invalid join code.");
@@ -107,6 +107,7 @@ public class EncounterService(
             RoundNumber = 1,
             StartedAt = DateTimeOffset.UtcNow,
             MapId = mapFile?.Id,
+            FogOfWar = fogOfWar,
             Combatants = combatants,
         };
 
@@ -134,7 +135,8 @@ public class EncounterService(
         var starts = combatants.Select(c => new CombatantStart(c, c.Profile!.MaxHp)).ToList();
 
         var result = await EncounterLaunch.PublishAsync(
-            redisState, gameSession.Id, encounter, starts, mapEntry, planningTimerEnabled: true, mapName: mapFile?.Name);
+            redisState, gameSession.Id, encounter, starts, mapEntry, planningTimerEnabled: true, mapName: mapFile?.Name,
+            gmUserId: userId);
 
         await redisState.ClearPendingMonstersAsync(sessionId);
 

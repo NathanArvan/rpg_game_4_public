@@ -28,6 +28,8 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "rescue");
         Assert.Contains(catalog.All, p => p.Id == "reactions");
         Assert.Contains(catalog.All, p => p.Id == "open-field");
+        Assert.True(catalog.Find("fog")!.FogOfWar); // 3C PR 1
+        Assert.All(catalog.All.Where(p => p.Id != "fog"), p => Assert.False(p.FogOfWar)); // the rest stay unfogged (V5)
         Assert.Contains(catalog.All, p => p.Id == "farmstead");
         Assert.Contains(catalog.All, p => p.Id == "ruins");
         Assert.Contains(catalog.All, p => p.Id == "ley-points");
@@ -133,6 +135,28 @@ public class BattlePresetCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Fog_And_Vision_Apply()
+    {
+        // 3C PR 1: "fog" opts a preset into fog of war (default off); "vision" overrides a combatant's vision range.
+        Write("f.json", """
+            { "id": "f", "name": "F", "fog": true, "combatants": [
+                { "name": "A", "side": "party", "profile": "bruiser", "vision": 12, "at": [0, 0] },
+                { "name": "B", "side": "enemy", "profile": "grunt", "at": [0, 1] } ] }
+            """);
+        var preset = new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0];
+        Assert.True(preset.FogOfWar);
+        Assert.Equal(12, preset.Combatants[0].Profile.VisionRange);
+        Assert.Equal(7, preset.Combatants[1].Profile.VisionRange); // the grunt's own
+    }
+
+    [Fact]
+    public void Fog_DefaultsToOff()
+    {
+        Write("duel.json", Valid);
+        Assert.False(new BattlePresetCatalog(_dir, TestProfiles.Catalog).All[0].FogOfWar);
+    }
+
+    [Fact]
     public void LeyAffinities_Override_ReplacesTheProfiles()
     {
         // 3M.5: a preset can give a combatant other ley affinities, or none with an empty list.
@@ -235,6 +259,8 @@ public class BattlePresetCatalogTests : IDisposable
     [InlineData("""{ "name": "X", "combatants": [] }""", "'id'")]
     [InlineData("""{ "id": "x", "name": "X", "combatants": [ { "name": "A", "side": "party", "profile": "scout", "ap": 0, "at": [0, 0] }, { "name": "B", "side": "enemy", "profile": "grunt", "at": [1, 0] } ] }""", "'ap'")]
     [InlineData("""{ "id": "x", "name": "X", "combatants": [ { "name": "A", "side": "party", "profile": "scout", "conditionResist": 150, "at": [0, 0] }, { "name": "B", "side": "enemy", "profile": "grunt", "at": [1, 0] } ] }""", "'conditionResist'")]
+    [InlineData("""{ "id": "x", "name": "X", "combatants": [ { "name": "A", "side": "party", "profile": "scout", "vision": 0, "at": [0, 0] }, { "name": "B", "side": "enemy", "profile": "grunt", "at": [1, 0] } ] }""", "'vision'")]
+    [InlineData("""{ "id": "x", "name": "X", "combatants": [ { "name": "A", "side": "party", "profile": "scout", "vision": 21, "at": [0, 0] }, { "name": "B", "side": "enemy", "profile": "grunt", "at": [1, 0] } ] }""", "'vision'")]
     [InlineData("""{ not json""", "invalid JSON")]
     public void BrokenPreset_FailsWithTheFileName(string json, string expected)
     {

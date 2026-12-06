@@ -173,6 +173,13 @@ public static class ConditionMath
     public static int EffectiveMovementRange(CombatProfile profile, IReadOnlyList<ActiveCondition> conditions) =>
         Math.Max(0, profile.MovementRange + conditions.Sum(c => c.Definition.Modifiers.Movement));
 
+    /// <summary>
+    /// How far the bearer sees (SPRINT_3C V2): the profile's vision range. No condition changes it yet; the hook keeps
+    /// vision in one place for when one does (Keen Eye, Blinded).
+    /// </summary>
+    public static int EffectiveVisionRange(CombatProfile profile, IReadOnlyList<ActiveCondition> conditions) =>
+        Math.Max(0, profile.VisionRange);
+
     /// <summary>The AP budget for a round (C3, C6): the profile's AP plus every condition's AP, never below 0.</summary>
     public static int EffectiveMaxAp(CombatProfile profile, IReadOnlyList<ActiveCondition> conditions) =>
         Math.Max(0, profile.MaxAp + conditions.Sum(c => c.Definition.Modifiers.Ap));

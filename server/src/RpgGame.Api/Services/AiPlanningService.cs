@@ -70,7 +70,7 @@ public class AiPlanningService(
             if (state.IsDefeated || !ConditionMath.CannotAct(state.Profile, Channeling.WithBudget(state, map))) continue;
             if (await redisState.IsLockedInAsync(encounterIdStr, id)) continue;
             await redisState.SetPlannedActionAsync(encounterIdStr, id, emptyPlan);
-            lockedIn.Add(new AiLockIn(id, state.Name));
+            lockedIn.Add(new AiLockIn(id, state.Name, state.Team == "party"));
             logger.LogInformation("AutoLockIn: encounter={EncounterId} combatant={CombatantId} can't act this round", encounterId, id);
         }
         if (lockedIn.Count == 0) return new AutoLockInResult([], false);

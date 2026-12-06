@@ -112,7 +112,7 @@ describe('GameHubService', () => {
         new MapInitialized('enc-1', 20, 20, payloads.started.map.positions, {
           mapId: payloads.started.map.mapId, mapName: payloads.started.map.mapName, terrain: payloads.started.map.terrain,
           terrainTypes: payloads.started.map.terrainTypes, leyPoints: payloads.started.map.leyPoints, heights: payloads.started.map.heights,
-          aspects: payloads.started.map.aspects,
+          aspects: payloads.started.map.aspects, fogOfWar: false,
         }),
       ]],
       ['PlanningPhaseStarted', payloads.planning, () => [new PlanningPhaseStarted(2, 0, [hero], { move: 1 })]],
@@ -218,8 +218,9 @@ describe('GameHubService', () => {
     const queue: PlannedActionArray = { actions: [] };
     const calls: [string, () => Promise<unknown>, string, unknown[]][] = [
       ['joinSession', () => hub.joinSession('ABC123', 'Ann', 'ch1'), 'JoinSession', ['ABC123', 'Ann', 'ch1']],
-      ['startEncounter', () => hub.startEncounter('ABC123'), 'StartEncounter', ['ABC123', null]],
-      ['startEncounter on a map', () => hub.startEncounter('ABC123', 'farmstead'), 'StartEncounter', ['ABC123', 'farmstead']],
+      ['startEncounter', () => hub.startEncounter('ABC123'), 'StartEncounter', ['ABC123', null, false]],
+      ['startEncounter on a map', () => hub.startEncounter('ABC123', 'farmstead'), 'StartEncounter', ['ABC123', 'farmstead', false]],
+      ['startEncounter with fog of war', () => hub.startEncounter('ABC123', 'night-camp', true), 'StartEncounter', ['ABC123', 'night-camp', true]],
       ['planAction', () => hub.planAction('ABC123', queue, 'c1'), 'PlanAction', ['ABC123', queue, 'c1']],
       ['getQuickBattlePresets', () => hub.getQuickBattlePresets(), 'GetQuickBattlePresets', []],
       ['startQuickBattle', () => hub.startQuickBattle('skirmish'), 'StartQuickBattle', ['skirmish']],

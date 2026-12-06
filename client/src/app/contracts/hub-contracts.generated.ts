@@ -89,6 +89,8 @@ export interface CombatantDto {
   conditions: ActiveConditionDto[] | null;
   opportunityAttacks: boolean;
   leyAffinities: LeyAffinityDto[] | null;
+  visionRange: number;
+  perception: number;
 }
 
 export interface ConditionDto {
@@ -191,6 +193,8 @@ export interface EncounterStartedPayload {
   encounterId: string;
   combatants: CombatantDto[];
   map: MapDto;
+  fogOfWar: boolean;
+  intelSharing: string;
 }
 
 export interface PositionDto {
@@ -225,7 +229,6 @@ export interface MapDto {
   gridWidth: number;
   gridHeight: number;
   positions: { [key: string]: PositionDto };
-  fogOfWar: string[];
   mapId: string | null;
   mapName: string | null;
   terrain: string[];
@@ -282,6 +285,8 @@ export interface PlanningCombatantDto {
   blocks: ConditionBlockDto[] | null;
   opportunityAttacks: boolean;
   leyAffinities: LeyAffinityDto[] | null;
+  visionRange: number;
+  perception: number;
 }
 
 export interface PlayerLockedInPayload {

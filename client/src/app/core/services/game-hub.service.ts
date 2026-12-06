@@ -98,7 +98,7 @@ export class GameHubService {
           {
             mapId: payload.map.mapId, mapName: payload.map.mapName, terrain: payload.map.terrain,
             terrainTypes: payload.map.terrainTypes, leyPoints: payload.map.leyPoints, heights: payload.map.heights,
-            aspects: payload.map.aspects,
+            aspects: payload.map.aspects, fogOfWar: payload.fogOfWar ?? false,
           },
         ));
       }
@@ -171,9 +171,12 @@ export class GameHubService {
     await this.connection.invoke(HubEvents.Methods.JoinSession, joinCode, displayName, characterId);
   }
 
-  /** `mapId`: a map file's id (3M.2), or null for a blank 20×20 map. */
-  async startEncounter(joinCode: string, mapId: string | null = null): Promise<void> {
-    await this.connection.invoke(HubEvents.Methods.StartEncounter, joinCode, mapId);
+  /**
+   * `mapId`: a map file's id (3M.2), or null for a blank 20×20 map. `fogOfWar` (3C): each player sees only what their
+   * character sees.
+   */
+  async startEncounter(joinCode: string, mapId: string | null = null, fogOfWar = false): Promise<void> {
+    await this.connection.invoke(HubEvents.Methods.StartEncounter, joinCode, mapId, fogOfWar);
   }
 
   /** @param combatantId which of your characters this is for (null if you control only one) */

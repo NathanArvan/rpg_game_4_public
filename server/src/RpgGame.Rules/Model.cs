@@ -116,6 +116,12 @@ public sealed record CombatProfile(
     public bool OpportunityAttacks { get; init; } = true;
 
     /// <summary>
+    /// How far this combatant sees, in cells (Phase 3C, SPRINT_3C V3): Chebyshev, plus the high-ground bonus, through line
+    /// of sight (<see cref="Vision.Sees"/>). Decides only what each player is told, never how a round resolves.
+    /// </summary>
+    public int VisionRange { get; init; } = RulesConfig.DefaultVisionRange;
+
+    /// <summary>
     /// The combatant's ley affinities (3M.5, SPRINT_3M M17): what Channeling a ley cell does for it. Full definitions, copied
     /// in when the combatant was created. None = ley energy does nothing for it.
     /// </summary>
@@ -132,7 +138,7 @@ public sealed record CombatProfile(
         && MeleeAccuracy == other.MeleeAccuracy && RangedAccuracy == other.RangedAccuracy
         && Dodge == other.Dodge && BaseDamage == other.BaseDamage && MaxAp == other.MaxAp
         && CanBeDowned == other.CanBeDowned && ConditionResist == other.ConditionResist
-        && OpportunityAttacks == other.OpportunityAttacks
+        && OpportunityAttacks == other.OpportunityAttacks && VisionRange == other.VisionRange
         && Abilities.SequenceEqual(other.Abilities) && Affinities.SequenceEqual(other.Affinities);
 
     public override int GetHashCode() =>

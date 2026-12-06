@@ -33,6 +33,9 @@ public sealed record CombatProfileDefinition(
     /// <summary>Makes passive opportunity attacks (3B.6). Stored only when false, so ordinary rows stay as they were.</summary>
     public bool OpportunityAttacks { get; init; } = true;
 
+    /// <summary>How far it sees, in cells (Phase 3C, SPRINT_3C V3).</summary>
+    public int VisionRange { get; init; } = RulesConfig.DefaultVisionRange;
+
     /// <summary>Ley affinity ids from <c>Ley/affinities.json</c> (3M.5, SPRINT_3M M17).</summary>
     public IReadOnlyList<string> AffinityIds { get; init; } = [];
 
@@ -55,6 +58,7 @@ public sealed record CombatProfileDefinition(
         Abilities = Abilities.Select(a => a.Copy()).ToList(),
         ConditionResist = ConditionResist,
         OpportunityAttacks = OpportunityAttacks ? null : false,
+        VisionRange = VisionRange,
         // Stored only when there are some, so ordinary rows stay as they were.
         LeyAffinities = Affinities.Count == 0 ? null : Affinities.Select(a => a.Copy()).ToList(),
     };
@@ -83,6 +87,10 @@ public sealed class CombatProfileCatalog
 
     /// <summary>Allowed range for <c>conditionResist</c> (a percentage).</summary>
     public const int MaxConditionResist = 100;
+
+    /// <summary>Smallest allowed <c>visionRange</c> (a profile's or a preset override's); the largest is
+    /// <see cref="RulesConfig.MaxVisionRange"/>.</summary>
+    public const int MinVision = 1;
 
     private readonly Dictionary<string, CombatProfileDefinition> _byId;
 
@@ -174,6 +182,8 @@ public sealed class CombatProfileCatalog
         catch (FormatException) { Fail("'damage' must be a die like \"d6\""); }
         if (p.Ap is < MinAp or > MaxApLimit) Fail($"'ap' must be between {MinAp} and {MaxApLimit}");
         if (p.ConditionResist is < 0 or > MaxConditionResist) Fail($"'conditionResist' must be between 0 and {MaxConditionResist}");
+        if (p.VisionRange is < MinVision or > RulesConfig.MaxVisionRange)
+            Fail($"'visionRange' must be between {MinVision} and {RulesConfig.MaxVisionRange}");
 
         return new CombatProfileDefinition(
             p.Id!.Trim(), p.Name!.Trim(), p.Description?.Trim() ?? "", side,
@@ -184,6 +194,7 @@ public sealed class CombatProfileCatalog
         {
             ConditionResist = p.ConditionResist ?? 0,
             OpportunityAttacks = p.OpportunityAttacks ?? true,
+            VisionRange = p.VisionRange ?? RulesConfig.DefaultVisionRange,
             AffinityIds = p.LeyAffinities?.Select(id => id.Trim()).ToList() ?? [],
         };
     }
@@ -210,6 +221,7 @@ public sealed class CombatProfileCatalog
         public List<string>? Abilities { get; set; }
         public int? ConditionResist { get; set; }
         public bool? OpportunityAttacks { get; set; }
+        public int? VisionRange { get; set; }
         public List<string>? LeyAffinities { get; set; }
     }
 }
@@ -228,11 +240,15 @@ internal static class CombatProfileMapping
             Abilities = v?.Abilities?.Select(AbilityMapping.ToRules).ToList() ?? [],
             ConditionResist = ConditionResist(v),
             OpportunityAttacks = OpportunityAttacks(v),
+            VisionRange = VisionRange(v),
             Affinities = v?.LeyAffinities?.Select(AffinityMapping.ToRules).ToList() ?? [],
         };
 
     /// <summary>Rows from before 3B.6 have no OpportunityAttacks: they make them.</summary>
     public static bool OpportunityAttacks(CombatProfileValues? v) => v?.OpportunityAttacks ?? true;
+
+    /// <summary>Rows from before 3C have no VisionRange: the default 8.</summary>
+    public static int VisionRange(CombatProfileValues? v) => v?.VisionRange ?? RulesConfig.DefaultVisionRange;
 
     /// <summary>Rows from before 3B.4 PR 2 have no ConditionResist: 0.</summary>
     public static int ConditionResist(CombatProfileValues? v) => v?.ConditionResist ?? 0;

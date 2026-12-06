@@ -3,6 +3,8 @@ namespace RpgGame.Api.Contracts.Hub;
 /// <param name="Abilities">The combatant's ability loadout (3B.3).</param>
 /// <param name="Conditions">Conditions on the combatant (3B.4).</param>
 /// <param name="OpportunityAttacks">Strikes enemies that step out of its reach (3B.6).</param>
+/// <param name="VisionRange">How far it sees, in cells (3C): the client draws the fog from its allies' vision.</param>
+/// <param name="Perception">Spotting bonus (3C PR 4); 0 until then.</param>
 public record CombatantDto(
     string Id,
     string UserId,
@@ -19,4 +21,6 @@ public record CombatantDto(
     IReadOnlyList<AbilityDto>? Abilities = null,
     IReadOnlyList<ActiveConditionDto>? Conditions = null,
     bool OpportunityAttacks = true,
-    IReadOnlyList<LeyAffinityDto>? LeyAffinities = null);
+    IReadOnlyList<LeyAffinityDto>? LeyAffinities = null,
+    int VisionRange = 8,
+    int Perception = 0);

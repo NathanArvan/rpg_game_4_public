@@ -1,6 +1,4 @@
-using Microsoft.AspNetCore.SignalR;
 using RpgGame.Api.Contracts.Hub;
-using RpgGame.Api.Hubs;
 
 namespace RpgGame.Api.Services;
 
@@ -10,7 +8,7 @@ public class RoundOrchestrator(
     IAiPlanningService aiPlanningSvc,
     IRedisGameState redisState,
     IPlanningTimer timer,
-    IHubContext<GameHub> hubContext,
+    IViewerBroadcaster broadcaster,
     ILogger<RoundOrchestrator> logger) : IRoundOrchestrator
 {
     /// <summary>
@@ -21,19 +19,18 @@ public class RoundOrchestrator(
 
     public async Task ResolveAndAdvanceAsync(Guid encounterId, Guid sessionId)
     {
-        var group = hubContext.Clients.Group($"session:{sessionId}");
-
         timer.Cancel(encounterId);
-        await group.SendAsync(HubEvents.Events.AllLockedIn, new AllLockedInPayload());
+        await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.AllLockedIn, new AllLockedInPayload());
 
         logger.LogInformation("RoundOrchestrator: resolving encounter={EncounterId}", encounterId);
         var resolution = await resolutionSvc.ResolveRoundAsync(encounterId);
         logger.LogInformation("RoundOrchestrator: resolved — {TickCount} ticks, {DefeatedCount} defeated, next round={NewRound}",
             resolution.Ticks.Count, resolution.DefeatedCombatantIds.Count, resolution.NewRoundNumber);
 
-        await group.SendAsync(HubEvents.Events.ResolutionCompleted, resolution);
+        // Not filtered by fog of war until 3C PR 2 (SPRINT_3C V5): fogged playback still shows everything.
+        await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.ResolutionCompleted, resolution);
         foreach (var defeatedId in resolution.DefeatedCombatantIds)
-            await group.SendAsync(HubEvents.Events.CombatantDefeated, new CombatantDefeatedPayload(defeatedId));
+            await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.CombatantDefeated, new CombatantDefeatedPayload(defeatedId));
 
         if (PlaybackDelay > TimeSpan.Zero) // let clients play back every tick before the next phase
             await Task.Delay(PlaybackDelay * Math.Max(1, resolution.Ticks.Count));
@@ -43,7 +40,7 @@ public class RoundOrchestrator(
         {
             var finalRound = resolution.NewRoundNumber - 1;
             await encounterSvc.EndEncounterAsync(encounterId, winningSide, finalRound);
-            await group.SendAsync(HubEvents.Events.EncounterEnded,
+            await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.EncounterEnded,
                 new EncounterEndedPayload(encounterId, winningSide, finalRound));
             logger.LogInformation("RoundOrchestrator: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",
                 encounterId, finalRound, winningSide);
@@ -66,9 +63,7 @@ public class RoundOrchestrator(
 
     public async Task StartPlanningPhaseAsync(Guid encounterId, Guid sessionId, PlanningPhaseStartedPayload payload)
     {
-        var group = hubContext.Clients.Group($"session:{sessionId}");
-
-        await group.SendAsync(HubEvents.Events.PlanningPhaseStarted, payload);
+        await broadcaster.PlanningPhaseStartedAsync(sessionId, encounterId, payload);
         logger.LogInformation("RoundOrchestrator: PlanningPhaseStarted sent for round {Round}", payload.RoundNumber);
 
         if (payload.PlanningTimerDurationSeconds > 0)
@@ -76,14 +71,12 @@ public class RoundOrchestrator(
 
         // After PlanningPhaseStarted, which resets each client's lock-in list.
         var aiLockIns = await aiPlanningSvc.PlanAndLockInAsync(encounterId);
-        foreach (var lockIn in aiLockIns)
-            await group.SendAsync(HubEvents.Events.PlayerLockedIn, new PlayerLockedInPayload(lockIn.CharacterName));
+        await broadcaster.LockedInAsync(sessionId, aiLockIns.Select(l => new LockInNotice(l.CharacterName, l.IsParty)));
 
         // Combatants whose conditions stop them acting this round (Stunned) skip it: locked in with an empty plan
         // (3B.4 PR 3, SPRINT_3B4 C8). If that leaves nobody to wait for, the round resolves on its own.
         var skipped = await aiPlanningSvc.LockInUnableToActAsync(encounterId);
-        foreach (var lockIn in skipped?.LockedIn ?? [])
-            await group.SendAsync(HubEvents.Events.PlayerLockedIn, new PlayerLockedInPayload(lockIn.CharacterName));
+        await broadcaster.LockedInAsync(sessionId, (skipped?.LockedIn ?? []).Select(l => new LockInNotice(l.CharacterName, l.IsParty)));
         if (skipped is { AllLockedIn: true })
         {
             logger.LogInformation("RoundOrchestrator: nobody can act in round {Round}; resolving", payload.RoundNumber);
