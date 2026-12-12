@@ -3,7 +3,7 @@
  *
  * Each builder returns a complete, valid object with neutral defaults; pass only the fields a
  * test cares about. When a contract gains a required field, add its default here and nowhere
- * else: specs (and the /preview sandbox) never spell out a whole contract object themselves.
+ * else: specs (and the Scene Lab's scenes, /lab) never spell out a whole contract object themselves.
  *
  * Names default to ids (`attackerName` = `attackerId`, `characterName` = `id`, …), since most
  * specs use the same string for both.
@@ -169,7 +169,7 @@ export function makePeriodic(overrides: Partial<PeriodicResultDto> = {}): Period
 /** A combatant row as the server sends it in PlanningPhaseStarted / ResolutionCompleted. Standing, 10/10 HP, 4 AP. */
 /**
  * The server's terrain table (3M PR 5), as MapDto.terrainTypes carries it. Pinned to contracts/terrain-types.json by
- * pathfinding-cases.spec.ts (the app build can't import JSON, and /preview uses these builders).
+ * pathfinding-cases.spec.ts (the app build can't import JSON, and the Scene Lab's scenes use these builders).
  */
 export const TERRAIN_TYPES: readonly TerrainTypeDto[] = [
   { code: '.', name: 'Floor', moveCost: 1, blocksMovement: false, blocksSight: false },

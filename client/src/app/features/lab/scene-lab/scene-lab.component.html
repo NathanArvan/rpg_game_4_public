@@ -1,0 +1,151 @@
+<div class="lab">
+  <header class="lab-toolbar">
+    <span class="lab-label">SCENE LAB</span>
+    <span class="scene-title" data-testid="lab-title">{{ scene().title }}</span>
+
+    <div class="toolbar-group" role="group" aria-label="View as">
+      <button (click)="setView('player')" [class.active]="view() === 'player'">Player</button>
+      <button (click)="setView('gm')" [class.active]="view() === 'gm'">GM</button>
+    </div>
+
+    @if (scene().resolution) {
+      <div class="toolbar-group" role="group" aria-label="Playback">
+        <button (click)="playRound()" title="Play the round from the start" data-testid="lab-play">⏮ Play round</button>
+        <button (click)="togglePause()" [title]="playback.playing() && !playback.paused() ? 'Pause after this beat' : 'Play'" data-testid="lab-pause">
+          {{ playback.playing() && !playback.paused() ? '⏸' : '▶' }}
+        </button>
+        <button (click)="step()" title="One beat on" data-testid="lab-step">⏭ Step</button>
+        <button (click)="toggleLoop()" [class.active]="loop()" title="Replay the round when it ends">🔁 Loop</button>
+      </div>
+
+      <div class="toolbar-group" role="group" aria-label="Speed">
+        @for (s of speeds; track s) {
+          <button (click)="setSpeed(s)" [class.active]="playback.speed() === s">{{ s }}×</button>
+        }
+      </div>
+    }
+
+    <button class="reset-btn" (click)="resetScene()" title="Back to the board before the round">Reset</button>
+  </header>
+
+  <aside class="lab-side">
+    <nav class="scene-list" aria-label="Scenes">
+      @for (group of scenesByKind; track group.kind) {
+        @if (group.scenes.length) {
+          <h3>{{ group.label }}</h3>
+          <ul>
+            @for (s of group.scenes; track s.id) {
+              <li>
+                <button (click)="selectScene(s.id)" [class.active]="s.id === scene().id" [attr.data-testid]="'lab-scene-' + s.id">{{ s.title }}</button>
+              </li>
+            }
+          </ul>
+        }
+      }
+      <h3>Captured <span class="hint">this browser</span></h3>
+      <ul>
+        @for (s of captured(); track s.id) {
+          <li class="captured">
+            <button (click)="selectScene(s.id)" [class.active]="s.id === scene().id" [attr.data-testid]="'lab-scene-' + s.id">{{ s.title }}</button>
+            <button class="mini" (click)="copyAsModule(s)" title="Copy as a .scene.ts module, to keep it in the repo">⧉</button>
+            <button class="mini" (click)="removeCaptured(s.id)" title="Remove from this browser">✕</button>
+          </li>
+        }
+      </ul>
+      @if (copied(); as note) { <p class="note">{{ note }}</p> }
+      @if (pasteOpen()) {
+        <div class="paste">
+          <textarea #paste rows="5" placeholder="Paste what 📋 Copy round copied (Quick Battle, dev builds)" data-testid="lab-paste"></textarea>
+          @if (pasteError(); as error) { <p class="error" data-testid="lab-paste-error">{{ error }}</p> }
+          <div class="paste-buttons">
+            <button (click)="addCaptured(paste.value)" data-testid="lab-paste-add">Add scene</button>
+            <button (click)="pasteOpen.set(false); pasteError.set(null)">Cancel</button>
+          </div>
+        </div>
+      } @else {
+        <button class="add-captured" (click)="pasteOpen.set(true)" data-testid="lab-paste-open">＋ Captured round</button>
+      }
+    </nav>
+
+    <section class="scene-notes">
+      <p class="summary">{{ scene().summary }}</p>
+      <h4>Look for</h4>
+      <ul>
+        @for (item of scene().lookFor; track item) { <li>{{ item }}</li> }
+      </ul>
+    </section>
+
+    <section class="focus">
+      <h4>Follow one <span class="hint">dims the rest</span></h4>
+      <select [value]="reviewFocus.focusId() ?? ''" (change)="setFocus($any($event.target).value)" data-testid="lab-focus">
+        <option value="" [selected]="!reviewFocus.focusId()">Everyone</option>
+        @for (c of scene().combatants; track c.id) {
+          <option [value]="c.id" [selected]="c.id === reviewFocus.focusId()">{{ c.characterName }}</option>
+        }
+      </select>
+    </section>
+
+    <section class="looks">
+      <h4>Looks <span class="hint">UX variants</span></h4>
+      @for (area of areas; track area.id) {
+        <div class="look" [title]="area.description">
+          <label [for]="'look-' + area.id">{{ area.name }}</label>
+          <select [id]="'look-' + area.id" [value]="variants.variant(area.id)" (change)="setVariant(area.id, $any($event.target).value)"
+                  [disabled]="compareArea()?.id === area.id" [attr.data-testid]="'lab-variant-' + area.id">
+            @for (v of area.variants; track v.id) {
+              <option [value]="v.id" [selected]="v.id === variants.variant(area.id)">{{ v.name }}{{ v.id === area.defaultVariant ? ' (current)' : '' }}</option>
+            }
+          </select>
+          @if (compareArea()?.id === area.id) {
+            <button (click)="compare(null)" class="active" [attr.data-testid]="'lab-compare-' + area.id">✕ Stop comparing</button>
+          } @else {
+            <button (click)="compare(area.id)" [attr.data-testid]="'lab-compare-' + area.id" title="Show every variant side by side">⇆ Compare</button>
+          }
+        </div>
+        @if (compareArea()?.id === area.id) {
+          <label class="link-toggle">
+            <input type="checkbox" [checked]="cameraLink.enabled()" (change)="toggleCameraLink()" data-testid="lab-link-cameras">
+            🔗 Link cameras
+          </label>
+        }
+        @if (compareArea()?.id === area.id && area.scenes.length) {
+          <p class="look-scenes">
+            Good scenes for this:
+            @for (id of area.scenes; track id; let last = $last) {
+              <a href="" (click)="$event.preventDefault(); selectScene(id)">{{ id }}</a>{{ last ? '' : ', ' }}
+            }
+          </p>
+        }
+      }
+    </section>
+
+    @if (beats().length) {
+      <section class="beat-list">
+        <h4>Beats <span class="hint">click to hold on one</span></h4>
+        <ol>
+          @for (b of beats(); track b.index) {
+            <li>
+              <button (click)="goToBeat(b.index)" [class.current]="b.index === currentBeat()" [attr.data-testid]="'lab-beat-' + b.index">
+                <span class="beat-heading">{{ b.index }} · {{ b.heading }}</span>
+                @if (b.detail) { <span class="beat-detail">{{ b.detail }}</span> }
+              </button>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  </aside>
+
+  <main class="lab-board">
+    @if (compareArea(); as area) {
+      <div class="compare-grid" [style.grid-template-columns]="'repeat(' + compareColumns() + ', minmax(0, 1fr))'" data-testid="lab-comparison">
+        @for (pane of panes(); track pane.id) {
+          <app-compare-pane [area]="area" [variantId]="pane.id" [letter]="pane.letter" [base]="variants.all()"
+                            [isGm]="isGm()" [myUserId]="myUserId()"></app-compare-pane>
+        }
+      </div>
+    } @else {
+      <app-combat-layout [isGm]="isGm()" [joinCode]="'LAB'" [myUserId]="myUserId()"></app-combat-layout>
+    }
+  </main>
+</div>

@@ -1,4 +1,4 @@
-import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideZoneChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
@@ -11,6 +11,7 @@ import { CharacterState } from './state/character/character.state';
 import { EncounterState } from './state/encounter/encounter.state';
 import { MapState } from './state/map/map.state';
 import { FeedState } from './state/feed/feed.state';
+import { RoundCaptureService } from './core/ux/round-capture.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -18,5 +19,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     provideHttpClient(withInterceptors([authInterceptor])),
     provideStore([SessionState, CharacterState, EncounterState, MapState, FeedState], withNgxsReduxDevtoolsPlugin(), withNgxsLoggerPlugin({ disabled: true })),
+    // 📋 Copy round (dev builds): start listening before the first encounter starts (docs/design/SCENE_LAB.md).
+    provideAppInitializer(() => { if (isDevMode()) inject(RoundCaptureService); }),
   ],
 };

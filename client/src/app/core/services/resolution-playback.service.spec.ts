@@ -170,4 +170,70 @@ describe('ResolutionPlaybackService', () => {
     expect(ran).toEqual([]);
     expect(feed()).toEqual(['— Round 1 Resolution —', 'Tick 1', 'hero moves to (1, 0)']);
   }));
+  describe('review controls (Scene Lab)', () => {
+    afterEach(() => {
+      playback.resume();
+      playback.setSpeed(1);
+    });
+
+    it('exposes the beats and the one being shown', fakeAsync(() => {
+      playback.receiveResolution(resolution);
+      expect(playback.beats().map(b => b.phase)).toEqual(['movement', 'attacks', 'attacks', 'defeats']);
+      expect(playback.beatIndex()).toBe(0);
+      tick(T.maxStepMs);
+      expect(playback.beatIndex()).toBe(1);
+      tick(2 * T.attackMs + T.defeatMs + T.floatMs);
+      expect(playback.playing()).toBeFalse();
+      expect(playback.beats().length).toBe(4);                   // kept for review after the round
+    }));
+
+    it('holds while paused and lets one beat through per step', fakeAsync(() => {
+      playback.pause();
+      playback.receiveResolution(resolution);
+      tick(T.maxStepMs + 2 * T.attackMs);
+      expect(playback.beatIndex()).toBe(0);                      // held after the first beat
+      expect(playback.playing()).toBeTrue();
+
+      playback.step();
+      tick(T.attackMs);
+      expect(playback.beatIndex()).toBe(1);
+      expect(playback.hpOf(heroOf())).toBe(7);
+
+      playback.resume();
+      tick(T.attackMs + T.defeatMs + T.floatMs);
+      expect(playback.playing()).toBeFalse();
+    }));
+
+    it('plays faster at a higher speed', fakeAsync(() => {
+      playback.setSpeed(2);
+      playback.receiveResolution(resolution);
+      tick((T.maxStepMs + 2 * T.attackMs + T.defeatMs) / 2);
+      expect(playback.playing()).toBeFalse();
+      tick(T.floatMs);
+    }));
+
+    it('fast-forwards to a beat: earlier beats applied at once, quietly, their feed lines kept', fakeAsync(() => {
+      playback.pause();
+      playback.receiveResolution(resolution, { fastForwardTo: 2 });
+      expect(playback.beatIndex()).toBe(2);
+      expect(playback.hpOf(heroOf())).toBe(7);                   // beat 1's hit is already shown
+      expect(playback.floats().map(f => f.text)).not.toContain('-3');
+      expect(feed()).toContain('goblin hits hero');
+      expect(feed()).toContain('hero kills goblin');             // beat 2 itself played
+      tick(10_000);
+      expect(playback.beatIndex()).toBe(2);                      // and holds there
+    }));
+
+    it('forgets the beats on reset but keeps speed and pause', fakeAsync(() => {
+      playback.setSpeed(0.5);
+      playback.pause();
+      playback.receiveResolution(resolution);
+      playback.reset();
+      expect(playback.beats()).toEqual([]);
+      expect(playback.beatIndex()).toBe(-1);
+      expect(playback.speed()).toBe(0.5);
+      expect(playback.paused()).toBeTrue();
+      tick(10_000);
+    }));
+  });
 });

@@ -12,6 +12,8 @@ import {
   Camera, DRAG_THRESHOLD_PX, Size, boardSize, cellCenter, centerOnPoint, clampPan, fitCamera, followTarget, isCellInView,
   lerpCamera, startCamera, zoomAround,
 } from './camera';
+import { UxVariantsService } from '../../../core/ux/ux-variants.service';
+import { CameraLinkService } from '../../../core/ux/camera-link.service';
 import { DEFAULT_PALETTE, FOG_LEGEND_ENTRY, MapPalette, drawMap, readPalette, terrainLegend } from './map-render';
 import { TerrainInfo } from '../../../rules/pathfinder';
 import { EMPTY_LEY_FIELD, LeyField, LeyPointSpec } from '../../../rules/ley-field';
@@ -89,6 +91,11 @@ export class MapViewportComponent implements AfterViewInit {
   @ViewChild('canvas', { static: true }) private canvasRef!: ElementRef<HTMLCanvasElement>;
 
   private readonly playback = inject(ResolutionPlaybackService);
+  /** UX variants to draw (the Scene Lab's compare panes provide their own). */
+  private readonly variants = inject(UxVariantsService);
+  /** Linked cameras (the Scene Lab's compare panes); absent in the app. */
+  private readonly link = inject(CameraLinkService, { optional: true });
+  private readonly linkId = this.link?.register() ?? -1;
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -149,7 +156,18 @@ export class MapViewportComponent implements AfterViewInit {
       this.heights();
       this.showHeights();
       this.lit();
+      this.variants.variant('elevation');
       untracked(() => this.scheduleDraw());
+    });
+
+    // Linked cameras: another viewport's user move moves this one too (and counts as the user moving it).
+    effect(() => {
+      const shared = this.link?.latest();
+      if (!shared || shared.source === this.linkId) return;
+      untracked(() => {
+        this.userMoved();
+        this.setCamera(shared.camera);
+      });
     });
 
     // Playback follow (M4).
@@ -157,10 +175,12 @@ export class MapViewportComponent implements AfterViewInit {
       const playing = this.playback.playing();
       const cells = this.playback.focusCells();
       const follow = this.follow();
+      // Not before the viewport is measured: a target worked out for a 0×0 view frames the wrong cells.
+      const measured = this.viewSize().width > 0 && this.viewSize().height > 0;
       untracked(() => {
         if (playing && !this.wasPlaying) this.followPaused = false; // a new round: follow again
         this.wasPlaying = playing;
-        if (!playing || !follow || this.followPaused) return;
+        if (!playing || !follow || this.followPaused || !measured) return;
         const target = followTarget(this.camera(), cells, this.board(), this.viewSize());
         if (target) {
           this.autoFrame.set(false);
@@ -211,13 +231,13 @@ export class MapViewportComponent implements AfterViewInit {
   zoomBy(factor: number): void {
     const view = this.viewSize();
     this.userMoved();
-    this.setCamera(zoomAround(this.camera(), this.camera().zoom * factor, view.width / 2, view.height / 2));
+    this.userCamera(zoomAround(this.camera(), this.camera().zoom * factor, view.width / 2, view.height / 2));
   }
 
   /** The whole map in view. */
   fit(): void {
     this.userMoved();
-    this.setCamera(fitCamera(this.board(), this.viewSize()));
+    this.userCamera(fitCamera(this.board(), this.viewSize()));
   }
 
   /** Centres on the character being planned for (button and the C key). */
@@ -225,7 +245,9 @@ export class MapViewportComponent implements AfterViewInit {
     const cell = this.selectedCell();
     if (!cell) return;
     this.userMoved();
-    this.animateTo(this.centeredOn(cell));
+    const target = this.centeredOn(cell);
+    this.link?.publish(this.linkId, target);
+    this.animateTo(target);
   }
 
   /** Pans by a share of the viewport: (1, 0) shows more of the left side (the edge buttons). */
@@ -265,7 +287,7 @@ export class MapViewportComponent implements AfterViewInit {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
       this.startDrag(e.pointerId);
     }
-    this.setCamera({ ...press.camera, x: press.camera.x + dx, y: press.camera.y + dy });
+    this.userCamera({ ...press.camera, x: press.camera.x + dx, y: press.camera.y + dy });
   }
 
   @HostListener('window:pointerup', ['$event'])
@@ -285,7 +307,7 @@ export class MapViewportComponent implements AfterViewInit {
     const rect = this.viewportRef.nativeElement.getBoundingClientRect();
     const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
     this.userMoved();
-    this.setCamera(zoomAround(this.camera(), this.camera().zoom * factor, e.clientX - rect.left, e.clientY - rect.top));
+    this.userCamera(zoomAround(this.camera(), this.camera().zoom * factor, e.clientX - rect.left, e.clientY - rect.top));
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -315,7 +337,7 @@ export class MapViewportComponent implements AfterViewInit {
   private panPixels(dx: number, dy: number): void {
     const cam = this.camera();
     this.userMoved();
-    this.setCamera({ ...cam, x: cam.x + dx, y: cam.y + dy });
+    this.userCamera({ ...cam, x: cam.x + dx, y: cam.y + dy });
   }
 
   /** The user moved the camera: no more start framing, and follow waits for the next round. */
@@ -327,6 +349,12 @@ export class MapViewportComponent implements AfterViewInit {
 
   private centeredOn(cell: Position): Camera {
     return clampPan(centerOnPoint(this.camera(), cellCenter(cell), this.viewSize()), this.board(), this.viewSize());
+  }
+
+  /** A camera move the user made: shared with linked viewports. */
+  private userCamera(cam: Camera): void {
+    this.setCamera(cam);
+    this.link?.publish(this.linkId, this.camera());
   }
 
   private setCamera(cam: Camera): void {
@@ -382,7 +410,7 @@ export class MapViewportComponent implements AfterViewInit {
     if (!ctx) return;
     drawMap(ctx, {
       width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain(), ley: this.ley(), leyPoints: this.leyPoints(),
-      heights: this.heights(), showHeights: this.showHeights(), lit: this.lit(),
+      heights: this.heights(), showHeights: this.showHeights(), lit: this.lit(), elevationStyle: this.variants.variant('elevation'),
     }, this.camera(), view, this.palette, ratio);
   }
 }

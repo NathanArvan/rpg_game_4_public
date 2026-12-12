@@ -20,6 +20,7 @@ import { Combatant, isControlledBy } from '../../../state/encounter/encounter.mo
 import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
+import { ReviewFocusService } from '../../../core/ux/review-focus.service';
 import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
@@ -105,6 +106,8 @@ export class GridComponent implements OnInit {
   private readonly store = inject(Store);
   private readonly hub = inject(GameHubService);
   private readonly playback = inject(ResolutionPlaybackService);
+  /** Scene Lab: focus on one actor (dims the rest; off in the app). */
+  readonly reviewFocus = inject(ReviewFocusService);
 
   // Everything the template and the highlights read is a signal, so the component can be OnPush and the cell
   // highlights are worked out once per change of what they depend on (SPRINT_3M M2).

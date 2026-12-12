@@ -6,7 +6,8 @@
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "lab:snapshot": "node lab/snapshot.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

@@ -32,6 +32,15 @@ export interface ActiveFloat extends FloatCue {
  */
 export type Sighting = 'shown' | 'ghost' | 'hidden';
 
+/** Options for reviewing a round in the Scene Lab (`/lab`); live play never passes any. */
+export interface PlaybackOptions {
+  /**
+   * Apply the first `fastForwardTo` beats at once (no waits, no auras or floating text, tokens jump), then play on from
+   * that beat. Feed lines of the skipped beats are still added.
+   */
+  fastForwardTo?: number;
+}
+
 /**
  * Plays back a round's resolution on every screen that shows it (grid, tracker, feed).
  *
@@ -74,6 +83,19 @@ export class ResolutionPlaybackService {
   readonly roster = signal<Combatant[] | null>(null);
   private readonly sightings = signal<Record<string, Sighting>>({});
 
+  /**
+   * Review controls (Scene Lab, docs/design/SCENE_LAB.md). Live play leaves them alone: speed 1, never paused. They
+   * survive `reset()` (they're the viewer's choice, not the round's), so whoever sets them puts them back.
+   */
+  readonly speed = signal(1);
+  readonly paused = signal(false);
+  /** The beats of the round being played, or of the last one played; empty before the first and after `reset()`. */
+  readonly beats = signal<PlaybackBeat[]>([]);
+  /** Index in `beats` of the last beat applied; -1 before the first. */
+  readonly beatIndex = signal(-1);
+  private stepRequests = 0;
+  private wake: (() => void) | null = null;
+
   private readonly hp = signal<Record<string, number>>({});
   private readonly statuses = signal<Record<string, StatusView>>({});
   private readonly conditions = signal<Record<string, ActiveConditionDto[]>>({});
@@ -106,8 +128,31 @@ export class ResolutionPlaybackService {
   }
 
   /** Handles a `ResolutionCompleted` from the server: updates the store and plays the round. */
-  receiveResolution(payload: ResolutionPayload): void {
-    this.afterPlayback(() => this.start(payload));
+  receiveResolution(payload: ResolutionPayload, options: PlaybackOptions = {}): void {
+    this.afterPlayback(() => this.start(payload, options));
+  }
+
+  /** Holds playback after the current beat (Scene Lab). */
+  pause(): void {
+    this.paused.set(true);
+  }
+
+  /** Lets a paused playback go on. */
+  resume(): void {
+    this.paused.set(false);
+    this.wakeUp();
+  }
+
+  /** Pauses (if playing freely) and lets exactly one more beat play. */
+  step(): void {
+    this.paused.set(true);
+    this.stepRequests++;
+    this.wakeUp();
+  }
+
+  /** Playback speed multiplier (Scene Lab): 0.5 = half speed. Applies from the next beat. */
+  setSpeed(speed: number): void {
+    this.speed.set(speed > 0 ? speed : 1);
   }
 
   /** HP to show for a combatant: what playback has revealed so far, else the store's (never below 0). */
@@ -171,6 +216,10 @@ export class ResolutionPlaybackService {
   reset(): void {
     this.generation++;
     this.deferred = [];
+    this.stepRequests = 0;
+    this.wakeUp();
+    this.beats.set([]);
+    this.beatIndex.set(-1);
     this.playing.set(false);
     this.tick.set(0);
     this.tickCount.set(0);
@@ -190,7 +239,7 @@ export class ResolutionPlaybackService {
     this.sightings.set({});
   }
 
-  private start(payload: ResolutionPayload): void {
+  private start(payload: ResolutionPayload, options: PlaybackOptions): void {
     const combatantsBefore = this.store.selectSnapshot(EncounterState.combatants);
     const positionsBefore = this.store.selectSnapshot(MapState.positions);
 
@@ -216,7 +265,11 @@ export class ResolutionPlaybackService {
     this.store.dispatch(new ApplyResolutionPositions(
       positionsAfterResolution(positionsBefore, payload.ticks, payload.fogged ? payload.updatedCombatants : [])));
 
-    void this.play(buildTimeline(payload, this.timing, conditionsBefore, fog ?? undefined), generation);
+    const beats = buildTimeline(payload, this.timing, conditionsBefore, fog ?? undefined);
+    this.beats.set(beats);
+    this.beatIndex.set(-1);
+    this.stepRequests = 0;
+    void this.play(beats, generation, options.fastForwardTo ?? 0);
   }
 
   /**
@@ -244,34 +297,39 @@ export class ResolutionPlaybackService {
     return { allies, shownAtStart };
   }
 
-  private async play(beats: PlaybackBeat[], generation: number): Promise<void> {
-    for (const beat of beats) {
+  private async play(beats: PlaybackBeat[], generation: number, fastForwardTo: number): Promise<void> {
+    for (const [i, beat] of beats.entries()) {
       if (generation !== this.generation) return;
-      this.apply(beat);
-      await this.sleep(beat.durationMs);
+      const quiet = i < fastForwardTo;
+      this.apply(beat, quiet);
+      this.beatIndex.set(i);
+      if (quiet) continue;
+      await this.sleep(beat.durationMs / this.speed());
+      await this.hold(generation);
     }
     if (generation !== this.generation) return;
     this.finish();
   }
 
-  private apply(beat: PlaybackBeat): void {
+  private apply(beat: PlaybackBeat, quiet = false): void {
     this.tick.set(beat.tick + 1);
     this.phase.set(beat.phase);
     if (beat.positions) {
-      this.moveMs.set(beat.moveMs ?? 0);
+      this.moveMs.set(quiet ? 0 : (beat.moveMs ?? 0) / this.speed());
       this.positions.update(p => ({ ...p, ...beat.positions }));
     }
     const shown = this.positions();
-    this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
-    for (const cue of beat.auras ?? []) {
+    // Fast-forwarded beats don't move the camera: only the beat playback lands on does.
+    if (!quiet) this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
+    for (const cue of quiet ? [] : beat.auras ?? []) {
       const key = this.nextKey++;
       this.auras.update(list => [...list, { ...cue, key }]);
-      setTimeout(() => this.auras.update(list => list.filter(a => a.key !== key)), this.timing.auraMs);
+      setTimeout(() => this.auras.update(list => list.filter(a => a.key !== key)), this.timing.auraMs / this.speed());
     }
-    for (const cue of beat.floats ?? []) {
+    for (const cue of quiet ? [] : beat.floats ?? []) {
       const key = this.nextKey++;
       this.floats.update(list => [...list, { ...cue, key }]);
-      setTimeout(() => this.floats.update(list => list.filter(f => f.key !== key)), this.timing.floatMs);
+      setTimeout(() => this.floats.update(list => list.filter(f => f.key !== key)), this.timing.floatMs / this.speed());
     }
     if (beat.hp) this.hp.update(hp => ({ ...hp, ...beat.hp }));
     if (beat.statuses) this.statuses.update(st => ({ ...st, ...beat.statuses }));
@@ -309,6 +367,23 @@ export class ResolutionPlaybackService {
     // Replay what waited, in order; stop if one of them starts another playback.
     while (this.deferred.length > 0 && !this.playing())
       this.deferred.shift()!();
+  }
+
+  /** While paused, waits for `resume()` or a `step()` (each step lets one beat through). */
+  private async hold(generation: number): Promise<void> {
+    while (this.paused() && generation === this.generation) {
+      if (this.stepRequests > 0) {
+        this.stepRequests--;
+        return;
+      }
+      await new Promise<void>(resolve => (this.wake = resolve));
+    }
+  }
+
+  private wakeUp(): void {
+    const wake = this.wake;
+    this.wake = null;
+    wake?.();
   }
 
   private sleep(ms: number): Promise<void> {
