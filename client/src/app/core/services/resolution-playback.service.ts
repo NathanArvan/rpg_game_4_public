@@ -319,7 +319,8 @@ export class ResolutionPlaybackService {
       this.positions.update(p => ({ ...p, ...beat.positions }));
     }
     const shown = this.positions();
-    this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
+    // Fast-forwarded beats don't move the camera: only the beat playback lands on does.
+    if (!quiet) this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
     for (const cue of quiet ? [] : beat.auras ?? []) {
       const key = this.nextKey++;
       this.auras.update(list => [...list, { ...cue, key }]);

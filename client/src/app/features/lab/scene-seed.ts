@@ -11,7 +11,8 @@ export const LAB_ENCOUNTER_ID = 'lab-encounter';
  * hub would dispatch when an encounter starts (so the real combat layout renders it). No planning timer.
  */
 export function sceneSeedActions(scene: LabScene): object[] {
-  const details = { mapId: `lab-${scene.id}`, mapName: scene.title, terrainTypes: TERRAIN_TYPES.map(t => ({ ...t })), ...scene.map.details };
+  const details = { mapId: `lab-${scene.id}`, mapName: scene.title, ...scene.map.details };
+  if (!details.terrainTypes?.length) details.terrainTypes = TERRAIN_TYPES.map(t => ({ ...t }));
   return [
     new ClearEncounter(),
     new ClearFeed(),

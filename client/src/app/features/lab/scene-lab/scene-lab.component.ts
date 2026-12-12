@@ -7,7 +7,11 @@ import { ResolutionPlaybackService } from '../../../core/services/resolution-pla
 import { PLAYBACK_TIMING, buildTimeline } from '../../../core/services/playback-timeline';
 import { ClearEncounter } from '../../../state/encounter/encounter.actions';
 import { ClearFeed } from '../../../state/feed/feed.actions';
-import { SCENES, sceneById } from '../scenes';
+import { SCENES } from '../scenes';
+import { loadCaptured, parseScene, saveCaptured, toSceneModule } from '../captured-scenes';
+import { ReviewFocusService } from '../../../core/ux/review-focus.service';
+import { CameraLinkService } from '../../../core/ux/camera-link.service';
+import { copyOrDownload } from '../../../core/ux/clipboard';
 import { LabScene, SCENE_KINDS } from '../scenes/scene.model';
 import { sceneSeedActions } from '../scene-seed';
 import { describeBeat } from '../beat-label';
@@ -21,7 +25,7 @@ export const LAB_SPEEDS = [0.25, 0.5, 1, 2] as const;
 /**
  * The Scene Lab (`/lab`, docs/design/SCENE_LAB.md): puts a hand-written scene on the real combat layout and plays its
  * round back with review controls (pause, step, speed, loop, jump to a beat). Everything you'd want to link to lives in
- * the URL: `?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>`.
+ * the URL: `?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>&focus=<combatantId>`.
  *
  * UX variants (`core/ux/ux-areas.ts`): `variant` draws the board in other variants; `compare` swaps the board for one
  * pane per variant of an area, side by side, all showing the same scene and playback.
@@ -32,6 +36,8 @@ export const LAB_SPEEDS = [0.25, 0.5, 1, 2] as const;
   imports: [CombatLayoutComponent, ComparePaneComponent],
   templateUrl: './scene-lab.component.html',
   styleUrl: './scene-lab.component.scss',
+  // Compare panes' cameras move together (each viewport finds this one).
+  providers: [CameraLinkService],
 })
 export class SceneLabComponent implements OnInit, OnDestroy {
   private readonly store = inject(Store);
@@ -41,10 +47,19 @@ export class SceneLabComponent implements OnInit, OnDestroy {
   readonly playback = inject(ResolutionPlaybackService);
   readonly variants = inject(UxVariantsService);
   readonly areas = UX_AREAS;
+  readonly reviewFocus = inject(ReviewFocusService);
+  readonly cameraLink = inject(CameraLinkService);
 
   readonly kinds = SCENE_KINDS;
   readonly speeds = LAB_SPEEDS;
   readonly scenesByKind = SCENE_KINDS.map(k => ({ ...k, scenes: SCENES.filter(s => s.kind === k.kind) }));
+  /** Rounds captured with 📋 Copy round and pasted in (this browser only). */
+  readonly captured = signal<LabScene[]>(loadCaptured());
+  readonly allScenes = computed(() => [...SCENES, ...this.captured()]);
+  /** The ＋ Captured round box is open, and what's wrong with the last paste. */
+  readonly pasteOpen = signal(false);
+  readonly pasteError = signal<string | null>(null);
+  readonly copied = signal<string | null>(null);
 
   readonly scene = signal<LabScene>(SCENES[0]);
   readonly view = signal<LabView>('player');
@@ -95,15 +110,59 @@ export class SceneLabComponent implements OnInit, OnDestroy {
     this.playback.setSpeed(1);
     this.playback.reset();
     this.variants.reset();
+    this.reviewFocus.focusId.set(null);
     this.store.dispatch([new ClearEncounter(), new ClearFeed()]);
   }
 
   selectScene(id: string): void {
-    this.navigate({ scene: id, beat: null });
+    this.navigate({ scene: id, beat: null, view: null, focus: null });
   }
 
   setView(view: LabView): void {
-    this.navigate({ view: view === 'player' ? null : view });
+    this.navigate({ view: view === (this.scene().defaultView ?? 'player') ? null : view });
+  }
+
+  /** Dims everyone but this combatant (null: nobody). */
+  setFocus(combatantId: string | null): void {
+    this.navigate({ focus: combatantId || null });
+  }
+
+  toggleCameraLink(): void {
+    this.cameraLink.enabled.update(on => !on);
+  }
+
+  /** Adds a scene pasted from 📋 Copy round (replacing one with the same id) and opens it. */
+  addCaptured(text: string): void {
+    const result = parseScene(text);
+    if ('error' in result) {
+      this.pasteError.set(result.error);
+      return;
+    }
+    if (SCENES.some(s => s.id === result.scene.id)) {
+      this.pasteError.set(`"${result.scene.id}" is already a built-in scene.`);
+      return;
+    }
+    const list = [...this.captured().filter(s => s.id !== result.scene.id), result.scene];
+    this.captured.set(list);
+    saveCaptured(list);
+    this.pasteError.set(null);
+    this.pasteOpen.set(false);
+    this.selectScene(result.scene.id);
+  }
+
+  removeCaptured(id: string): void {
+    const list = this.captured().filter(s => s.id !== id);
+    this.captured.set(list);
+    saveCaptured(list);
+    if (this.scene().id === id) this.selectScene(SCENES[0].id);
+  }
+
+  /** Copies a captured scene as a `.scene.ts` module, to keep it in the repo. */
+  async copyAsModule(scene: LabScene): Promise<void> {
+    const how = await copyOrDownload(toSceneModule(scene), `${scene.id}.scene.ts`);
+    this.copied.set(how === 'copied'
+      ? `Copied as ${scene.id}.scene.ts: save it in features/lab/scenes/ and list it in scenes/index.ts.`
+      : `Saved ${scene.id}.scene.ts: move it to features/lab/scenes/ and list it in scenes/index.ts.`);
   }
 
   setSpeed(speed: number): void {
@@ -160,9 +219,12 @@ export class SceneLabComponent implements OnInit, OnDestroy {
   }
 
   private applyParams(p: ParamMap): void {
-    const scene = sceneById(p.get('scene')) ?? SCENES[0];
+    const scene = this.allScenes().find(s => s.id === p.get('scene')) ?? SCENES[0];
     const sceneChanged = !this.seeded || scene.id !== this.scene().id;
-    this.view.set(p.get('view') === 'gm' ? 'gm' : 'player');
+    const view = p.get('view') ?? scene.defaultView;
+    this.view.set(view === 'gm' ? 'gm' : 'player');
+    const focus = p.get('focus');
+    this.reviewFocus.focusId.set(focus && scene.combatants.some(c => c.id === focus) ? focus : null);
     this.variants.setAll(parseVariantParam(p.get('variant')));
     this.compareArea.set(uxArea(p.get('compare')) ?? null);
     const speed = Number(p.get('speed'));

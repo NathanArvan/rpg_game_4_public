@@ -1,7 +1,7 @@
 <div class="lab">
   <header class="lab-toolbar">
     <span class="lab-label">SCENE LAB</span>
-    <span class="scene-title" data-testid="lab-scene-title">{{ scene().title }}</span>
+    <span class="scene-title" data-testid="lab-title">{{ scene().title }}</span>
 
     <div class="toolbar-group" role="group" aria-label="View as">
       <button (click)="setView('player')" [class.active]="view() === 'player'">Player</button>
@@ -42,6 +42,29 @@
           </ul>
         }
       }
+      <h3>Captured <span class="hint">this browser</span></h3>
+      <ul>
+        @for (s of captured(); track s.id) {
+          <li class="captured">
+            <button (click)="selectScene(s.id)" [class.active]="s.id === scene().id" [attr.data-testid]="'lab-scene-' + s.id">{{ s.title }}</button>
+            <button class="mini" (click)="copyAsModule(s)" title="Copy as a .scene.ts module, to keep it in the repo">⧉</button>
+            <button class="mini" (click)="removeCaptured(s.id)" title="Remove from this browser">✕</button>
+          </li>
+        }
+      </ul>
+      @if (copied(); as note) { <p class="note">{{ note }}</p> }
+      @if (pasteOpen()) {
+        <div class="paste">
+          <textarea #paste rows="5" placeholder="Paste what 📋 Copy round copied (Quick Battle, dev builds)" data-testid="lab-paste"></textarea>
+          @if (pasteError(); as error) { <p class="error" data-testid="lab-paste-error">{{ error }}</p> }
+          <div class="paste-buttons">
+            <button (click)="addCaptured(paste.value)" data-testid="lab-paste-add">Add scene</button>
+            <button (click)="pasteOpen.set(false); pasteError.set(null)">Cancel</button>
+          </div>
+        </div>
+      } @else {
+        <button class="add-captured" (click)="pasteOpen.set(true)" data-testid="lab-paste-open">＋ Captured round</button>
+      }
     </nav>
 
     <section class="scene-notes">
@@ -50,6 +73,16 @@
       <ul>
         @for (item of scene().lookFor; track item) { <li>{{ item }}</li> }
       </ul>
+    </section>
+
+    <section class="focus">
+      <h4>Follow one <span class="hint">dims the rest</span></h4>
+      <select [value]="reviewFocus.focusId() ?? ''" (change)="setFocus($any($event.target).value)" data-testid="lab-focus">
+        <option value="" [selected]="!reviewFocus.focusId()">Everyone</option>
+        @for (c of scene().combatants; track c.id) {
+          <option [value]="c.id" [selected]="c.id === reviewFocus.focusId()">{{ c.characterName }}</option>
+        }
+      </select>
     </section>
 
     <section class="looks">
@@ -69,6 +102,12 @@
             <button (click)="compare(area.id)" [attr.data-testid]="'lab-compare-' + area.id" title="Show every variant side by side">⇆ Compare</button>
           }
         </div>
+        @if (compareArea()?.id === area.id) {
+          <label class="link-toggle">
+            <input type="checkbox" [checked]="cameraLink.enabled()" (change)="toggleCameraLink()" data-testid="lab-link-cameras">
+            🔗 Link cameras
+          </label>
+        }
         @if (compareArea()?.id === area.id && area.scenes.length) {
           <p class="look-scenes">
             Good scenes for this:
@@ -99,7 +138,7 @@
 
   <main class="lab-board">
     @if (compareArea(); as area) {
-      <div class="compare-grid" [style.grid-template-columns]="'repeat(' + compareColumns() + ', minmax(0, 1fr))'" data-testid="lab-compare-grid">
+      <div class="compare-grid" [style.grid-template-columns]="'repeat(' + compareColumns() + ', minmax(0, 1fr))'" data-testid="lab-comparison">
         @for (pane of panes(); track pane.id) {
           <app-compare-pane [area]="area" [variantId]="pane.id" [letter]="pane.letter" [base]="variants.all()"
                             [isGm]="isGm()" [myUserId]="myUserId()"></app-compare-pane>

@@ -12,7 +12,3 @@ export const SCENES: readonly LabScene[] = [
   OPPORTUNITY_ATTACK,
   PREVIEW_FIELD,
 ];
-
-export function sceneById(id: string | null | undefined): LabScene | undefined {
-  return SCENES.find(s => s.id === id);
-}

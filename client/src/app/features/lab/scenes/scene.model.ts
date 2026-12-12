@@ -48,6 +48,8 @@ export interface LabScene {
   lockedIn?: string[];
   /** The user ids the Player and GM views log in as. */
   viewers: { player: string; gm: string };
+  /** The view the scene opens in when the URL doesn't say (default player); a round captured by the GM opens as the GM. */
+  defaultView?: 'player' | 'gm';
   /** The round to play back (its `newRoundNumber` is `roundNumber + 1`); none for a still scene. */
   resolution?: ResolutionPayload;
 }

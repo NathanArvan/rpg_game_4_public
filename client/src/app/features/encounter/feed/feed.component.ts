@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { AfterViewChecked, Component, ElementRef, ViewChild } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, ViewChild, inject } from '@angular/core';
 import { Store } from '@ngxs/store';
 import { Observable, combineLatest, map, tap } from 'rxjs';
 import { FeedState } from '../../../state/feed/feed.state';
@@ -7,6 +7,7 @@ import { FeedEntry } from '../../../state/feed/feed.model';
 import { MarkFeedRead } from '../../../state/feed/feed.actions';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { FeedLine, NameSides, formatFeedLine } from './feed-format';
+import { ReviewFocusService } from '../../../core/ux/review-focus.service';
 
 interface FeedRow extends FeedLine {
   id: string;
@@ -37,6 +38,9 @@ export class FeedComponent implements AfterViewChecked {
   following = true;
   /** Lines added since the reader scrolled up. */
   newSinceScrolledUp = 0;
+
+  /** Scene Lab: focus on one actor (dims lines that don't name them; off in the app). */
+  private readonly reviewFocus = inject(ReviewFocusService);
 
   private rowCount = 0;
   private scrollPending = true; // start at the latest line
@@ -70,6 +74,10 @@ export class FeedComponent implements AfterViewChecked {
     this.following = true;
     this.newSinceScrolledUp = 0;
     this.scrollToBottom();
+  }
+
+  isDimmed(row: FeedRow): boolean {
+    return this.reviewFocus.dimsLine(row.segments.map(s => s.text).join(''), row.kind);
   }
 
   trackRow(_: number, row: FeedRow): string {

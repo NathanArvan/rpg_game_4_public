@@ -18,25 +18,28 @@ We use it instead of Figma or Storybook (decided 2026-12-12):
 | Area | What it does |
 |---|---|
 | **Toolbar** | Scene title · **Player / GM** view · **⏮ Play round** (from the start) · **▶ / ⏸** (pauses *after* the current beat) · **⏭ Step** (one beat on; from the start if the round isn't playing) · **🔁 Loop** (replays the round when it ends) · speed **0.25× 0.5× 1× 2×** · **Reset** (back to the board before the round) |
-| **Scene list** | Grouped by kind: still scenes, single events, full rounds |
+| **Scene list** | Grouped by kind: still scenes, single events, full rounds; then **Captured** (this browser): rounds pasted from **📋 Copy round**, each with ⧉ (copy as a `.scene.ts` module, to keep it) and ✕ (remove); **＋ Captured round** opens a box to paste one into |
 | **Notes** | The scene's summary and its **Look for** list: what this scene is for, and what to judge it on |
-| **Looks** | One row per UX area (see Variants below): a dropdown to draw the board in another variant, and **⇆ Compare** to see every variant side by side. While comparing, it suggests scenes that show the area well |
+| **Follow one** | Pick a combatant to focus on: every other token and every log line that doesn't name them are dimmed. While a beat involves them, the others in that beat (their target, their attacker) stay lit |
+| **Looks** | One row per UX area (see Variants below): a dropdown to draw the board in another variant, and **⇆ Compare** to see every variant side by side. While comparing, it suggests scenes that show the area well, and **🔗 Link cameras** (on by default) makes panning or zooming one pane move them all |
 | **Beats** | Every playback beat of the scene's round, labelled "Tick 2 · Attacks" with what happens in it. Click one to replay the round straight to it (earlier beats are applied at once) and hold there, paused. Then you can Step or ▶ on from there |
 | **Board** | The real `CombatLayoutComponent`: tracker, round timeline, round banner, map viewport, action bar, combat log |
 
 ### Everything is in the URL
 
 ```
-/lab?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>
+/lab?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>&focus=<combatantId>
 ```
 
 - `scene`: a scene id. An unknown or missing id opens the first scene.
-- `view=gm`: see it as the GM. Leave it out for the player view.
+- `view=gm` / `view=player`: whose eyes. Left out: the scene's `defaultView` (player unless it says otherwise; a round
+  the GM captured opens as the GM).
 - `beat=<n>`: replay to beat *n* (0-based, as numbered in the beat list) and hold there, paused.
 - `speed`: 0.25, 0.5, 1 or 2.
 - `variant=elevation:plain`: draw an area in a variant other than its default. Separate several with commas. Unknown
   areas or variants are ignored.
 - `compare=elevation`: compare mode for that area (see below).
+- `focus=<combatantId>`: follow one combatant (dims the rest). Ignored if they're not in the scene.
 
 That means you can link to the exact moment something looks wrong ("`/lab?scene=preview-field&beat=4`"). An agent or a
 Playwright script can open the same view. `/preview` (the old sandbox) redirects to `?scene=preview-field`.
@@ -83,8 +86,9 @@ off, earlier feed lines and lock-ins).
 This is how a visual change goes from "this is hard to follow" to shipped.
 
 1. **Notice.** Something reads badly in a real game (Quick Battle) or in a scene.
-2. **Capture it as a scene.** If no scene shows the problem, write one, or ask an agent to ("Add an event scene where
-   the Bruiser Intercepts a shot meant for the Scout"). Keep it as small as shows the problem. The scene's
+2. **Capture it as a scene.** In a Quick Battle (dev build), press **📋 Copy round** right after the round that read
+   badly, then paste it into the lab with **＋ Captured round**. Or write a scene, or ask an agent to ("Add an event scene
+   where the Bruiser Intercepts a shot meant for the Scout"); keep it as small as shows the problem. The scene's
    `lookFor` list says what "better" means: "Can you tell who was hit, and by whom?"
 3. **Write the problem down** in `docs/design/UX_NOTES.md`, one entry per problem: what's wrong, the scene and beat
    that shows it (a `/lab` URL), what good would look like. Keep it to a few lines.
@@ -93,9 +97,9 @@ This is how a visual change goes from "this is hard to follow" to shipped.
    - adds each option as a **variant** of the area (see Variants below): current + A, B, C. Each one changes only the
      thing being explored and is labelled in a word or two ("contour lines", "hillshade", "stepped edges"), with a
      one-line description of its idea and trade-off;
-   - opens `?compare=<area>` in the area's scenes itself (Playwright screenshots) and fixes anything broken before
-     showing you;
-   - gives you the compare links (e.g. `/lab?scene=elevation&compare=elevation`) and the screenshots.
+   - runs the snapshot script on the area's scenes (`npm run lab:snapshot -- --compare <area>`), looks at the images
+     itself and fixes anything broken before showing you;
+   - gives you the compare links (e.g. `/lab?scene=elevation&compare=elevation`) and the contact sheet.
 5. **Pick.** Answer in a sentence: "B, but with A's cliff lines", or "none: try something bolder". Another round of
    options is cheap.
 6. **Lock it in.** The chosen variant becomes the default, the others are deleted (don't keep dead styles around), the
@@ -130,13 +134,43 @@ area's surface (the map with its action bar, or the combat log) and provides its
 (`ComparePaneComponent`), so it draws its own variant. All panes share the store and the playback, so Play, Step and
 the beat list drive every pane together. Each pane keeps its own camera. You pick by letter ("B").
 
-### Next
+## Snapshot script
 
-- **Snapshot script:** a Playwright script (`e2e/lab/`) that screenshots every scene × variant (at given beats) into
-  one labelled comparison image. An agent reads those images itself to check its work, and a picked look can become a
-  `toHaveScreenshot` regression test. Until then the agent takes the screenshots of compare mode by hand.
-- **📋 Copy round:** a dev-only Quick Battle button that saves the map, the board before the round and the
-  `ResolutionCompleted` payload as a new scene. Rounds from real games are the best test of whether a busy round reads
-  well.
-- **Focus on one actor:** dim everyone else on the board and in the log, to follow one combatant through a busy round.
-- **Linked cameras** across compare panes, if comparing zoomed-in details gets fiddly.
+`e2e/lab/snapshot.mjs` screenshots the lab and writes a contact sheet (`index.html`, each image labelled with its beat
+and linked back to the lab URL) next to the images. It needs the app running (`npm start` in `client/`; no API), and
+reads the scene list and areas from the lab page itself.
+
+```bash
+cd e2e
+npm run lab:snapshot                                                   # every scene, compared on every area, at its start and last beat
+npm run lab:snapshot -- --scenes elevation,preview-field --compare elevation --beats start,4
+npm run lab:snapshot -- --scenes preview-field --compare none --beats all --focus c2 --view gm
+```
+
+Options: `--base-url` (default `$E2E_BASE_URL` or `http://localhost:4200`), `--scenes`, `--compare <areas>|all|none`,
+`--variant` (with `--compare none`), `--beats start|last|all|<numbers>`, `--view`, `--focus`, `--camera fit|auto`
+(default `fit`: presses Fit before each shot so framing is the same every time), `--out` (default
+`lab-shots/<timestamp>`, git-ignored), `--size WxH` (default 1600x900). Each shot is only the board area (`.lab-board`).
+
+When a look has been picked, it can be pinned against regressions with a Playwright `toHaveScreenshot` test on the same
+lab URL. Screenshots differ between operating systems, though, so generate the baselines where CI runs.
+
+## 📋 Copy round
+
+In dev builds (`ng serve`), the Quick Battle panel has a **📋 Copy round** button. `RoundCaptureService` (started at
+app start in dev builds) remembers, for the last round this screen played: the encounter's combatant rows, the planning
+rows and board the round started from, the last 40 log lines and the `ResolutionCompleted` payload as this screen got
+it (a fogged player's copy stays fogged). The button copies that as a scene (JSON) to the clipboard, or downloads it
+where the browser won't allow the clipboard. In the lab, **＋ Captured round** takes the paste. Captured scenes live in
+this browser's `localStorage` (`sceneLab.captured`). To keep one in the repo, press its ⧉: that copies it as a
+`.scene.ts` module. Save it in `features/lab/scenes/` and list it in `scenes/index.ts`, then give it a real title,
+`summary` and `lookFor`. A monster added mid-round isn't in a captured scene's starting rows.
+
+## Focus on one actor and linked cameras
+
+**Focus** (`?focus=<id>`, **Follow one**) is `ReviewFocusService`: the grid dims tokens and the log dims event lines
+(by name) it says to. App-wide it's off; the lab sets it and clears it when you leave.
+
+**Linked cameras**: the lab provides a `CameraLinkService`. Every map viewport inside it shares the pan and zoom
+moves the user makes (buttons, drag, wheel, keys, centre on selected) with the others. Start framing and playback
+follow aren't shared, because every pane already does the same. Untick **🔗 Link cameras** to move panes on their own.

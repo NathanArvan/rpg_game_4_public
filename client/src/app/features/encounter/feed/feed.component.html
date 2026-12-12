@@ -5,7 +5,7 @@
   </h3>
   <div class="entries" #scroller (scroll)="onScroll()">
     <ng-container *ngIf="rows$ | async as rows">
-      <div *ngFor="let row of rows; trackBy: trackRow" class="entry entry-{{ row.kind }}">
+      <div *ngFor="let row of rows; trackBy: trackRow" class="entry entry-{{ row.kind }}" [class.review-dimmed]="isDimmed(row)">
         <span class="timestamp">{{ row.timestamp | date:'HH:mm:ss' }}</span>
         <span class="text"><span *ngFor="let seg of row.segments" [class]="seg.style ? 'seg-' + seg.style : null">{{ seg.text }}</span></span>
       </div>

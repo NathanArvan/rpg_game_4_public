@@ -6,6 +6,8 @@ import { FeedState } from '../../../state/feed/feed.state';
 import { MapCameraService } from '../../../core/services/map-camera.service';
 import { FOLLOW_STORAGE_KEY, MapViewportComponent } from './map-viewport.component';
 import { MAX_ZOOM, MIN_ZOOM, boardSize, fitCamera, isCellInView } from './camera';
+import { CameraLinkService } from '../../../core/ux/camera-link.service';
+import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 
 describe('MapViewportComponent (SPRINT_3M M2–M4)', () => {
   let fixture: ComponentFixture<MapViewportComponent>;
@@ -133,5 +135,41 @@ describe('MapViewportComponent (SPRINT_3M M2–M4)', () => {
     expect(viewport.follow()).toBeFalse();
     expect(localStorage.getItem(FOLLOW_STORAGE_KEY)).toBe('0');
     localStorage.removeItem(FOLLOW_STORAGE_KEY);
+  });
+
+  it('does not follow playback before the viewport is measured (a 0×0 view would frame the wrong cells)', fakeAsync(() => {
+    fixture = TestBed.createComponent(MapViewportComponent);
+    viewport = fixture.componentInstance;
+    (fixture.nativeElement as HTMLElement).style.display = 'none'; // never measured
+    fixture.componentRef.setInput('gridWidth', 48);
+    fixture.componentRef.setInput('gridHeight', 32);
+    const playback = TestBed.inject(ResolutionPlaybackService);
+    playback.playing.set(true);
+    playback.focusCells.set([{ x: 40, y: 30 }]);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    tick(1000);                                                  // the follow would ease over animation frames
+    expect(viewport.camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+    playback.playing.set(false);
+    playback.focusCells.set([]);
+  }));
+
+  describe('linked cameras (Scene Lab compare panes)', () => {
+    beforeEach(() => TestBed.configureTestingModule({ providers: [CameraLinkService] }));
+
+    it('moves every linked viewport when the user moves one, unless linking is off', () => {
+      create(48, 32);
+      const first = viewport;
+      create(48, 32);
+      const second = viewport;
+      first.zoomBy(1.25);
+      fixture.detectChanges();
+      expect(second.camera()).toEqual(first.camera());
+
+      TestBed.inject(CameraLinkService).enabled.set(false);
+      first.zoomBy(1.25);
+      fixture.detectChanges();
+      expect(second.camera()).not.toEqual(first.camera());
+    });
   });
 });
