@@ -1,0 +1,18 @@
+import { ELEVATION } from './elevation.scene';
+import { OPPORTUNITY_ATTACK } from './opportunity-attack.scene';
+import { PREVIEW_FIELD } from './preview-field.scene';
+import { LabScene } from './scene.model';
+
+/**
+ * Every Scene Lab scene, in menu order within its kind. To add one: write `<id>.scene.ts` next to these (copy the
+ * closest one) and list it here. See docs/design/SCENE_LAB.md.
+ */
+export const SCENES: readonly LabScene[] = [
+  ELEVATION,
+  OPPORTUNITY_ATTACK,
+  PREVIEW_FIELD,
+];
+
+export function sceneById(id: string | null | undefined): LabScene | undefined {
+  return SCENES.find(s => s.id === id);
+}

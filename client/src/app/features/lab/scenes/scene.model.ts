@@ -1,0 +1,53 @@
+import { CombatantDto, PlanningCombatantDto, ResolutionPayload } from '../../../contracts/hub-contracts.generated';
+import { MapDetails, Position } from '../../../state/map/map.state.model';
+
+/**
+ * What a scene is for (docs/design/SCENE_LAB.md):
+ * - `still`: a board with nothing happening (terrain, elevation, fog, ley points) — review how mechanics look.
+ * - `event`: one thing happening (an opportunity attack, a spell landing) — review one cue on its own.
+ * - `round`: a whole round with several actors — review how it reads when a lot happens at once.
+ */
+export type SceneKind = 'still' | 'event' | 'round';
+
+export const SCENE_KINDS: readonly { kind: SceneKind; label: string }[] = [
+  { kind: 'still', label: 'Still scenes' },
+  { kind: 'event', label: 'Single events' },
+  { kind: 'round', label: 'Full rounds' },
+];
+
+export interface SceneMap {
+  width: number;
+  height: number;
+  /** Terrain rows, heights, ley points…; terrain types default to the server's table. */
+  details?: MapDetails;
+}
+
+/**
+ * One Scene Lab scene: the board as a planning phase opens, and optionally a round to play back on it. Build everything
+ * with `testing/builders.ts`, so a contract that grows only needs a new default there.
+ */
+export interface LabScene {
+  /** URL id: `/lab?scene=<id>`. Lowercase, dashes. */
+  id: string;
+  title: string;
+  kind: SceneKind;
+  /** One or two sentences: what's on the board and what happens. */
+  summary: string;
+  /** What to review in this scene, shown beside it (and the questions a variant should answer). */
+  lookFor: string[];
+  map: SceneMap;
+  /** The `EncounterStarted` rows. */
+  combatants: CombatantDto[];
+  /** The `PlanningPhaseStarted` rows the scene opens on (round `roundNumber`). */
+  planning: PlanningCombatantDto[];
+  positions: Record<string, Position>;
+  roundNumber: number;
+  /** Earlier feed lines, oldest first. */
+  feed?: string[];
+  /** Names shown as already locked in. */
+  lockedIn?: string[];
+  /** The user ids the Player and GM views log in as. */
+  viewers: { player: string; gm: string };
+  /** The round to play back (its `newRoundNumber` is `roundNumber + 1`); none for a still scene. */
+  resolution?: ResolutionPayload;
+}

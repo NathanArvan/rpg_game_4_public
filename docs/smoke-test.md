@@ -91,7 +91,7 @@ Quick Battle can't show `callout` mode (its one user sees through every characte
 - **Ambush** battle: only the Knight, the Archer, the Skirmisher and whichever open goblins they see are on screen. Walk east along the path: at the hedge gaps a Hidden archer may shoot from hiding ("springs from hiding!", "(+2 ambush)"), or one of yours spots it at the end of a tick ("❗ SPOTTED", "Archer spots Goblin Archer! (d20 … + 3 = …)", or "(right next to it)" when adjacent) and it fades in. The ogre behind the south hedge Charges whoever comes within 6 through the gap.
 - **GM (two browsers):** tick **🫥 Hidden** when adding a monster, keep **Fog of war** on, and start: the GM sees the monster translucent with its chip; the player isn't sent it, even inside their vision, and planning against it is refused ("Unknown target.").
 
-For UI-only work with no server at all, use `http://localhost:4200/preview` (`EncounterPreviewComponent`), which seeds mock state and lets you toggle GM/player and planning/resolving.
+For UI-only work with no server at all, use the Scene Lab, `http://localhost:4200/lab` (`docs/design/SCENE_LAB.md`): hand-written scenes on the real combat layout, viewed as a player or the GM, with their rounds played back under pause / step / speed controls. (`/preview` redirects to its kitchen-sink scene.)
 
 ## Known gaps
 

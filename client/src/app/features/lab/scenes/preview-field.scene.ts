@@ -1,18 +1,17 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
-import { Store } from '@ngxs/store';
-import { CombatLayoutComponent } from '../../combat-layout/combat-layout.component';
-import { EncounterStarted, PlanningPhaseStarted, ClearEncounter, PlayerLockedIn } from '../../../../state/encounter/encounter.actions';
-import { MapInitialized } from '../../../../state/map/map.actions';
-import { AddFeedBatch, ClearFeed } from '../../../../state/feed/feed.actions';
-import { ResolutionPlaybackService } from '../../../../core/services/resolution-playback.service';
-import { AbilityDto, ActiveConditionDto, AttackResult, CombatantDto, PlanningCombatantDto, QueuedActionDto, ResolutionPayload } from '../../../../contracts/hub-contracts.generated';
+import { AbilityDto, ActiveConditionDto, CombatantDto, PlanningCombatantDto, ResolutionPayload } from '../../../contracts/hub-contracts.generated';
 import {
-  makeAbility, makeActiveCondition, makeAttack, makeCombatantDto, makePayload, makePlanningCombatant, makeEffect, makeMove, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick,
+  makeAbility, makeActiveCondition, makeCombatantDto, makePayload, makeReaction, makeRoll, makeTick,
   makePreparedAbility, makeUnusedReaction, makeWatching, makeLeyAffinity, makeLeyPoint,
-} from '../../../../testing/builders';
+} from '../../../testing/builders';
+import { LabScene } from './scene.model';
+import { planningRowsFor, scriptFor } from './scene-helpers';
 
-const ENCOUNTER_ID = 'preview-encounter-1';
+/*
+ * The old /preview page's board, as a scene: a 40×30 field with a hut, a wall, ley points, a hill and a mesa, four
+ * combatants with loadouts and conditions, and a three-tick round with a wasted attack, an unused Brace and an
+ * opportunity attack.
+ */
+
 const USER_PLAYER = 'user-player-1';
 const USER_MONSTER = 'user-gm';
 
@@ -83,8 +82,8 @@ const COMBATANTS_DTO: CombatantDto[] = [
   makeCombatantDto({ id: 'c4', userId: USER_MONSTER, characterName: 'Goblin 2', currentHp: 17, maxHp: 20, combatantType: 'monster', isAiControlled: false, profileId: 'brute', profileName: 'Brute', movementRange: 4, maxAp: 4 }),
 ].map(c => ({ ...c, abilities: ABILITIES[c.id] ?? [] }));
 
-const PLANNING_COMBATANTS: PlanningCombatantDto[] = COMBATANTS_DTO.map(({ characterId, ...c }) =>
-  makePlanningCombatant({ ...c, cooldowns: COOLDOWNS[c.id] ?? {}, conditions: CONDITIONS[c.id] ?? [], ...BUDGETS[c.id] }));
+const PLANNING_COMBATANTS: PlanningCombatantDto[] = planningRowsFor(COMBATANTS_DTO, Object.fromEntries(COMBATANTS_DTO.map(c =>
+  [c.id, { cooldowns: COOLDOWNS[c.id] ?? {}, conditions: CONDITIONS[c.id] ?? [], ...BUDGETS[c.id] }])));
 
 const NAMES: Record<string, string> = Object.fromEntries(COMBATANTS_DTO.map(c => [c.id, c.characterName]));
 
@@ -143,13 +142,7 @@ const MOCK_FEED = [
   'Goblin 1 shoots at Isolde Blade for 2 damage (HP: 6 → 4)',
 ];
 
-const queue = (id: string, maxAp: number, ...actions: Partial<QueuedActionDto>[]) =>
-  makeQueue({ combatantId: id, combatantName: NAMES[id], maxAp, actions: actions.map(a => makeQueuedAction(a)) });
-const walk = (id: string, ...cells: [number, number][]) =>
-  makeMove({ combatantId: id, combatantName: NAMES[id], path: cells.map(([x, y]) => ({ x, y })) });
-const strike = (attackerId: string, targetId: string, a: Partial<AttackResult>) =>
-  makeAttack({ attackerId, attackerName: NAMES[attackerId], targetId, targetName: NAMES[targetId], ...a });
-const defends = (id: string) => makeEffect({ combatantId: id, effectType: 'defend', description: `${NAMES[id]} defends` });
+const { queue, walk, strike, defends } = scriptFor(COMBATANTS_DTO);
 
 /**
  * A three-tick round (3B.2 queues): action i of every queue resolves in tick i.
@@ -210,58 +203,24 @@ const MOCK_RESOLUTION: ResolutionPayload = makePayload({
   ],
 });
 
-@Component({
-  selector: 'app-encounter-preview',
-  standalone: true,
-  imports: [CommonModule, CombatLayoutComponent],
-  templateUrl: './encounter-preview.component.html',
-  styleUrl: './encounter-preview.component.scss',
-})
-export class EncounterPreviewComponent implements OnInit {
-  isGm = false;
-  phase: 'planning' | 'resolving' = 'planning';
-
-  readonly myUserIdPlayer = USER_PLAYER;
-  readonly myUserIdGm = USER_MONSTER;
-
-  get myUserId(): string {
-    return this.isGm ? this.myUserIdGm : this.myUserIdPlayer;
-  }
-
-  constructor(private store: Store, private playback: ResolutionPlaybackService) {}
-
-  ngOnInit(): void {
-    this.seedState();
-  }
-
-  toggleRole(): void {
-    this.isGm = !this.isGm;
-  }
-
-  setPhase(phase: 'planning' | 'resolving'): void {
-    this.phase = phase;
-    this.playback.reset();
-    if (phase === 'planning') {
-      this.store.dispatch(new PlanningPhaseStarted(4, 300, PLANNING_COMBATANTS));
-    } else {
-      this.playback.receiveResolution(MOCK_RESOLUTION);
-    }
-  }
-
-  reset(): void {
-    this.phase = 'planning';
-    this.store.dispatch(new ClearEncounter());
-    this.store.dispatch(new ClearFeed());
-    setTimeout(() => this.seedState(), 0);
-  }
-
-  private seedState(): void {
-    this.store.dispatch(new EncounterStarted(ENCOUNTER_ID, COMBATANTS_DTO));
-    // A map bigger than the screen, to try the camera (SPRINT_3M PR 1).
-    this.store.dispatch(new MapInitialized(ENCOUNTER_ID, MOCK_MAP_WIDTH, MOCK_MAP_HEIGHT, MOCK_POSITIONS,
-      { mapId: 'preview', mapName: 'Preview Field', terrain: MOCK_TERRAIN, leyPoints: MOCK_LEY_POINTS, heights: MOCK_HEIGHTS }));
-    this.store.dispatch(new PlanningPhaseStarted(4, 300, PLANNING_COMBATANTS));
-    this.store.dispatch(new AddFeedBatch(MOCK_FEED));
-    this.store.dispatch(new PlayerLockedIn('Isolde Blade'));
-  }
-}
+export const PREVIEW_FIELD: LabScene = {
+  id: 'preview-field',
+  title: 'Preview Field (kitchen sink)',
+  kind: 'round',
+  summary: 'The old /preview board: walls, ley points, a hill and a mesa, four combatants with loadouts and conditions, and a ' +
+    'three-tick round with a wasted attack, an unused Brace and an opportunity attack.',
+  lookFor: [
+    'Can you tell, tick by tick, who acted on whom?',
+    'Does the feed line up with what the board is showing at that moment?',
+    'Condition chips, cooldowns and budgets in the tracker and the action bar.',
+  ],
+  map: { width: MOCK_MAP_WIDTH, height: MOCK_MAP_HEIGHT, details: { terrain: MOCK_TERRAIN, leyPoints: MOCK_LEY_POINTS, heights: MOCK_HEIGHTS } },
+  combatants: COMBATANTS_DTO,
+  planning: PLANNING_COMBATANTS,
+  positions: MOCK_POSITIONS,
+  roundNumber: 3,
+  feed: MOCK_FEED,
+  lockedIn: ['Isolde Blade'],
+  viewers: { player: USER_PLAYER, gm: USER_MONSTER },
+  resolution: MOCK_RESOLUTION,
+};

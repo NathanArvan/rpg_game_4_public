@@ -1,0 +1,83 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { provideStore, Store } from '@ngxs/store';
+import { GameHubService } from '../../../core/services/game-hub.service';
+import { AuthService } from '../../../core/services/auth.service';
+import { QuickBattleService } from '../../../core/services/quick-battle.service';
+import { SceneLabComponent } from './scene-lab.component';
+import { EncounterState } from '../../../state/encounter/encounter.state';
+import { MapState } from '../../../state/map/map.state';
+import { FeedState } from '../../../state/feed/feed.state';
+import { SessionState } from '../../../state/session/session.state';
+import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
+import { SCENES } from '../scenes';
+
+describe('SceneLabComponent', () => {
+  let fixture: ComponentFixture<SceneLabComponent>;
+  let store: Store;
+  let router: Router;
+  let playback: ResolutionPlaybackService;
+
+  const open = async (url: string) => {
+    await router.navigateByUrl(url);
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [SceneLabComponent],
+      providers: [
+        provideRouter([{ path: 'lab', component: SceneLabComponent }]),
+        provideStore([EncounterState, MapState, FeedState, SessionState]),
+        { provide: GameHubService, useValue: jasmine.createSpyObj('GameHubService', ['planAction', 'lockIn', 'forceResolve', 'planEnemyAction', 'lockInEnemies']) },
+        { provide: AuthService, useValue: { getUserId: () => 'lab-player' } },
+        { provide: QuickBattleService, useValue: jasmine.createSpyObj('QuickBattleService', ['start', 'leave']) },
+      ],
+    }).compileComponents();
+    router = TestBed.inject(Router);
+    store = TestBed.inject(Store);
+    playback = TestBed.inject(ResolutionPlaybackService);
+    fixture = TestBed.createComponent(SceneLabComponent);
+  });
+
+  afterEach(() => fixture.destroy());
+
+  it('opens the scene named in the URL on the real board', async () => {
+    await open('/lab?scene=opportunity-attack');
+    expect(fixture.componentInstance.scene().id).toBe('opportunity-attack');
+    expect(store.selectSnapshot(MapState.positions)['hero']).toEqual({ x: 3, y: 2 });
+    expect(store.selectSnapshot(EncounterState.combatants).map(c => c.id)).toEqual(['hero', 'goblin']);
+  });
+
+  it('falls back to the first scene for an unknown id', async () => {
+    await open('/lab?scene=nope');
+    expect(fixture.componentInstance.scene().id).toBe(SCENES[0].id);
+  });
+
+  it('views as the GM with view=gm', async () => {
+    await open('/lab?scene=opportunity-attack&view=gm');
+    expect(fixture.componentInstance.isGm()).toBeTrue();
+    expect(fixture.componentInstance.myUserId()).toBe('lab-gm');
+  });
+
+  it('lists the beats and holds on the one in the URL', async () => {
+    await open('/lab?scene=opportunity-attack');
+    const lab = fixture.componentInstance;
+    const hit = lab.beats().findIndex(b => b.detail.includes('opportunity attack'));
+    expect(hit).toBeGreaterThanOrEqual(0);
+
+    await open(`/lab?scene=opportunity-attack&beat=${hit}`);
+    expect(playback.paused()).toBeTrue();
+    expect(lab.currentBeat()).toBe(hit);
+    expect(playback.hpOf(store.selectSnapshot(EncounterState.combatants).find(c => c.id === 'hero')!)).toBe(11);
+  });
+
+  it('sets the playback speed from the URL, and puts the playback service back on leaving', async () => {
+    await open('/lab?scene=opportunity-attack&speed=0.5');
+    expect(playback.speed()).toBe(0.5);
+    fixture.destroy();
+    expect(playback.speed()).toBe(1);
+    expect(playback.paused()).toBeFalse();
+  });
+});

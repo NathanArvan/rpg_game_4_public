@@ -1,0 +1,75 @@
+<div class="lab">
+  <header class="lab-toolbar">
+    <span class="lab-label">SCENE LAB</span>
+    <span class="scene-title" data-testid="lab-scene-title">{{ scene().title }}</span>
+
+    <div class="toolbar-group" role="group" aria-label="View as">
+      <button (click)="setView('player')" [class.active]="view() === 'player'">Player</button>
+      <button (click)="setView('gm')" [class.active]="view() === 'gm'">GM</button>
+    </div>
+
+    @if (scene().resolution) {
+      <div class="toolbar-group" role="group" aria-label="Playback">
+        <button (click)="playRound()" title="Play the round from the start" data-testid="lab-play">⏮ Play round</button>
+        <button (click)="togglePause()" [title]="playback.playing() && !playback.paused() ? 'Pause after this beat' : 'Play'" data-testid="lab-pause">
+          {{ playback.playing() && !playback.paused() ? '⏸' : '▶' }}
+        </button>
+        <button (click)="step()" title="One beat on" data-testid="lab-step">⏭ Step</button>
+        <button (click)="toggleLoop()" [class.active]="loop()" title="Replay the round when it ends">🔁 Loop</button>
+      </div>
+
+      <div class="toolbar-group" role="group" aria-label="Speed">
+        @for (s of speeds; track s) {
+          <button (click)="setSpeed(s)" [class.active]="playback.speed() === s">{{ s }}×</button>
+        }
+      </div>
+    }
+
+    <button class="reset-btn" (click)="resetScene()" title="Back to the board before the round">Reset</button>
+  </header>
+
+  <aside class="lab-side">
+    <nav class="scene-list" aria-label="Scenes">
+      @for (group of scenesByKind; track group.kind) {
+        @if (group.scenes.length) {
+          <h3>{{ group.label }}</h3>
+          <ul>
+            @for (s of group.scenes; track s.id) {
+              <li>
+                <button (click)="selectScene(s.id)" [class.active]="s.id === scene().id" [attr.data-testid]="'lab-scene-' + s.id">{{ s.title }}</button>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </nav>
+
+    <section class="scene-notes">
+      <p class="summary">{{ scene().summary }}</p>
+      <h4>Look for</h4>
+      <ul>
+        @for (item of scene().lookFor; track item) { <li>{{ item }}</li> }
+      </ul>
+    </section>
+
+    @if (beats().length) {
+      <section class="beat-list">
+        <h4>Beats <span class="hint">click to hold on one</span></h4>
+        <ol>
+          @for (b of beats(); track b.index) {
+            <li>
+              <button (click)="goToBeat(b.index)" [class.current]="b.index === currentBeat()" [attr.data-testid]="'lab-beat-' + b.index">
+                <span class="beat-heading">{{ b.index }} · {{ b.heading }}</span>
+                @if (b.detail) { <span class="beat-detail">{{ b.detail }}</span> }
+              </button>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  </aside>
+
+  <main class="lab-board">
+    <app-combat-layout [isGm]="isGm()" [joinCode]="'LAB'" [myUserId]="myUserId()"></app-combat-layout>
+  </main>
+</div>
