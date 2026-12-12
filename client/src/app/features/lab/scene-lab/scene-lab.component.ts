@@ -11,6 +11,9 @@ import { SCENES, sceneById } from '../scenes';
 import { LabScene, SCENE_KINDS } from '../scenes/scene.model';
 import { sceneSeedActions } from '../scene-seed';
 import { describeBeat } from '../beat-label';
+import { ComparePaneComponent } from '../compare-pane/compare-pane.component';
+import { UxVariantsService } from '../../../core/ux/ux-variants.service';
+import { UX_AREAS, UxArea, formatVariantParam, parseVariantParam, uxArea } from '../../../core/ux/ux-areas';
 
 export type LabView = 'player' | 'gm';
 export const LAB_SPEEDS = [0.25, 0.5, 1, 2] as const;
@@ -18,12 +21,15 @@ export const LAB_SPEEDS = [0.25, 0.5, 1, 2] as const;
 /**
  * The Scene Lab (`/lab`, docs/design/SCENE_LAB.md): puts a hand-written scene on the real combat layout and plays its
  * round back with review controls (pause, step, speed, loop, jump to a beat). Everything you'd want to link to lives in
- * the URL: `?scene=<id>&view=player|gm&beat=<n>&speed=<x>`.
+ * the URL: `?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>`.
+ *
+ * UX variants (`core/ux/ux-areas.ts`): `variant` draws the board in other variants; `compare` swaps the board for one
+ * pane per variant of an area, side by side, all showing the same scene and playback.
  */
 @Component({
   selector: 'app-scene-lab',
   standalone: true,
-  imports: [CombatLayoutComponent],
+  imports: [CombatLayoutComponent, ComparePaneComponent],
   templateUrl: './scene-lab.component.html',
   styleUrl: './scene-lab.component.scss',
 })
@@ -33,6 +39,8 @@ export class SceneLabComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   readonly playback = inject(ResolutionPlaybackService);
+  readonly variants = inject(UxVariantsService);
+  readonly areas = UX_AREAS;
 
   readonly kinds = SCENE_KINDS;
   readonly speeds = LAB_SPEEDS;
@@ -41,6 +49,15 @@ export class SceneLabComponent implements OnInit, OnDestroy {
   readonly scene = signal<LabScene>(SCENES[0]);
   readonly view = signal<LabView>('player');
   readonly loop = signal(false);
+  /** The area being compared, or null for the normal board. */
+  readonly compareArea = signal<UxArea | null>(null);
+  /** Compare panes: one per variant, lettered, the default first. */
+  readonly panes = computed(() => (this.compareArea()?.variants ?? []).map((v, i) => ({ id: v.id, letter: String.fromCharCode(65 + i) })));
+  /** Columns for the compare grid: side by side up to three, then rows. */
+  readonly compareColumns = computed(() => {
+    const n = this.panes().length;
+    return n <= 3 ? n : n === 4 ? 2 : 3;
+  });
   /** Set once this page starts a playback, so the loop doesn't fire on a playback it didn't start. */
   private readonly started = signal(false);
 
@@ -77,6 +94,7 @@ export class SceneLabComponent implements OnInit, OnDestroy {
     this.playback.resume();
     this.playback.setSpeed(1);
     this.playback.reset();
+    this.variants.reset();
     this.store.dispatch([new ClearEncounter(), new ClearFeed()]);
   }
 
@@ -90,6 +108,16 @@ export class SceneLabComponent implements OnInit, OnDestroy {
 
   setSpeed(speed: number): void {
     this.navigate({ speed: speed === 1 ? null : speed });
+  }
+
+  /** Draws the board with this variant of an area. */
+  setVariant(areaId: string, variantId: string): void {
+    this.navigate({ variant: formatVariantParam({ ...this.variants.all(), [areaId]: variantId }) });
+  }
+
+  /** Shows every variant of an area side by side (null: back to the board). */
+  compare(areaId: string | null): void {
+    this.navigate({ compare: areaId });
   }
 
   toggleLoop(): void {
@@ -135,6 +163,8 @@ export class SceneLabComponent implements OnInit, OnDestroy {
     const scene = sceneById(p.get('scene')) ?? SCENES[0];
     const sceneChanged = !this.seeded || scene.id !== this.scene().id;
     this.view.set(p.get('view') === 'gm' ? 'gm' : 'player');
+    this.variants.setAll(parseVariantParam(p.get('variant')));
+    this.compareArea.set(uxArea(p.get('compare')) ?? null);
     const speed = Number(p.get('speed'));
     this.playback.setSpeed(LAB_SPEEDS.includes(speed as never) ? speed : 1);
 

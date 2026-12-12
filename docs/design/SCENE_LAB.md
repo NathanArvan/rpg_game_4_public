@@ -20,19 +20,23 @@ We use it instead of Figma or Storybook (decided 2026-12-12):
 | **Toolbar** | Scene title · **Player / GM** view · **⏮ Play round** (from the start) · **▶ / ⏸** (pauses *after* the current beat) · **⏭ Step** (one beat on; from the start if the round isn't playing) · **🔁 Loop** (replays the round when it ends) · speed **0.25× 0.5× 1× 2×** · **Reset** (back to the board before the round) |
 | **Scene list** | Grouped by kind: still scenes, single events, full rounds |
 | **Notes** | The scene's summary and its **Look for** list: what this scene is for, and what to judge it on |
+| **Looks** | One row per UX area (see Variants below): a dropdown to draw the board in another variant, and **⇆ Compare** to see every variant side by side. While comparing, it suggests scenes that show the area well |
 | **Beats** | Every playback beat of the scene's round, labelled "Tick 2 · Attacks" with what happens in it. Click one to replay the round straight to it (earlier beats are applied at once) and hold there, paused. Then you can Step or ▶ on from there |
 | **Board** | The real `CombatLayoutComponent`: tracker, round timeline, round banner, map viewport, action bar, combat log |
 
 ### Everything is in the URL
 
 ```
-/lab?scene=<id>&view=player|gm&beat=<n>&speed=<x>
+/lab?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>
 ```
 
 - `scene`: a scene id. An unknown or missing id opens the first scene.
 - `view=gm`: see it as the GM. Leave it out for the player view.
 - `beat=<n>`: replay to beat *n* (0-based, as numbered in the beat list) and hold there, paused.
 - `speed`: 0.25, 0.5, 1 or 2.
+- `variant=elevation:plain`: draw an area in a variant other than its default. Separate several with commas. Unknown
+  areas or variants are ignored.
+- `compare=elevation`: compare mode for that area (see below).
 
 That means you can link to the exact moment something looks wrong ("`/lab?scene=preview-field&beat=4`"). An agent or a
 Playwright script can open the same view. `/preview` (the old sandbox) redirects to `?scene=preview-field`.
@@ -84,32 +88,55 @@ This is how a visual change goes from "this is hard to follow" to shipped.
    `lookFor` list says what "better" means: "Can you tell who was hit, and by whom?"
 3. **Write the problem down** in `docs/design/UX_NOTES.md`, one entry per problem: what's wrong, the scene and beat
    that shows it (a `/lab` URL), what good would look like. Keep it to a few lines.
-4. **Ask for options.** For example: *"Come up with three new ways to show elevation. Show them in the elevation and
-   preview-field scenes and let me compare them."* The agent:
-   - builds each option as a **variant**: a named alternative next to the current look (current + A, B, C). Each one
-     changes only the thing being explored and is labelled in a word or two ("contour lines", "hillshade", "stepped
-     edges");
-   - looks at every variant in the named scenes itself (screenshots via Playwright) and fixes anything broken before
+4. **Ask for options.** For example: *"Come up with three new ways to show elevation and let me compare them."* The
+   agent:
+   - adds each option as a **variant** of the area (see Variants below): current + A, B, C. Each one changes only the
+     thing being explored and is labelled in a word or two ("contour lines", "hillshade", "stepped edges"), with a
+     one-line description of its idea and trade-off;
+   - opens `?compare=<area>` in the area's scenes itself (Playwright screenshots) and fixes anything broken before
      showing you;
-   - shows you the options side by side, each with one line on its idea and its trade-off.
+   - gives you the compare links (e.g. `/lab?scene=elevation&compare=elevation`) and the screenshots.
 5. **Pick.** Answer in a sentence: "B, but with A's cliff lines", or "none: try something bolder". Another round of
    options is cheap.
 6. **Lock it in.** The chosen variant becomes the default, the others are deleted (don't keep dead styles around), the
    `UX_NOTES.md` entry is closed with what was chosen and why, and the scene stays as the reference for that look.
+   Keep the "current" baseline variants that still help in later comparisons (like elevation's `plain`), and delete
+   the rest.
 
-### Variants, compare mode and screenshots (next)
+## Variants and compare mode
 
-These pieces of the loop aren't built yet. Until they are, an agent showing options puts each variant behind a
-temporary switch and screenshots each one in turn. The plan:
+**Areas and variants.** Each part of the battle screen whose look we explore is an **area** with named **variants**,
+listed in `client/src/app/core/ux/ux-areas.ts` (`UX_AREAS`). Each area has an id, a name, a description, the
+**surface** it changes (`map` or `feed`), its `defaultVariant` (what the app ships with, listed first), its variants
+(id, name, one-line idea) and the `scenes` that show it well. `UxVariantsService` says which variant to draw. App-wide
+that's always the defaults; the lab sets it from `?variant=`, and puts the defaults back when you leave.
 
-- **Variant registry:** each area that gets explored (elevation first, then feed layout, playback pacing, reaction
-  cues) becomes a small record of named renderers / styles, e.g. `ELEVATION_STYLES = { chevrons, contour, hillshade, … }`,
-  with the default named in one place. Picked in the lab with `?variant=elevation:contour`.
-- **Compare mode:** `?compare=elevation` shows the same scene once per variant, side by side and labelled.
-- **Snapshot script:** a Playwright script (`e2e/lab/`) that screenshots every scene × variant (at given beats) into one
-  labelled comparison image. An agent reads those images itself to check its work, and a picked look can become a
-  `toHaveScreenshot` regression test.
+The code that draws an area asks the service for its variant and looks up the matching implementation:
+
+| Area | Variants | Implemented in |
+|---|---|---|
+| `elevation` | `chevrons` (default), `plain` (shading and cliffs, no slope marks: a baseline) | `ELEVATION_STYLES` in `features/encounter/map-viewport/elevation-styles.ts`: each style draws the height `shade` (over the terrain) and the `edges` (after the walls); `map-viewport` passes the chosen id to `drawMap` |
+
+`ux-areas.spec.ts` checks that every area's variant ids match its implementations, and that its scenes exist.
+
+**Adding a variant:** add `{ id, name, description }` to the area in `UX_AREAS`, then implement it under the same id
+(for elevation, a new entry in `ELEVATION_STYLES`). **A new area:** add it to `UX_AREAS` and read
+`inject(UxVariantsService).variant('<area>')` where it's drawn. Read it inside the component's reactive code (a
+`computed`, an `effect` or the template), so switching variants redraws.
+
+**Compare mode** (`?compare=<area>`, or **⇆ Compare** in Looks) swaps the board for one pane per variant, side by
+side (up to three in a row), lettered **A, B, C…** with the default first and tagged "current". Each pane shows the
+area's surface (the map with its action bar, or the combat log) and provides its own `UxVariantsService`
+(`ComparePaneComponent`), so it draws its own variant. All panes share the store and the playback, so Play, Step and
+the beat list drive every pane together. Each pane keeps its own camera. You pick by letter ("B").
+
+### Next
+
+- **Snapshot script:** a Playwright script (`e2e/lab/`) that screenshots every scene × variant (at given beats) into
+  one labelled comparison image. An agent reads those images itself to check its work, and a picked look can become a
+  `toHaveScreenshot` regression test. Until then the agent takes the screenshots of compare mode by hand.
 - **📋 Copy round:** a dev-only Quick Battle button that saves the map, the board before the round and the
   `ResolutionCompleted` payload as a new scene. Rounds from real games are the best test of whether a busy round reads
   well.
 - **Focus on one actor:** dim everyone else on the board and in the log, to follow one combatant through a busy round.
+- **Linked cameras** across compare panes, if comparing zoomed-in details gets fiddly.

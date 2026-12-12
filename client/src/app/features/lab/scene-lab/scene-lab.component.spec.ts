@@ -11,6 +11,7 @@ import { FeedState } from '../../../state/feed/feed.state';
 import { SessionState } from '../../../state/session/session.state';
 import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { SCENES } from '../scenes';
+import { UxVariantsService } from '../../../core/ux/ux-variants.service';
 
 describe('SceneLabComponent', () => {
   let fixture: ComponentFixture<SceneLabComponent>;
@@ -79,5 +80,29 @@ describe('SceneLabComponent', () => {
     fixture.destroy();
     expect(playback.speed()).toBe(1);
     expect(playback.paused()).toBeFalse();
+  });
+
+  it('draws the variants named in the URL, and puts the defaults back on leaving', async () => {
+    const variants = TestBed.inject(UxVariantsService);
+    await open('/lab?scene=elevation&variant=elevation:plain');
+    expect(variants.variant('elevation')).toBe('plain');
+    fixture.destroy();
+    expect(variants.variant('elevation')).toBe('chevrons');
+  });
+
+  it('compares an area: one lettered pane per variant, the default first, instead of the board', async () => {
+    await open('/lab?scene=elevation&compare=elevation');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-combat-layout')).toBeNull();
+    const panes = Array.from(el.querySelectorAll('app-compare-pane'));
+    expect(panes.map(p => p.querySelector('.letter')!.textContent)).toEqual(['A', 'B']);
+    expect(panes[0].textContent).toContain('current');
+    expect(el.querySelectorAll('app-compare-pane app-grid').length).toBe(2);
+  });
+
+  it('ignores an unknown compare area', async () => {
+    await open('/lab?scene=elevation&compare=nope');
+    expect(fixture.componentInstance.compareArea()).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-combat-layout')).not.toBeNull();
   });
 });

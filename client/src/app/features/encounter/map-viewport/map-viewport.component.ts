@@ -12,6 +12,7 @@ import {
   Camera, DRAG_THRESHOLD_PX, Size, boardSize, cellCenter, centerOnPoint, clampPan, fitCamera, followTarget, isCellInView,
   lerpCamera, startCamera, zoomAround,
 } from './camera';
+import { UxVariantsService } from '../../../core/ux/ux-variants.service';
 import { DEFAULT_PALETTE, FOG_LEGEND_ENTRY, MapPalette, drawMap, readPalette, terrainLegend } from './map-render';
 import { TerrainInfo } from '../../../rules/pathfinder';
 import { EMPTY_LEY_FIELD, LeyField, LeyPointSpec } from '../../../rules/ley-field';
@@ -89,6 +90,8 @@ export class MapViewportComponent implements AfterViewInit {
   @ViewChild('canvas', { static: true }) private canvasRef!: ElementRef<HTMLCanvasElement>;
 
   private readonly playback = inject(ResolutionPlaybackService);
+  /** UX variants to draw (the Scene Lab's compare panes provide their own). */
+  private readonly variants = inject(UxVariantsService);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -149,6 +152,7 @@ export class MapViewportComponent implements AfterViewInit {
       this.heights();
       this.showHeights();
       this.lit();
+      this.variants.variant('elevation');
       untracked(() => this.scheduleDraw());
     });
 
@@ -382,7 +386,7 @@ export class MapViewportComponent implements AfterViewInit {
     if (!ctx) return;
     drawMap(ctx, {
       width: this.gridWidth(), height: this.gridHeight(), terrain: this.terrain(), ley: this.ley(), leyPoints: this.leyPoints(),
-      heights: this.heights(), showHeights: this.showHeights(), lit: this.lit(),
+      heights: this.heights(), showHeights: this.showHeights(), lit: this.lit(), elevationStyle: this.variants.variant('elevation'),
     }, this.camera(), view, this.palette, ratio);
   }
 }

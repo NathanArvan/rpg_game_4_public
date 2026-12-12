@@ -1,0 +1,14 @@
+<section class="pane" [attr.data-testid]="'compare-pane-' + variantId()">
+  <header class="pane-header" [title]="variant()?.description ?? ''">
+    <span class="letter">{{ letter() }}</span>
+    <span class="name">{{ variant()?.name ?? variantId() }}</span>
+    @if (isDefault()) { <span class="current">current</span> }
+    <span class="description">{{ variant()?.description }}</span>
+  </header>
+  <div class="pane-body">
+    @switch (area().surface) {
+      @case ('feed') { <app-feed></app-feed> }
+      @default { <app-grid [joinCode]="'LAB'" [myUserId]="myUserId()" [isGm]="isGm()"></app-grid> }
+    }
+  </div>
+</section>

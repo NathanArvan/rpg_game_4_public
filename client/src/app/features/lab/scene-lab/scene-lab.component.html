@@ -52,6 +52,34 @@
       </ul>
     </section>
 
+    <section class="looks">
+      <h4>Looks <span class="hint">UX variants</span></h4>
+      @for (area of areas; track area.id) {
+        <div class="look" [title]="area.description">
+          <label [for]="'look-' + area.id">{{ area.name }}</label>
+          <select [id]="'look-' + area.id" [value]="variants.variant(area.id)" (change)="setVariant(area.id, $any($event.target).value)"
+                  [disabled]="compareArea()?.id === area.id" [attr.data-testid]="'lab-variant-' + area.id">
+            @for (v of area.variants; track v.id) {
+              <option [value]="v.id" [selected]="v.id === variants.variant(area.id)">{{ v.name }}{{ v.id === area.defaultVariant ? ' (current)' : '' }}</option>
+            }
+          </select>
+          @if (compareArea()?.id === area.id) {
+            <button (click)="compare(null)" class="active" [attr.data-testid]="'lab-compare-' + area.id">✕ Stop comparing</button>
+          } @else {
+            <button (click)="compare(area.id)" [attr.data-testid]="'lab-compare-' + area.id" title="Show every variant side by side">⇆ Compare</button>
+          }
+        </div>
+        @if (compareArea()?.id === area.id && area.scenes.length) {
+          <p class="look-scenes">
+            Good scenes for this:
+            @for (id of area.scenes; track id; let last = $last) {
+              <a href="" (click)="$event.preventDefault(); selectScene(id)">{{ id }}</a>{{ last ? '' : ', ' }}
+            }
+          </p>
+        }
+      }
+    </section>
+
     @if (beats().length) {
       <section class="beat-list">
         <h4>Beats <span class="hint">click to hold on one</span></h4>
@@ -70,6 +98,15 @@
   </aside>
 
   <main class="lab-board">
-    <app-combat-layout [isGm]="isGm()" [joinCode]="'LAB'" [myUserId]="myUserId()"></app-combat-layout>
+    @if (compareArea(); as area) {
+      <div class="compare-grid" [style.grid-template-columns]="'repeat(' + compareColumns() + ', minmax(0, 1fr))'" data-testid="lab-compare-grid">
+        @for (pane of panes(); track pane.id) {
+          <app-compare-pane [area]="area" [variantId]="pane.id" [letter]="pane.letter" [base]="variants.all()"
+                            [isGm]="isGm()" [myUserId]="myUserId()"></app-compare-pane>
+        }
+      </div>
+    } @else {
+      <app-combat-layout [isGm]="isGm()" [joinCode]="'LAB'" [myUserId]="myUserId()"></app-combat-layout>
+    }
   </main>
 </div>

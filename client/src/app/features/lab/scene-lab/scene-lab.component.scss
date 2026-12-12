@@ -140,6 +140,57 @@
   }
 }
 
+.looks {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid #ddd;
+
+  .hint {
+    font-weight: normal;
+    color: #888;
+  }
+}
+
+.look {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 4px 0;
+
+  label {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  select {
+    min-width: 0;
+    font: inherit;
+  }
+
+  button {
+    padding: 2px 8px;
+    border: 1px solid #2a9d8f;
+    border-radius: 4px;
+    background: #fff;
+    color: #2a9d8f;
+    cursor: pointer;
+    font-size: 12px;
+    white-space: nowrap;
+
+    &.active {
+      background: #2a9d8f;
+      color: #fff;
+    }
+  }
+}
+
+.look-scenes {
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: #555;
+}
+
 .beat-list {
   margin-top: 12px;
   padding-top: 8px;
@@ -176,4 +227,13 @@
   ::ng-deep .combat-layout {
     height: 100%;
   }
+}
+
+.compare-grid {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
 }
