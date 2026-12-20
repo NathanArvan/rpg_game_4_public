@@ -49,7 +49,7 @@ public class PlaybackEstimateTests
         {
             EndOfRound = [new BleedoutResultDto("c", "C", 1, false, "C is bleeding out")],
         };
-        Assert.Equal(Ms(Exchange + T.DefeatMs + T.BleedoutMs + T.IdleMs), PlaybackEstimate.For(payload));
+        Assert.Equal(Ms(Exchange + T.DefeatMs + Exchange + T.IdleMs), PlaybackEstimate.For(payload));  // the bleedout card is an exchange
     }
 
     [Fact]
@@ -65,13 +65,32 @@ public class PlaybackEstimateTests
     }
 
     [Fact]
-    public void AStepWithAReaction_IsHeldForIt()
+    public void AReactionMidMove_PlaysAsAnExchangeWhileTheWalkWaits()
     {
         var reaction = new ReactionResult("r", "R", "a", "A", "opportunity", null, null, 1, null, "R strikes A");
         var payload = Payload(Tick(0, movements: [Walk("a", 2)], reactions: [reaction]));
-        // Two steps of 300 ms (1200 / 2 = 600, capped), the first held for the reaction.
-        var movement = T.FramePauseMs + T.CameraMs + T.PathPreviewMs + 2 * 300 + (T.ReactionMs - 300);
-        Assert.Equal(Ms(movement + T.IdleMs), PlaybackEstimate.For(payload));
+        // Two steps of 300 ms (1200 / 2 = 600, capped), and the reaction's exchange.
+        var movement = T.FramePauseMs + T.CameraMs + T.PathPreviewMs + 2 * 300;
+        Assert.Equal(Ms(movement + Exchange + T.IdleMs), PlaybackEstimate.For(payload));
+    }
+
+    [Fact]
+    public void EffectsAndEndOfRound_GetACardEach_OneAbilitysConditionsTogether()
+    {
+        ConditionResult Mark(string target, string result = "applied", string? wasted = null) =>
+            new("k", "K", target, target.ToUpperInvariant(), "marked", "Marked", true, "mark", result, 1, wasted, "k marks");
+        var stabilize = new EffectResult("s", "stabilize", "S stabilizes D", "d", null);
+        var payload = Payload(Tick(0, conditions: [Mark("g"), Mark("h", "resisted"), Mark("x", "wasted", "missed")], effects: [stabilize])) with
+        {
+            Periodic =
+            [
+                new PeriodicResultDto("o", "O", "burning", "Burning", true, ["flame"], "damage", 3, 0, 7, "standing", false, "O burns"),
+                new PeriodicResultDto("o", "O", "regenerating", "Regenerating", false, [], "heal", 1, 0, 8, "standing", false, "O heals"),
+            ],
+            ExpiredConditions = [new ExpiredConditionDto("g", "G", "marked", "Marked", "G is no longer Marked")],
+        };
+        // Stabilize + one card for Mark (g and h; the missed x adds none), then one periodic card for O, the expiries card.
+        Assert.Equal(Ms(2 * Exchange + Exchange + T.ExpiryMs + T.IdleMs), PlaybackEstimate.For(payload));
     }
 
     private static TimeSpan Ms(int ms) => TimeSpan.FromMilliseconds(ms) + PlaybackEstimate.Margin;
@@ -80,8 +99,9 @@ public class PlaybackEstimateTests
 
     private static TickResult Tick(
         int index, IReadOnlyList<MovementResult>? movements = null, IReadOnlyList<AttackResult>? attacks = null,
-        IReadOnlyList<ReactionResult>? reactions = null) =>
-        new(index, movements ?? [], attacks ?? [], [], Reactions: reactions);
+        IReadOnlyList<ReactionResult>? reactions = null, IReadOnlyList<ConditionResult>? conditions = null,
+        IReadOnlyList<EffectResult>? effects = null) =>
+        new(index, movements ?? [], attacks ?? [], effects ?? [], Reactions: reactions, Conditions: conditions);
 
     /// <summary>A walk of <paramref name="steps"/> cells east from (0, 0).</summary>
     private static MovementResult Walk(string id, int steps)

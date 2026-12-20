@@ -1,5 +1,11 @@
-import { makeAttack, makeHeal, makeReaction, makeRoll } from '../../testing/builders';
-import { announceAttack, announceFalls, announceHeal, announceTrigger, announceWastedAbility, rollParts } from './announcement';
+import {
+  makeAttack, makeBleedout, makeCallOut, makeConditionResult, makeExpiredCondition, makeHeal, makeHide, makePeriodic, makeReaction,
+  makeRoll, makeSpotted,
+} from '../../testing/builders';
+import {
+  announceAttack, announceBleedout, announceCallOut, announceConditions, announceExpiries, announceFalls, announceHeal, announceHide,
+  announcePeriodic, announceReaction, announceSpotted, announceStabilize, announceTrigger, announceWastedAbility, rollParts,
+} from './announcement';
 
 describe('announcement (the centre card)', () => {
   const hit = (extra = {}) => makeAttack({
@@ -74,5 +80,52 @@ describe('announcement (the centre card)', () => {
     expect(announceFalls([{ name: 'Mira', downed: true }]).outcome).toBe('Mira goes down');
     expect(announceFalls([{ name: 'Mira', downed: true }, { name: 'Brakka', downed: true }]).outcome).toBe('Mira and Brakka go down');
     expect(announceFalls([{ name: 'A', downed: false }, { name: 'B', downed: true }, { name: 'C', downed: false }]).outcome).toBe('A, B and C fall');
+  });
+
+  describe('the rest of the round (reactions, effects, end of round)', () => {
+    it('reads a reaction mid-move as an attack under its name', () => {
+      const attack = makeAttack({ attackerName: 'Brute', targetName: 'Mira', hit: true, damage: 4, roll: makeRoll({ d20: 12, accuracy: 2, targetDodge: 11 }) });
+      expect(announceReaction(makeReaction({ kind: 'opportunity', attack })).title).toBe('Brute → Mira · Opportunity attack');
+      expect(announceReaction(makeReaction({ kind: 'prepared', abilityName: 'Brace', attack })).title).toBe('Brute → Mira · Brace');
+    });
+
+    it("puts one ability's conditions on one card: who, for how long, and who resisted", () => {
+      const mark = makeConditionResult({ sourceName: 'Kestrel', targetName: 'Goblin', conditionName: 'Marked', roundsLeft: 1 });
+      expect(announceConditions([mark], 'Mark')).toEqual({
+        title: 'Kestrel → Goblin · Mark', outcome: 'MARKED', detail: 'until end of next round', tone: 'debuff',
+      });
+      const cry = (target: string, result = 'applied') => makeConditionResult({
+        sourceId: 'z', sourceName: 'Zara', targetId: target, targetName: target, conditionName: 'Blessed', harmful: false, result,
+      });
+      expect(announceConditions([cry('Mira'), cry('Kestrel')], 'Battle Cry'))
+        .toEqual({ title: 'Zara · Battle Cry', outcome: 'BLESSED', detail: 'Mira, Kestrel until end of next round', tone: 'buff' });
+      expect(announceConditions([makeConditionResult({ targetName: 'Ogre', result: 'resisted' })]).outcome).toBe('RESISTED');
+      expect(announceConditions([makeConditionResult({ result: 'wasted', wastedReason: 'out_of_range' })]))
+        .toEqual(jasmine.objectContaining({ outcome: 'out of range', tone: 'wasted' }));
+    });
+
+    it('announces Stabilize, Call Out, Hide and a spot', () => {
+      expect(announceStabilize('Knight stabilizes Archer', null).outcome).toBe('STABILIZED');
+      expect(announceStabilize('Knight can\'t stabilize Archer', 'out_of_melee_reach').tone).toBe('wasted');
+      expect(announceCallOut(makeCallOut({ callerName: 'Kestrel' }))).toEqual({
+        title: 'Kestrel calls out', outcome: '📣 CALL OUT', detail: 'b at (3, 4)', tone: 'buff',
+      });
+      expect(announceHide(makeHide({ combatantName: 'Kestrel', success: true })).outcome).toBe('🫥 HIDDEN');
+      expect(announceHide(makeHide({ combatantName: 'Kestrel', success: false, seenByName: 'Goblin' })).detail).toBe('Goblin is watching');
+      expect(announceSpotted(makeSpotted({ spotterName: 'Goblin', hiddenName: 'Kestrel', automatic: false, roll: 13, perception: 3 })))
+        .toEqual({ title: 'Goblin spots Kestrel', outcome: '❗ SPOTTED', roll: 'd20 13 + 3 Perception = 16', vs: 'Spot 15', tone: 'hit' });
+      expect(announceSpotted(makeSpotted({ spotterId: null, spotterName: null, hiddenName: 'Kestrel' })).title).toBe('Kestrel is spotted');
+    });
+
+    it('nets periodic effects per combatant, and names bleedout and what wears off', () => {
+      const burn = makePeriodic({ combatantName: 'Ogre', amount: 3, newHp: 8 });
+      const regen = makePeriodic({ combatantName: 'Ogre', conditionName: 'Regenerating', kind: 'heal', amount: 1, newHp: 9 });
+      expect(announcePeriodic([burn, regen], 11)).toEqual({
+        title: 'Ogre · Burning, Regenerating', outcome: '-2 HP', detail: 'Burning -3 · Regenerating +1', tone: 'hit',
+      });
+      expect(announceBleedout(makeBleedout({ combatantName: 'Mira', roundsLeft: 1 })).detail).toBe('1 round left to stabilize or heal them');
+      expect(announceBleedout(makeBleedout({ combatantName: 'Mira', roundsLeft: 0, died: true })).outcome).toBe('BLED OUT');
+      expect(announceExpiries([makeExpiredCondition({ combatantName: 'Goblin', conditionName: 'Marked' })]).detail).toBe('Goblin: Marked');
+    });
   });
 });

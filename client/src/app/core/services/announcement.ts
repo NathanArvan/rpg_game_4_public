@@ -1,5 +1,12 @@
-import { AttackResult, AttackRollDto, HealResult, ReactionResult } from '../../contracts/hub-contracts.generated';
+import {
+  AttackResult, AttackRollDto, BleedoutResultDto, CallOutResult, ConditionResult, ExpiredConditionDto, HealResult, HideResult,
+  PeriodicResultDto, ReactionResult, SpottedResult,
+} from '../../contracts/hub-contracts.generated';
+import { describeDuration } from '../../features/encounter/condition-chips/condition-format';
 import { wastedLabel } from './playback-timeline';
+
+/** The d20 + Perception a spot check has to reach (RulesConfig.SpotDifficulty, 3C PR 4). */
+export const SPOT_DIFFICULTY = 15;
 
 /**
  * The centre-of-the-map card playback shows for one exchange (an attack, a heal, a reaction), before it lands and before
@@ -19,7 +26,7 @@ export interface Announcement {
   tone: AnnouncementTone;
 }
 
-export type AnnouncementTone = 'hit' | 'miss' | 'heal' | 'buff' | 'wasted' | 'fall';
+export type AnnouncementTone = 'hit' | 'miss' | 'heal' | 'buff' | 'debuff' | 'wasted' | 'fall';
 
 /** One named part of a roll or of damage: "+ 2 high ground". */
 export interface RollPart {
@@ -90,6 +97,108 @@ export function announceAttack(a: AttackResult, abilityName?: string): Announcem
   }
   if (a.interceptedFromId) card.detail += ' — intercepted';
   return card;
+}
+
+/**
+ * The card for a reaction during movement (3B.6): an opportunity attack or a prepared one (Brace, Overwatch) on a mover.
+ * Its attack reads like any other, under the reaction's name.
+ */
+export function announceReaction(r: ReactionResult): Announcement {
+  const name = r.kind === 'opportunity' ? 'Opportunity attack' : r.abilityName ?? r.abilityId ?? 'Reaction';
+  return r.attack ? announceAttack(r.attack, name) : announceTrigger(r);
+}
+
+/**
+ * The card for one ability's conditions (3B.4), every target at once: "Kestrel → Goblin 1 · Mark", MARKED, "until end of
+ * next round"; "Zara · Battle Cry", BLESSED, "Mira, Kestrel until end of next round"; resisted and wasted ones named after.
+ */
+export function announceConditions(results: readonly ConditionResult[], abilityName?: string): Announcement {
+  const first = results[0];
+  const targets = [...new Set(results.map(r => r.targetName))];
+  const source = first.sourceName ?? 'An unseen enemy';
+  const title = targets.length === 1 && first.targetId !== first.sourceId
+    ? `${source} → ${targets[0]}${abilityName ? ` · ${abilityName}` : ''}`
+    : `${source}${abilityName ? ` · ${abilityName}` : ''}`;
+  const landed = results.filter(r => r.result === 'applied' || r.result === 'refreshed');
+  const resisted = results.filter(r => r.result === 'resisted');
+  const wasted = results.filter(r => r.result !== 'applied' && r.result !== 'refreshed' && r.result !== 'resisted');
+  const notes = [
+    ...resisted.map(r => `${r.targetName} resists`),
+    ...wasted.map(r => `${r.targetName}: ${wastedLabel(r.wastedReason)}`),
+  ];
+  if (landed.length === 0) {
+    if (resisted.length > 0) return { title, outcome: 'RESISTED', detail: notes.join(' · '), tone: 'miss' };
+    return { title, outcome: wastedLabel(wasted[0]?.wastedReason ?? null), tone: 'wasted' };
+  }
+  const names = [...new Set(landed.map(r => r.conditionName))];
+  const who = [...new Set(landed.map(r => r.targetName))];
+  const when = describeDuration(Math.max(...landed.map(r => r.roundsLeft)));
+  const detail = [`${who.length > 1 || targets.length > 1 ? `${who.join(', ')} ` : ''}${when}`, ...notes].join(' · ');
+  return { title, outcome: names.map(n => n.toUpperCase()).join(' + '), detail, tone: landed.some(r => r.harmful) ? 'debuff' : 'buff' };
+}
+
+/** The card for Stabilize (3B.5), from its feed line ("Knight stabilizes Archer"). */
+export function announceStabilize(description: string, wastedReason: string | null): Announcement {
+  return wastedReason
+    ? { title: description, outcome: wastedLabel(wastedReason), tone: 'wasted' }
+    : { title: description, outcome: 'STABILIZED', detail: 'No longer bleeding out', tone: 'heal' };
+}
+
+/** The card for a Call Out (3C PR 3): who it reports, where. */
+export function announceCallOut(c: CallOutResult): Announcement {
+  const detail = c.reported.length > 0 ? c.reported.map(e => `${e.name} at (${e.position.x}, ${e.position.y})`).join(' · ') : 'No enemies in sight';
+  return { title: `${c.callerName} calls out`, outcome: '📣 CALL OUT', detail, tone: 'buff' };
+}
+
+/** The card for Hide (3C PR 4): hidden, or seen by an enemy who was watching. */
+export function announceHide(h: HideResult): Announcement {
+  const title = `${h.combatantName} · Hide`;
+  return h.success
+    ? { title, outcome: '🫥 HIDDEN', detail: 'Enemies lose sight of them', tone: 'buff' }
+    : { title, outcome: 'SEEN', detail: `${h.seenByName ?? 'An enemy'} is watching`, tone: 'wasted' };
+}
+
+/** The card for spotting a Hidden enemy (3C PR 4): next to them it's automatic, else d20 + Perception against 15. */
+export function announceSpotted(s: SpottedResult): Announcement {
+  const title = s.spotterName ? `${s.spotterName} spots ${s.hiddenName}` : `${s.hiddenName} is spotted`;
+  const card: Announcement = { title, outcome: '❗ SPOTTED', tone: 'hit' };
+  if (s.automatic) card.detail = 'Right next to them';
+  else if (s.roll !== null) {
+    card.roll = `d20 ${s.roll} + ${s.perception} Perception = ${s.roll + s.perception}`;
+    card.vs = `Spot ${SPOT_DIFFICULTY}`;
+  }
+  return card;
+}
+
+/**
+ * The card for one combatant's end-of-round periodic effects (3B.4): "Ogre · Burning", "-3 HP", "🔥 Burning 3"; several
+ * conditions are netted, as the rules do.
+ */
+export function announcePeriodic(entries: readonly PeriodicResultDto[], hpBefore: number | undefined): Announcement {
+  const first = entries[0];
+  const title = `${first.combatantName} · ${[...new Set(entries.map(e => e.conditionName))].join(', ')}`;
+  const last = entries[entries.length - 1];
+  const net = hpBefore !== undefined
+    ? last.newHp - hpBefore
+    : entries.reduce((sum, e) => sum + (e.kind === 'heal' ? e.amount : -e.amount), 0);
+  const outcome = net > 0 ? `+${net} HP` : net < 0 ? `${net} HP` : 'no change';
+  const detail = entries.map(e => `${e.conditionName} ${e.kind === 'heal' ? '+' : '-'}${e.amount}`).join(' · ');
+  return { title, outcome, detail, tone: net > 0 ? 'heal' : 'hit' };
+}
+
+/** The card for one combatant's bleedout step (3B.5): rounds left, or bled out. */
+export function announceBleedout(b: BleedoutResultDto): Announcement {
+  if (b.died) return { title: b.combatantName, outcome: 'BLED OUT', tone: 'fall' };
+  const left = b.roundsLeft === 1 ? '1 round left' : `${b.roundsLeft} rounds left`;
+  return { title: b.combatantName, outcome: 'BLEEDING OUT', detail: `${left} to stabilize or heal them`, tone: 'debuff' };
+}
+
+/** The card for the conditions that run out at the end of the round (3B.4), all at once. */
+export function announceExpiries(expired: readonly ExpiredConditionDto[]): Announcement {
+  return {
+    title: 'End of round', outcome: 'Wearing off', tone: 'buff',
+    detail: expired.map(x => `${x.combatantName}: ${x.conditionName}`).join(' · '),
+  };
 }
 
 /** The card for a heal: "Mira → Brakka · Mend", "+6 HP". */

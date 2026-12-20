@@ -10,8 +10,8 @@ test('Scene Lab: scenes, beats, compare mode and focus', async ({ page }) => {
   await expect(page).toHaveURL(/\/lab\?scene=preview-field/);
   await expect(page.getByTestId('lab-title')).toHaveText('Preview Field (kitchen sink)');
 
-  // Jump to the opportunity attack beat: it plays and holds there.
-  const beat = page.locator('[data-testid^=lab-beat-]').filter({ hasText: 'opportunity attack' });
+  // Jump to the opportunity attack's log beat (its card, landing and log line are beats of their own): it plays and holds there.
+  const beat = page.locator('[data-testid^=lab-beat-]').filter({ hasText: "Goblin 1's opportunity attack on Zara Forge" });
   await beat.click();
   await expect(beat).toHaveClass(/current/);
   await expect(page).toHaveURL(/beat=\d+/);

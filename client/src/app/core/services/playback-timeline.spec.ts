@@ -4,7 +4,7 @@ import {
   makeExpiredCondition, makeHeal, makeMove, makeRoll, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeTick, makeUnusedReaction, makeWatching,
 } from '../../testing/builders';
 import timingFile from '../../../../../contracts/playback-timing.json';
-import { PLAYBACK_TIMING, PlaybackBeat, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
+import { PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
 
 const move = (id: string, path: [number, number][], wasBlocked = false): MovementResult =>
   makeMove({ combatantId: id, path: path.map(([x, y]) => ({ x, y })), wasBlocked });
@@ -25,9 +25,14 @@ const glides = (beats: PlaybackBeat[]): PlaybackBeat[] => beats.filter(b => b.ph
  * attacks show, whatever beats it's split into.
  */
 function attacksOf(beats: PlaybackBeat[], tickIndex?: number): PlaybackBeat {
-  const parts = beats.filter(b => b.phase === 'attacks' && (tickIndex === undefined || b.tick === tickIndex));
-  expect(parts.length).withContext('no attacks beats').toBeGreaterThan(0);
-  const merged: PlaybackBeat = { tick: parts[0].tick, phase: 'attacks', durationMs: 0, auras: [], floats: [], feed: [] };
+  return phaseOf(beats, 'attacks', tickIndex);
+}
+
+/** A phase's beats merged into one view, as `attacksOf` does for the attacks. */
+function phaseOf(beats: PlaybackBeat[], phase: PlaybackPhase, tickIndex?: number): PlaybackBeat {
+  const parts = beats.filter(b => b.phase === phase && (tickIndex === undefined || b.tick === tickIndex));
+  expect(parts.length).withContext(`no ${phase} beats`).toBeGreaterThan(0);
+  const merged: PlaybackBeat = { tick: parts[0].tick, phase, durationMs: 0, auras: [], floats: [], feed: [] };
   for (const b of parts) {
     merged.durationMs += b.durationMs;
     merged.auras!.push(...b.auras ?? []);
@@ -51,7 +56,7 @@ const EXCHANGE_MS = T.spotlightLeadMs + T.announceMs + T.impactMs + T.betweenMs;
 describe('playback timeline', () => {
   it('plays a Call Out (3C PR 3) as 📣 over the caller in the effects beat, with its feed line', () => {
     const beats = buildTimeline(payload(tick(0, { callOuts: [makeCallOut({ callerId: 'k', feedText: 'Kestrel calls out: Goblin at (3, 4)' })] })));
-    const effects = beats.find(b => b.phase === 'effects')!;
+    const effects = phaseOf(beats, 'effects');
     expect(effects.floats).toEqual([{ combatantId: 'k', text: '📣', kind: 'status' }]);
     expect(effects.feed).toContain('Kestrel calls out: Goblin at (3, 4)');
   });
@@ -62,7 +67,7 @@ describe('playback timeline', () => {
         makeHide({ combatantId: 'k', feedText: 'Kestrel hides' }),
         makeHide({ combatantId: 'm', success: false, seenById: 'g', feedText: 'Mira can\'t hide — Goblin is watching' }),
       ] })));
-      const effects = beats.find(b => b.phase === 'effects')!;
+      const effects = phaseOf(beats, 'effects');
       expect(effects.hidden).toEqual({ k: true });
       expect(effects.floats).toEqual([
         { combatantId: 'k', text: '🫥 HIDDEN', kind: 'status' },
@@ -98,12 +103,13 @@ describe('playback timeline', () => {
       const beats = buildTimeline(makePayload({ fogged: true, ticks: [tick(0, {
         spotted: [makeSpotted({ hiddenId: 'g', spotterId: 'k', feedText: 'Kestrel spots Goblin! (d20 13 + 3 = 16)' })],
       })] }), PLAYBACK_TIMING, {}, fog);
-      const spotted = beats.find(b => b.phase === 'spotted')!;
+      const spotted = phaseOf(beats, 'spotted');
       expect(spotted.hidden).toEqual({ g: false });
       expect(spotted.visible).toEqual({ g: true });
       expect(spotted.floats).toEqual([{ combatantId: 'g', text: '❗ SPOTTED', kind: 'reaction' }]);
       expect(spotted.feed).toContain('Kestrel spots Goblin! (d20 13 + 3 = 16)');
-      expect(spotted.focus).toEqual(['g']);
+      expect(beats.find(b => b.step === 'impact')!.focus).toEqual(['g', 'k']);  // the spotted and the spotter
+      expect(beats.find(b => b.step === 'announce')!.announce!.outcome).toBe('❗ SPOTTED');
     });
 
     it('leaves sight alone when the viewer was the one spotted (no spotter named)', () => {
@@ -111,7 +117,7 @@ describe('playback timeline', () => {
       const beats = buildTimeline(makePayload({ fogged: true, ticks: [tick(0, {
         spotted: [makeSpotted({ hiddenId: 'k', spotterId: null, spotterName: null, feedText: 'Kestrel has been spotted!' })],
       })] }), PLAYBACK_TIMING, {}, fog);
-      const spotted = beats.find(b => b.phase === 'spotted')!;
+      const spotted = phaseOf(beats, 'spotted');
       expect(spotted.hidden).toEqual({ k: false });
       expect(spotted.visible).toBeUndefined();
     });
@@ -236,7 +242,7 @@ describe('playback timeline', () => {
       expect(beats.map(b => b.durationMs)).toEqual([T.spotlightLeadMs, T.announceMs, T.impactMs, T.betweenMs]);
       const [lead, card, impact, log] = beats;
 
-      expect(lead.spotlight).toEqual({ lit: ['a', 'b'], actor: 'a', target: 'b' });
+      expect(lead.spotlight).toEqual({ lit: ['a', 'b'], actor: 'a', targets: ['b'] });
       expect(lead.announce).toBeUndefined();
       expect(lead.hp).toBeUndefined();
       expect(card.announce).toEqual({ title: 'a → b', roll: 'd20 14 + 3 accuracy = 17', vs: 'Dodge 12 = 12', outcome: 'HIT', detail: '4 damage', tone: 'hit' });
@@ -281,7 +287,7 @@ describe('playback timeline', () => {
       })), PLAYBACK_TIMING, {}, undefined, { g: 5, a: 10 });
       const impacts = beats.filter(b => b.step === 'impact');
       expect(impacts[0].staggered).toEqual({ g: true });
-      expect(impacts[1].spotlight).toEqual({ lit: ['g', 'a'], actor: 'g', target: 'a' });  // the Goblin still swings
+      expect(impacts[1].spotlight).toEqual({ lit: ['g', 'a'], actor: 'g', targets: ['a'] });  // the Goblin still swings
       const falls = beats[beats.length - 1];
       expect(falls.phase).toBe('defeats');
       expect(falls.staggered).toEqual({ g: false });
@@ -310,7 +316,7 @@ describe('playback timeline', () => {
       const beats = buildTimeline(payload(tick(0, {
         attacks: [attack('g', 'm', true, 4, 6, { attackerId: null, attackerName: null, targetName: 'Mira' })],
       })));
-      expect(beats[0].spotlight).toEqual({ lit: ['m'], target: 'm' });
+      expect(beats[0].spotlight).toEqual({ lit: ['m'], targets: ['m'] });
       expect(beats[1].announce!.title).toBe('An unseen enemy → Mira');
     });
   });
@@ -366,7 +372,7 @@ describe('playback timeline', () => {
         makeEffect({ combatantId: 'medic', effectType: 'stabilize', description: "medic's stabilize on x fails", targetCombatantId: 'x', wastedReason: 'out_of_melee_reach' }),
         makeEffect({ combatantId: 'scout', effectType: 'defend', description: 'scout holds position' }),
       ] })));
-      const effects = beats.find(b => b.phase === 'effects')!;
+      const effects = phaseOf(beats, 'effects');
       expect(effects.statuses).toEqual({ hero: { status: 'stable', bleedoutRoundsLeft: 0 } });
       expect(effects.auras).toEqual([{ combatantId: 'hero', kind: 'stabilize' }]);
       expect(effects.floats).toEqual([
@@ -384,8 +390,9 @@ describe('playback timeline', () => {
           makeBleedout({ combatantId: 'b', roundsLeft: 0, died: true, feedText: 'b bleeds out' }),
         ],
       });
-      const last = beats[beats.length - 1];
-      expect(last.phase).toBe('bleedout');
+      // A card for each: "a" bleeding out (1 round left), "b" bled out.
+      expect(beats.filter(b => b.step === 'announce').map(b => b.announce!.outcome)).toEqual(['BLEEDING OUT', 'BLED OUT']);
+      const last = phaseOf(beats, 'bleedout');
       expect(last.statuses).toEqual({ a: { status: 'downed', bleedoutRoundsLeft: 1 }, b: { status: 'dead', bleedoutRoundsLeft: 0 } });
       expect(last.floats).toEqual([
         { combatantId: 'a', text: 'bleeding: 1', kind: 'status' },
@@ -526,7 +533,7 @@ describe('playback timeline: conditions (3B.4)', () => {
       updatedCombatants: [kestrel],
     });
 
-    const effects = buildTimeline(p).find(b => b.phase === 'effects')!;
+    const effects = phaseOf(buildTimeline(p), 'effects');
     const shown = effects.conditions!['g'];
     expect(shown.map(c => [c.condition.id, c.condition.description, c.roundsLeft, c.sourceId])).toEqual([['marked', 'Takes 2 more.', 1, 'k']]);
     expect(effects.floats).toEqual([{ combatantId: 'g', text: 'Marked', kind: 'debuff' }]);
@@ -538,23 +545,43 @@ describe('playback timeline: conditions (3B.4)', () => {
     const before = { g: [makeActiveCondition({ condition: { id: 'blessed', name: 'Blessed', harmful: false }, roundsLeft: 1 }), makeActiveCondition({ roundsLeft: 0 })] };
     const refreshed = makeConditionResult({ targetId: 'g', result: 'refreshed', roundsLeft: 2 });
 
-    const effects = buildTimeline(payload(tick(0, { conditions: [refreshed] })), PLAYBACK_TIMING, before).find(b => b.phase === 'effects')!;
+    const effects = phaseOf(buildTimeline(payload(tick(0, { conditions: [refreshed] })), PLAYBACK_TIMING, before), 'effects');
 
     expect(effects.conditions!['g'].map(c => [c.condition.id, c.roundsLeft])).toEqual([['blessed', 1], ['marked', 2]]);
   });
 
   it('a miss shows no extra label; another waste says why above the user; a resist floats RESISTED', () => {
-    const effects = buildTimeline(payload(tick(0, { conditions: [
+    const beats = buildTimeline(payload(tick(0, { conditions: [
       makeConditionResult({ result: 'wasted', wastedReason: 'missed', roundsLeft: 0 }),
       makeConditionResult({ sourceId: 'k', result: 'wasted', wastedReason: 'out_of_range', roundsLeft: 0 }),
       makeConditionResult({ targetId: 'z', result: 'resisted', roundsLeft: 0 }),
-    ] }))).find(b => b.phase === 'effects')!;
+    ] })));
+    const effects = phaseOf(beats, 'effects');
 
     expect(effects.floats).toEqual([
       { combatantId: 'k', text: 'out of range', kind: 'wasted' },
       { combatantId: 'z', text: 'RESISTED', kind: 'miss' },
     ]);
     expect(effects.conditions).toBeUndefined();
+  });
+
+  it("plays each ability's conditions as one exchange on all its targets, after the attacks", () => {
+    const cry = (target: string) => makeConditionResult({ sourceId: 'z', targetId: target, conditionName: 'Blessed', harmful: false, abilityId: 'battle_cry', feedText: `${target} is Blessed` });
+    const beats = buildTimeline(payload(tick(0, {
+      conditions: [cry('m'), cry('k')],
+      abilityUses: [makeAbilityUse({ combatantId: 'z', abilityId: 'battle_cry', abilityName: 'Battle Cry' })],
+    })));
+    expect(beats.map(b => b.step)).toEqual(['lead', 'announce', 'impact', 'log']);
+    expect(beats[0].spotlight).toEqual({ lit: ['z', 'm', 'k'], actor: 'z', targets: ['m', 'k'], helps: true });  // green rings: it helps them
+    expect(beats[1].announce!.title).toBe('z · Battle Cry');
+    expect(Object.keys(beats[2].conditions!)).toEqual(['m', 'k']);
+    expect(beats[3].feed).toEqual(['m is Blessed', 'k is Blessed']);
+    expect(beats[3].acted).toEqual(['z']);
+  });
+
+  it('lights the enemies a Call Out reports, without a ring', () => {
+    const beats = buildTimeline(payload(tick(0, { callOuts: [makeCallOut({ callerId: 'k' })] })));
+    expect(beats[0].spotlight).toEqual({ lit: ['k', 'b'], actor: 'k' });
   });
 
   it('clears the conditions of someone who falls', () => {
@@ -593,20 +620,24 @@ describe('playback timeline: conditions (3B.4)', () => {
         expiredConditions: [makeExpiredCondition({ combatantId: 'g', feedText: 'g is no longer Burning' })],
       });
 
-      const beats = buildTimeline(p);
-      expect(beats.map(b => b.phase).slice(-3)).toEqual(['periodic', 'bleedout', 'expiries']);
-      const periodic = beats.find(b => b.phase === 'periodic')!;
+      const beats = buildTimeline(p, PLAYBACK_TIMING, {}, undefined, { g: 7, m: 7 });
+      // A card for each combatant's periodic effects, one for each bleedout, then one for what wears off.
+      expect(beats.filter(b => b.step === 'announce' || b.phase === 'expiries').map(b => [b.phase, b.announce!.title]))
+        .toEqual([['periodic', 'g · Burning'], ['periodic', 'm · Regenerating'], ['bleedout', 'h'], ['expiries', 'End of round']]);
+      const periodic = phaseOf(beats, 'periodic');
       expect(periodic.floats).toEqual([
         { combatantId: 'g', text: '🔥-3', kind: 'periodic' },
         { combatantId: 'm', text: '+2', kind: 'heal' },
       ]);
       expect(periodic.auras).toEqual([{ combatantId: 'g', kind: 'hurt' }, { combatantId: 'm', kind: 'heal' }]);
       expect(periodic.hp).toEqual({ g: 4, m: 9 });
-      expect(periodic.durationMs).toBe(PLAYBACK_TIMING.periodicMs);
+      expect(beats.find(b => b.phase === 'periodic' && b.step === 'announce')!.announce!.outcome).toBe('-3 HP');
       // One "End of round" heading, before the first end-of-round line.
-      expect(periodic.feed!.slice(-3)).toEqual(['End of round', 'g takes 3 damage from Burning (HP: 7 → 4)', 'm heals 2 from Regenerating (HP: 7 → 9)']);
-      expect(beats.find(b => b.phase === 'bleedout')!.feed).toEqual(['h is bleeding out — 1 round left']);
-      expect(beats.find(b => b.phase === 'expiries')!.feed).toEqual(['g is no longer Burning']);
+      expect(periodic.feed).toEqual(['End of round', 'g takes 3 damage from Burning (HP: 7 → 4)', 'm heals 2 from Regenerating (HP: 7 → 9)']);
+      expect(phaseOf(beats, 'bleedout').feed).toEqual(['h is bleeding out — 1 round left']);
+      const expiries = beats.find(b => b.phase === 'expiries')!;
+      expect(expiries.feed).toEqual(['g is no longer Burning']);
+      expect(expiries.durationMs).toBe(T.expiryMs);
     });
 
     it('drops anyone it downs or kills in a defeats beat, clearing their conditions', () => {
@@ -621,10 +652,10 @@ describe('playback timeline: conditions (3B.4)', () => {
       });
 
       const beats = buildTimeline(p, PLAYBACK_TIMING, before);
-      const periodicAt = beats.findIndex(b => b.phase === 'periodic');
-      expect(beats[periodicAt].floats![1].text).toBe('☠-2');
-      const fall = beats[periodicAt + 1];
+      expect(phaseOf(beats, 'periodic').floats![1].text).toBe('☠-2');
+      const fall = beats[beats.length - 1];
       expect(fall.phase).toBe('defeats');
+      expect(fall.announce!.outcome).toMatch(/fall$/);
       expect(fall.statuses).toEqual({ hero: { status: 'downed', bleedoutRoundsLeft: 2 }, g: { status: 'dead', bleedoutRoundsLeft: 0 } });
       expect(fall.floats).toEqual([{ combatantId: 'hero', text: 'DOWN', kind: 'damage' }]);
       expect(fall.conditions).toEqual({ hero: [], g: [] });
@@ -638,33 +669,37 @@ describe('playback timeline: conditions (3B.4)', () => {
   });
 
   describe('reactions (3B.6)', () => {
-    it('shows an opportunity attack in the movement beat of the step it fired on, and holds that beat to read it', () => {
+    it('plays an opportunity attack as an exchange while the walk waits at the step it fired on', () => {
       const beats = buildTimeline(payload(tick(0, {
         movements: [move('a', [[5, 5], [4, 5], [3, 5]])],
         reactions: [makeReaction({ reactorId: 'g', triggerId: 'a', step: 1 })],
       }), ), PLAYBACK_TIMING);
 
-      expect(beats.map(b => b.phase)).toEqual(['frame', 'frame', 'paths', 'movement', 'movement']);
+      expect(beats.map(b => b.step ?? b.phase)).toEqual(['frame', 'frame', 'paths', 'movement', 'lead', 'announce', 'impact', 'log', 'movement']);
       const [first, second] = glides(beats);
-      expect(first.auras).toEqual([{ combatantId: 'g', kind: 'lunge' }, { combatantId: 'a', kind: 'hurt' }]);
-      expect(first.floats).toEqual([
+      expect(first.durationMs).toBe(first.moveMs!);   // the walk isn't held: the exchange is
+      expect(first.feed).toEqual(['a moves to (3, 5)']);
+      const reaction = phaseOf(beats, 'reaction');
+      expect(beats[4].spotlight).toEqual({ lit: ['g', 'a'], actor: 'g', targets: ['a'] });
+      expect(beats[5].announce!.title).toBe('g → a · Opportunity attack');
+      expect(reaction.auras).toEqual([{ combatantId: 'g', kind: 'lunge' }, { combatantId: 'a', kind: 'hurt' }]);
+      expect(reaction.floats).toEqual([
         { combatantId: 'g', text: 'OPPORTUNITY', kind: 'reaction' },
         { combatantId: 'a', text: '⚔ -3', kind: 'damage' },
       ]);
-      expect(first.hp).toEqual({ a: 7 });
-      expect(first.durationMs).toBe(PLAYBACK_TIMING.reactionMs);
-      expect(first.feed).toEqual(['a moves to (3, 5)', "g's opportunity attack on a hits for 3 damage (HP: 10 → 7)"]);
+      expect(reaction.hp).toEqual({ a: 7 });
+      expect(reaction.feed).toEqual(["g's opportunity attack on a hits for 3 damage (HP: 10 → 7)"]);
       expect(second.auras).toBeUndefined();
-      expect(second.durationMs).toBe(second.moveMs!);
+      expect(second.easing).toEqual({ a: 'in-out' });  // sets off again
     });
 
     it('shows MISS over the mover for a miss', () => {
-      const [beat] = glides(buildTimeline(payload(tick(0, {
+      const beat = phaseOf(buildTimeline(payload(tick(0, {
         movements: [move('a', [[5, 5], [4, 5]])],
         reactions: [makeReaction({ reactorId: 'g', triggerId: 'a', attack: makeAttack({ attackerId: 'g', targetId: 'a', hit: false }) })],
-      }))));
+      }))), 'reaction');
       expect(beat.floats).toContain({ combatantId: 'a', text: 'MISS', kind: 'miss' });
-      expect(beat.hp).toBeUndefined();
+      expect(beat.hp).toEqual({ a: 10 });  // unchanged, as for any miss
     });
 
     it('stops a mover dropped mid-path where it fell, with DOWN and "falls at" after the reaction line', () => {
@@ -682,9 +717,12 @@ describe('playback timeline: conditions (3B.4)', () => {
 
       const [first, second] = glides(beats);
       expect(first.positions).toEqual({ a: { x: 4, y: 5 }, b: { x: 1, y: 0 } });
-      expect(first.statuses).toEqual({ a: { status: 'downed', bleedoutRoundsLeft: 2 } });
-      expect(first.floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
-      expect(first.feed).toEqual(['b moves to (2, 0)', 'g hits a — goes down!', 'a falls at (4, 5)']);
+      const reaction = phaseOf(beats, 'reaction');
+      // It falls right there, as the reaction lands (not with the tick's other fallen).
+      expect(beats.find(b => b.phase === 'reaction' && b.step === 'impact')!.statuses).toEqual({ a: { status: 'downed', bleedoutRoundsLeft: 2 } });
+      expect(reaction.floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
+      expect(first.feed).toEqual(['b moves to (2, 0)']);
+      expect(reaction.feed).toEqual(['g hits a — goes down!', 'a falls at (4, 5)']);
       expect(second.positions).toEqual({ b: { x: 2, y: 0 } }); // the fallen mover takes no more steps
     });
 
@@ -704,8 +742,10 @@ describe('playback timeline: conditions (3B.4)', () => {
 
       expect(beats[0].phase).toBe('movement');
       expect(beats[0].positions).toEqual({});
-      expect(beats[0].floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
-      expect(beats[0].feed).toEqual(['— Round 1 Resolution —', 'g hits a — goes down!', 'a falls at (5, 5)']);
+      const reaction = phaseOf(beats, 'reaction');
+      expect(reaction.floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
+      expect(beats[0].feed).toEqual(['— Round 1 Resolution —']);
+      expect(reaction.feed).toEqual(['g hits a — goes down!', 'a falls at (5, 5)']);
     });
 
     it('says "disengages to" for a Disengage', () => {
@@ -734,10 +774,11 @@ describe('playback timeline: conditions (3B.4)', () => {
             feedText: "w's Brace hits g for 6 damage (HP: 10 → 4)" })],
         }),
       ));
-      const fired = beats.find(b => b.tick === 1 && b.floats?.some(f => f.kind === 'reaction'))!;
+      const fired = phaseOf(beats, 'reaction', 1);
       expect(fired.floats).toContain({ combatantId: 'w', text: '⚡ BRACE', kind: 'reaction' });
       expect(fired.watching).toEqual({ w: null });
       expect(fired.feed).toContain("w's Brace hits g for 6 damage (HP: 10 → 4)");
+      expect(beats.find(b => b.tick === 1 && b.step === 'announce')!.announce!.title).toBe('w → g · Brace');
     });
 
     it('cues a Parry on the attacks beat: shield aura, its name, the line first, and the badge off (3B.6 PR 3)', () => {
@@ -803,7 +844,9 @@ describe('playback timeline: camera focus (SPRINT_3M M4)', () => {
         attack: makeAttack({ attackerId: 'goblin', targetId: 'hero', hit: true, damage: 2, targetNewHp: 8 }) })],
     })));
 
-    expect(glides(beats)[0].focus).toEqual(['hero', 'goblin']);
+    // The step: the mover; the reaction's exchange: the reactor and the mover.
+    expect(glides(beats)[0].focus).toEqual(['hero']);
+    expect(beats.find(b => b.phase === 'reaction')!.focus).toEqual(['goblin', 'hero']);
   });
 
   it('leaves out focus on a beat that involves no one (a quiet tick)', () => {
