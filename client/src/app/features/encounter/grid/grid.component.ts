@@ -257,7 +257,7 @@ export class GridComponent implements OnInit {
       }));
   });
   /** The paths dim once the walking starts, so the tokens are what the eye follows. */
-  readonly pathsWalking = computed(() => this.playback.phase() === 'movement');
+  readonly pathsWalking = computed(() => this.playback.phase() === 'movement' || this.playback.phase() === 'reaction');
 
   /** Where the user's combatants stand: the camera frames them when the whole map doesn't fit (SPRINT_3M M3). */
   readonly partyCells = computed<Position[]>(() => {
@@ -545,11 +545,14 @@ export class GridComponent implements OnInit {
     return this.playback.isDimmed(combatantId);
   }
 
-  /** Their part in the exchange being played: its actor (gold ring), its target (red ring), or neither. */
-  spotlightRole(combatantId: string): 'actor' | 'target' | null {
+  /**
+   * Their part in the exchange being played: its actor (gold ring), one of its targets (red ring; green when it helps
+   * them), or neither.
+   */
+  spotlightRole(combatantId: string): 'actor' | 'target' | 'helped' | null {
     const spot = this.playback.spotlight();
     if (spot?.actor === combatantId) return 'actor';
-    if (spot?.target === combatantId) return 'target';
+    if (spot?.targets?.includes(combatantId)) return spot.helps ? 'helped' : 'target';
     return null;
   }
 

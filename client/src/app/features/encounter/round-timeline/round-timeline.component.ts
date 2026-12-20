@@ -12,6 +12,9 @@ import { Lane, LaneSlot, buildLanes } from './round-lanes';
  * everyone's 1st action resolves together, then everyone's 2nd, and so on. Follows playback
  * as it runs; afterwards it stays up as "Last round", and clicking a tick shows its details.
  */
+/** Slots whose outcome is no surprise: shown as their tick starts (moves as they walk). */
+const IMMEDIATE = new Set<LaneSlot['kind']>(['move', 'disengage', 'defend', 'idle', 'lost']);
+
 @Component({
   selector: 'app-round-timeline',
   standalone: true,
@@ -61,14 +64,16 @@ export class RoundTimelineComponent {
   }
 
   /**
-   * Whether a slot's outcome has been shown yet: earlier ticks have; in the tick playing, moves
-   * show as they walk and the rest once its attacks land.
+   * Whether a slot's outcome has been shown yet: earlier ticks have; in the tick playing, moves show as they walk,
+   * defends and idles at once, and anything else once its own exchange has played (its card comes first).
    */
   revealed(slot: LaneSlot): boolean {
     if (!this.playing()) return true;
     const current = this.playback.tick() - 1;
     if (slot.tick !== current) return slot.tick < current;
-    return slot.kind === 'move' || this.playback.phase() !== 'movement';
+    if (IMMEDIATE.has(slot.kind) || slot.outcome === 'watching') return true;
+    const lane = this.lanes().find(l => l.slots.includes(slot));
+    return !!lane && this.playback.hasActed(lane.combatantId);
   }
 
   slotClasses(slot: LaneSlot): Record<string, boolean> {

@@ -141,7 +141,7 @@ describe('ResolutionPlaybackService', () => {
     expect(feed()).toEqual(['— Round 1 Resolution —', 'Tick 1', 'hero moves to (1, 0)']);
 
     tick(T.maxStepMs);                                          // tick 1's exchange: the spotlight comes up
-    expect(playback.spotlight()).toEqual({ lit: ['goblin', 'hero'], actor: 'goblin', target: 'hero' });
+    expect(playback.spotlight()).toEqual({ lit: ['goblin', 'hero'], actor: 'goblin', targets: ['hero'] });
     expect(playback.isDimmed('hero')).toBeFalse();
     expect(playback.announcement()).toBeNull();
     expect(playback.hpOf(heroOf())).toBe(10);

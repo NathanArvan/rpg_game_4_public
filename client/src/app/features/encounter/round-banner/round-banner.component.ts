@@ -12,6 +12,7 @@ const PHASE_LABELS: Record<PlaybackPhase, string> = {
   frame: 'Movement',
   paths: 'Movement',
   movement: 'Movement',
+  reaction: 'Reaction',
   attacks: 'Attacks',
   defeats: 'Defeats',
   revives: 'Back up',

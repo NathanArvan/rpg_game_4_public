@@ -336,7 +336,7 @@ describe('GridComponent', () => {
     store.dispatch(new PlanningPhaseStarted(1, 0, [row('bruiser', 'Bruiser', 'player'), row('scout', 'Scout', 'player'), row('goblin', 'Goblin', 'monster')]));
     store.dispatch(new MapInitialized('enc', 20, 20, { bruiser: { x: 0, y: 0 }, scout: { x: 5, y: 5 }, goblin: { x: 1, y: 0 } }));
     const playback = TestBed.inject(ResolutionPlaybackService);
-    playback.spotlight.set({ lit: ['goblin', 'bruiser'], actor: 'goblin', target: 'bruiser' });
+    playback.spotlight.set({ lit: ['goblin', 'bruiser'], actor: 'goblin', targets: ['bruiser'] });
     fixture.detectChanges();
     const classesOf = (letter: string) => ([...fixture.nativeElement.querySelectorAll('.token')] as HTMLElement[])
       .find(t => t.textContent!.trim().startsWith(letter))!.classList;

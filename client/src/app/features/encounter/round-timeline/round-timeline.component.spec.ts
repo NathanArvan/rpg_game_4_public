@@ -71,23 +71,25 @@ describe('RoundTimelineComponent', () => {
     playback.reset();
   }));
 
-  it('follows playback, revealing each tick only once its attacks land', fakeAsync(() => {
+  it('follows playback, revealing each action only once its own exchange has played (its card first)', fakeAsync(() => {
     playback.receiveResolution(resolution);
     render();
 
-    // Tick 1 is playing (its attack beat is the first beat), tick 2 hasn't started.
+    // Tick 1 is playing, its first exchange (the Hero's) under way: nothing is given away yet.
     expect(el().querySelector('.tick-head.current')!.textContent!.trim()).toBe('T1');
-    expect(el().querySelectorAll('.slot.outcome-hit').length).toBe(2);
-    expect(el().querySelectorAll('.slot.pending').length).toBe(2);
-    expect(text('.details li')).toEqual([
-      'hero → goblin: rolled 11 + 1 = 12 vs dodge 10, hit for 2 (goblin now 8 HP).',
-      'goblin → hero: rolled 12 + 1 = 13 vs dodge 10, hit for 2 (hero now 8 HP).',
-    ]);
+    expect(el().querySelectorAll('.slot.outcome-hit').length).toBe(0);
+    expect(el().querySelectorAll('.slot.pending').length).toBe(4);
 
-    tick(TICK_MS);
+    tick(TICK_MS / 2);                     // the Hero's exchange has played; the Goblin's is next
+    render();
+    expect(el().querySelectorAll('.slot.outcome-hit').length).toBe(1);
+    expect(text('.details li')[0]).toBe('hero → goblin: rolled 11 + 1 = 12 vs dodge 10, hit for 2 (goblin now 8 HP).');
+
+    tick(TICK_MS / 2);
     render();
     expect(el().querySelector('.tick-head.current')!.textContent!.trim()).toBe('T2');
-    expect(el().querySelectorAll('.slot.pending').length).toBe(0);
+    expect(el().querySelectorAll('.slot.outcome-hit').length).toBe(2);   // tick 1's, all shown
+    expect(el().querySelectorAll('.slot.pending').length).toBe(2);       // tick 2's, still to play
     tick(TICK_MS + PLAYBACK_TIMING.floatMs);
   }));
 

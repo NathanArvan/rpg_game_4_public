@@ -1,4 +1,5 @@
 import { BUSY_TICK } from './busy-tick.scene';
+import { ROUND_END } from './round-end.scene';
 import { ELEVATION } from './elevation.scene';
 import { LONG_MARCH } from './long-march.scene';
 import { OPPORTUNITY_ATTACK } from './opportunity-attack.scene';
@@ -11,6 +12,7 @@ import { LabScene } from './scene.model';
  */
 export const SCENES: readonly LabScene[] = [
   BUSY_TICK,
+  ROUND_END,
   ELEVATION,
   LONG_MARCH,
   OPPORTUNITY_ATTACK,

@@ -130,6 +130,8 @@ export class ResolutionPlaybackService {
   private readonly hidden = signal<Record<string, boolean>>({});
   /** At 0 HP mid-tick but still acting until the tick's exchanges are over. */
   private readonly staggered = signal<Record<string, boolean>>({});
+  /** Whose action in the tick playing has played out (an exchange of theirs reached its log beat). */
+  private readonly acted = signal<Record<string, boolean>>({});
 
   /** The pauses and animation lengths playback uses (the Scene Lab can try others with `setTiming`). */
   timing: PlaybackTiming = PLAYBACK_TIMING;
@@ -267,6 +269,11 @@ export class ResolutionPlaybackService {
     return this.playing() && !!this.staggered()[c.id];
   }
 
+  /** Whether this combatant's action in the tick playing has played out (so its outcome can be shown). */
+  hasActed(combatantId: string): boolean {
+    return !!this.acted()[combatantId];
+  }
+
   /** Dimmed because the exchange being played doesn't involve them. */
   isDimmed(combatantId: string): boolean {
     const spot = this.spotlight();
@@ -301,6 +308,7 @@ export class ResolutionPlaybackService {
     this.spotlight.set(null);
     this.announcement.set(null);
     this.staggered.set({});
+    this.acted.set({});
     this.auras.set([]);
     this.floats.set([]);
     this.focusCells.set([]);
@@ -327,6 +335,7 @@ export class ResolutionPlaybackService {
     this.conditions.set(conditionsBefore);
     this.watching.set({});
     this.staggered.set({});
+    this.acted.set({});
     this.spotlight.set(null);
     this.announcement.set(null);
     this.hidden.set(Object.fromEntries(combatantsBefore.map(c => [c.id, c.isHidden])));
@@ -391,6 +400,7 @@ export class ResolutionPlaybackService {
 
   /** @param landing the first beat shown after a fast-forward: it frames the tick's movement if that was skipped past. */
   private apply(beat: PlaybackBeat, quiet = false, landing = false): void {
+    if (beat.tick + 1 !== this.tick()) this.acted.set({});
     this.tick.set(beat.tick + 1);
     this.phase.set(beat.phase);
     if (beat.positions) {
@@ -398,12 +408,15 @@ export class ResolutionPlaybackService {
       this.easing.set(beat.easing ?? {});
       this.positions.update(p => ({ ...p, ...beat.positions }));
     }
-    // Paths stay drawn from the preview until the tick's movement is over.
+    // Paths stay drawn from the preview until the tick's movement is over (reactions mid-walk included).
+    const walking = beat.phase === 'paths' || beat.phase === 'movement' || beat.phase === 'reaction';
     if (beat.paths) this.paths.set(beat.paths);
-    else if (beat.phase !== 'movement' && beat.phase !== 'paths' && Object.keys(this.paths()).length > 0) this.paths.set({});
+    else if (!walking && Object.keys(this.paths()).length > 0) this.paths.set({});
     const shown = this.positions();
     if (beat.frame) this.tickFrame = beat.frame;
-    else if (beat.phase !== 'paths' && beat.phase !== 'movement') this.tickFrame = null;
+    else if (!walking) this.tickFrame = null;
+    // Whose action in the tick has played out (the round timeline shows its outcome from then on).
+    if (beat.acted) this.acted.update(a => ({ ...a, ...Object.fromEntries(beat.acted!.map(id => [id, true])) }));
     // Fast-forwarded beats don't move the camera: only the beat playback lands on does.
     // The spotlight and the card belong to the beat on screen: a beat without them lets go.
     if (!quiet) {
@@ -462,6 +475,7 @@ export class ResolutionPlaybackService {
     this.spotlight.set(null);
     this.announcement.set(null);
     this.staggered.set({});
+    this.acted.set({});
     this.skipping = false;
     // Replay what waited, in order; stop if one of them starts another playback.
     while (this.deferred.length > 0 && !this.playing())

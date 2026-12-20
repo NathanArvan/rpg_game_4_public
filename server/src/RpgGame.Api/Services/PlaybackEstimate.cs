@@ -24,26 +24,32 @@ internal static class PlaybackEstimate
         foreach (var tick in payload.Ticks)
             ms += TickMs(tick, timing);
 
+        // End of round: unused reactions; a card per combatant for periodic effects (then anyone they drop) and for
+        // bleedout; one card for the conditions that run out.
         if (payload.UnusedReactions is { Count: > 0 }) ms += timing.UnusedMs;
         if (payload.Periodic is { Count: > 0 } periodic)
         {
-            ms += timing.PeriodicMs;
+            ms += periodic.Select(p => p.CombatantId).Distinct().Count() * Exchange(timing, wasted: false);
             if (periodic.Any(p => p.Fell)) ms += timing.DefeatMs;
         }
-        if (payload.EndOfRound.Count > 0) ms += timing.BleedoutMs;
+        ms += payload.EndOfRound.Count * Exchange(timing, wasted: false);
         if (payload.ExpiredConditions is { Count: > 0 }) ms += timing.ExpiryMs;
         ms += timing.IdleMs; // the feed's last lines may need a beat of their own
 
         return TimeSpan.FromMilliseconds(ms) + Margin;
     }
 
+    /// <summary>One exchange: spotlight, card, impact, log; a wasted one has a shorter card and no impact.</summary>
+    private static int Exchange(PlaybackTiming timing, bool wasted) =>
+        timing.SpotlightLeadMs + timing.BetweenMs + (wasted ? timing.WastedMs : timing.AnnounceMs + timing.ImpactMs);
+
     private static int TickMs(TickResult tick, PlaybackTiming timing)
     {
         var ms = 0;
         var reactions = tick.Reactions ?? [];
 
-        // Movement: pause, camera, path preview (when anyone walks), then one beat per lockstep step; a step a reaction
-        // fired on is held longer.
+        // Movement: pause, camera, path preview (when anyone walks), then one beat per lockstep step; each reaction at a
+        // step plays as an exchange while the walk waits.
         var steps = Math.Max(0, tick.Movements.Select(m => m.Path.Count - 1)
             .Concat(reactions.Select(r => r.Step))
             .Concat((tick.Sightings ?? []).SelectMany(s => s.Steps))
@@ -51,35 +57,39 @@ internal static class PlaybackEstimate
         if (steps > 0 && tick.Movements.Any(m => m.Path.Count > 1))
             ms += timing.FramePauseMs + timing.CameraMs + timing.PathPreviewMs;
         if (steps > 0)
-        {
-            var stepMs = Math.Min(timing.MaxStepMs, Math.Max(timing.MinStepMs, timing.MoveTotalMs / steps));
-            var reactionSteps = reactions.Where(r => r.Step > 0).Select(r => r.Step).Distinct().Count();
-            ms += steps * stepMs + reactionSteps * Math.Max(0, timing.ReactionMs - stepMs);
-        }
+            ms += steps * Math.Min(timing.MaxStepMs, Math.Max(timing.MinStepMs, timing.MoveTotalMs / steps));
 
-        // The exchanges, one at a time (attack triggers, attacks, heals, refused abilities): spotlight, card, impact, log;
-        // a wasted one has a shorter card and no impact.
+        // The exchanges, one at a time: reactions mid-move, refused abilities, attack triggers, attacks, heals; then
+        // stabilizes, each ability's conditions (one card per use; a missed one adds none), Call Outs, Hides, spots.
         var heals = tick.Heals ?? [];
         var uses = tick.AbilityUses ?? [];
+        var conditions = (tick.Conditions ?? []).Where(c => c.AbilityId is not null).ToList();
+        var hides = tick.Hides ?? [];
         var movedByAbility = tick.Movements.Where(m => m.AbilityId is not null && m.Path.Count > 1)
             .Select(m => m.CombatantId).ToHashSet();
-        var exchanges = tick.Attacks.Select(a => a.Wasted)
-            .Concat(heals.Select(h => h.WastedReason is not null))
+        var exchanges = reactions.Where(r => r.Step > 0).Select(r => r.Attack?.Wasted ?? false)
+            .Concat(uses.Where(u => u.WastedReason is not null && !movedByAbility.Contains(u.CombatantId)).Select(_ => true))
             .Concat(reactions.Where(r => r.Step == 0).Select(_ => false))
-            .Concat(uses.Where(u => u.WastedReason is not null && !movedByAbility.Contains(u.CombatantId)).Select(_ => true));
+            .Concat(tick.Attacks.Select(a => a.Wasted))
+            .Concat(heals.Select(h => h.WastedReason is not null))
+            .Concat(tick.Effects.Where(e => e.EffectType == "stabilize").Select(e => e.WastedReason is not null))
+            .Concat(conditions.Where(c => c.WastedReason != "missed").GroupBy(c => (c.SourceId, c.AbilityId))
+                .Select(g => g.All(c => c.Result is not ("applied" or "refreshed" or "resisted"))))
+            .Concat((tick.CallOuts ?? []).Select(_ => false))
+            .Concat(hides.Select(_ => false))
+            .Concat((tick.Spotted ?? []).Select(_ => false));
         foreach (var wasted in exchanges)
-            ms += timing.SpotlightLeadMs + timing.BetweenMs + (wasted ? timing.WastedMs : timing.AnnounceMs + timing.ImpactMs);
-        // An ability with no attacks or heals of its own (a condition, Hide): its name floats over the user.
+            ms += Exchange(timing, wasted);
+
+        // An ability with nothing else to show it (a condition-less, move-less one): its name floats over the user.
         if (uses.Any(u => u.WastedReason is null && !movedByAbility.Contains(u.CombatantId)
                 && !tick.Attacks.Any(a => a.AttackerId == u.CombatantId && a.AbilityId == u.AbilityId)
-                && !heals.Any(h => h.HealerId == u.CombatantId && h.AbilityId == u.AbilityId)))
+                && !heals.Any(h => h.HealerId == u.CombatantId && h.AbilityId == u.AbilityId)
+                && !conditions.Any(c => c.SourceId == u.CombatantId && c.AbilityId == u.AbilityId)
+                && !hides.Any(h => h.CombatantId == u.CombatantId)))
             ms += timing.ImpactMs;
         if (tick.Attacks.Any(a => a.TargetDefeated)) ms += timing.DefeatMs;
         if (heals.Any(h => h.Revived && h.WastedReason is null)) ms += timing.ReviveMs;
-        if (tick.Effects.Any(e => e.EffectType == "stabilize") || (tick.Conditions ?? []).Any(c => c.AbilityId is not null)
-            || tick.CallOuts is { Count: > 0 } || tick.Hides is { Count: > 0 })
-            ms += timing.EffectMs;
-        if (tick.Spotted is { Count: > 0 }) ms += timing.SpottedMs;
         if (ms == 0) ms += timing.IdleMs; // a quiet tick still gets a beat
 
         return ms;
@@ -89,12 +99,11 @@ internal static class PlaybackEstimate
 /// <summary>The client's playback timing (PLAYBACK_TIMING), in ms; pinned to contracts/playback-timing.json by tests.</summary>
 internal sealed record PlaybackTiming(
     int FramePauseMs, int CameraMs, int PathPreviewMs, int MoveTotalMs, int MinStepMs, int MaxStepMs,
-    int SpotlightLeadMs, int AnnounceMs, int ImpactMs, int BetweenMs, int ReactionMs, int WastedMs, int IdleMs, int DefeatMs, int ReviveMs, int EffectMs, int SpottedMs, int PeriodicMs,
-    int BleedoutMs, int ExpiryMs, int UnusedMs, int AuraMs, int FloatMs)
+    int SpotlightLeadMs, int AnnounceMs, int ImpactMs, int BetweenMs, int WastedMs, int IdleMs, int DefeatMs, int ReviveMs,
+    int ExpiryMs, int UnusedMs, int AuraMs, int FloatMs)
 {
     public static readonly PlaybackTiming Default = new(
         FramePauseMs: 500, CameraMs: 600, PathPreviewMs: 700, MoveTotalMs: 1200, MinStepMs: 150, MaxStepMs: 300,
         SpotlightLeadMs: 450, AnnounceMs: 1400, ImpactMs: 650, BetweenMs: 500,
-        ReactionMs: 1100, WastedMs: 900, IdleMs: 400, DefeatMs: 1000, ReviveMs: 900, EffectMs: 1200,
-        SpottedMs: 1200, PeriodicMs: 1500, BleedoutMs: 1500, ExpiryMs: 900, UnusedMs: 700, AuraMs: 1000, FloatMs: 2500);
+        WastedMs: 900, IdleMs: 400, DefeatMs: 1000, ReviveMs: 900, ExpiryMs: 1400, UnusedMs: 700, AuraMs: 1000, FloatMs: 2500);
 }
