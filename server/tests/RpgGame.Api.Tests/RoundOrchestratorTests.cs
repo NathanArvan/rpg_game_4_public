@@ -44,7 +44,7 @@ public class RoundOrchestratorTests
         return new RoundOrchestrator(_resolution.Object, _encounters.Object, _ai.Object, _redis.Object, _timer.Object,
             broadcaster, NullLogger<RoundOrchestrator>.Instance)
         {
-            PlaybackDelay = TimeSpan.Zero,
+            WaitForPlayback = false,
         };
     }
 

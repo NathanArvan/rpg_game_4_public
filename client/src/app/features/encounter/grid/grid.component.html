@@ -43,6 +43,25 @@
         </svg>
       }
 
+      <!-- Playback: the paths this tick's movers are about to walk, drawn before they set off and faded while they walk. -->
+      @if (playbackPaths().length > 0) {
+        <svg class="path-layer playback-paths" [class.walking]="pathsWalking()" data-testid="playback-paths"
+             [attr.width]="boardWidthPx()" [attr.height]="boardHeightPx()" aria-hidden="true">
+          <defs>
+            <marker id="playback-arrow-party" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" class="arrow-party" />
+            </marker>
+            <marker id="playback-arrow-enemy" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" class="arrow-enemy" />
+            </marker>
+          </defs>
+          @for (path of playbackPaths(); track path.id) {
+            <polyline [attr.points]="path.points" [class.enemy]="path.enemy"
+                      [attr.marker-end]="path.enemy ? 'url(#playback-arrow-enemy)' : 'url(#playback-arrow-party)'" />
+          }
+        </svg>
+      }
+
       <!-- Tokens sit in their own layer so they glide between cells during playback. -->
       <div class="token-layer">
         <div
@@ -52,6 +71,7 @@
           [attr.data-y]="token.y"
           [style.transform]="tokenTransform(token)"
           [style.transition-duration]="tokenTransitionDurations"
+          [style.transition-timing-function]="tokenTimingFunctions(token.combatant.id)"
           [class.my-token]="isMine(token.combatant)"
           [class.selected-token]="isSelected(token.combatant)"
           [class.planned-token]="controlsSeveral && hasPlan(token.combatant)"
@@ -109,7 +129,8 @@
           *ngFor="let f of floats; trackBy: trackKey"
           class="float"
           [style.transform]="floatTransform(f)"
-          [style.transition-duration]="floatTransitionDuration">
+          [style.transition-duration]="floatTransitionDuration"
+          [style.transition-timing-function]="moveEasingCss(f.combatantId)">
           <span class="float-text float-{{ f.kind }}" [style.animation-duration.ms]="floatMs">{{ f.text }}</span>
         </div>
       </div>

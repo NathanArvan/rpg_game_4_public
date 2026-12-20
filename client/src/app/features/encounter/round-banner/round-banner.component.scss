@@ -50,3 +50,41 @@
   font-weight: bold;
   color: #ffd54f;
 }
+
+.playback-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.speeds {
+  display: inline-flex;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.playback-controls button {
+  background: transparent;
+  color: white;
+  border: none;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.speed.active {
+  background: rgba(255, 255, 255, 0.25);
+  font-weight: bold;
+}
+
+.skip {
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border-radius: 4px;
+}
+
+.playback-controls button:hover {
+  background: rgba(255, 255, 255, 0.15);
+}

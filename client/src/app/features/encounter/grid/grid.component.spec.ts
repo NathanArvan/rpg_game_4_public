@@ -298,7 +298,18 @@ describe('GridComponent', () => {
         })],
       }));
       fixture.detectChanges();
+      expect(tokenCells()).toEqual(['B@0,0', 'G@2,0']);  // a pause before the walk
+
+      tick(PLAYBACK_TIMING.framePauseMs + PLAYBACK_TIMING.cameraMs);  // the path preview: an arrow, nobody moved yet
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelectorAll('[data-testid="playback-paths"] polyline').length).toBe(1);
+      expect(tokenCells()).toEqual(['B@0,0', 'G@2,0']);
+
+      tick(PLAYBACK_TIMING.pathPreviewMs);              // the step, eased in and out
+      fixture.detectChanges();
       expect(tokenCells()).toEqual(['B@1,0', 'G@2,0']);
+      const bruiser = [...fixture.nativeElement.querySelectorAll('.token')].find((t: HTMLElement) => t.textContent!.trim().startsWith('B')) as HTMLElement;
+      expect(bruiser.style.transitionTimingFunction).toContain('ease-in-out');
 
       tick(PLAYBACK_TIMING.maxStepMs);                 // the attack beat
       fixture.detectChanges();

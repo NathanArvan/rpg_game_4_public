@@ -111,12 +111,23 @@ export function startCamera(board: Size, view: Size, party: readonly Position[])
 }
 
 /**
- * Playback follow (M4): if any of the cells is outside the inner 80% of the viewport, the camera that centres them
- * (keeping the zoom); null when they're all in view already (so a small map doesn't jitter).
+ * Framing a tick's movement (and the camera's follow during playback): null when every cell already shows inside the
+ * inner 80% of the viewport. Otherwise the camera that centres them, zoomed out just enough that they all fit (never
+ * below MIN_ZOOM, so on a huge map some may still be out of view) and never zoomed in past `maxZoom`: the current zoom
+ * for plain follow (pan only), the zoom the round started at for framing (so a round that zoomed out can come back in).
  */
-export function followTarget(cam: Camera, cells: readonly Position[], board: Size, view: Size): Camera | null {
-  if (cells.length === 0 || cells.every(c => isCellInView(cam, c, view, FOLLOW_INNER))) return null;
-  return clampPan(centerOnPoint(cam, cellsCenter(cells)!, view), board, view);
+export function frameTarget(
+  cam: Camera, cells: readonly Position[], board: Size, view: Size, maxZoom = cam.zoom, cellPx = CELL_PX,
+): Camera | null {
+  if (cells.length === 0 || cells.every(c => isCellInView(cam, c, view, FOLLOW_INNER, cellPx))) return null;
+  const xs = cells.map(c => c.x);
+  const ys = cells.map(c => c.y);
+  // Centres must land in the inner area; a cell more keeps the outer tokens whole.
+  const spanX = (Math.max(...xs) - Math.min(...xs) + 1) * cellPx;
+  const spanY = (Math.max(...ys) - Math.min(...ys) + 1) * cellPx;
+  const fits = Math.min((view.width * FOLLOW_INNER) / spanX, (view.height * FOLLOW_INNER) / spanY);
+  const zoom = clampZoom(Math.min(Math.max(maxZoom, MIN_ZOOM), fits));
+  return clampPan(centerOnPoint(cam, cellsCenter(cells, cellPx)!, view, zoom), board, view);
 }
 
 /** Ease-out (cubic) between two cameras, t from 0 to 1. */

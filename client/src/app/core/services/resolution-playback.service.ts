@@ -12,7 +12,7 @@ import { leyAt } from '../../rules/ley-field';
 import { channelingChip } from '../../rules/channeling-preview';
 import { hiddenChip } from '../../rules/hiding';
 import {
-  AuraKind, FloatCue, FogView, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
+  AuraKind, FloatCue, FogView, MoveEasing, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
   buildTimeline, positionsAfterResolution, positionsBeforeResolution,
 } from './playback-timeline';
 
@@ -31,6 +31,11 @@ export interface ActiveFloat extends FloatCue {
  * went out of sight, or not at all (not seen yet this round).
  */
 export type Sighting = 'shown' | 'ghost' | 'hidden';
+
+/** `localStorage` key for the playback speed a player picked (1, 1.5 or 2). */
+export const SPEED_STORAGE_KEY = 'rpg.playback.speed';
+/** The speeds offered to players during live playback. */
+export const PLAYER_SPEEDS = [1, 1.5, 2] as const;
 
 /** Options for reviewing a round in the Scene Lab (`/lab`); live play never passes any. */
 export interface PlaybackOptions {
@@ -69,6 +74,15 @@ export class ResolutionPlaybackService {
   readonly positions = signal<Record<string, Position>>({});
   /** How long tokens take to glide to a new position (0 = jump). */
   readonly moveMs = signal(0);
+  /** How each token eases into the cell it's gliding to (by combatant; linear when not listed). */
+  readonly easing = signal<Record<string, MoveEasing>>({});
+  /**
+   * Cells the camera should fit, set by the beat before a tick's movement (every walk the viewer will see) and cleared by
+   * the next beat. The camera zooms out if it has to, then holds still while everyone moves.
+   */
+  readonly frameCells = signal<Position[]>([]);
+  /** The paths being walked this tick (drawn as arrows), by combatant; empty outside a tick's movement. */
+  readonly paths = signal<Record<string, Position[]>>({});
   readonly auras = signal<ActiveAura[]>([]);
   readonly floats = signal<ActiveFloat[]>([]);
   /**
@@ -87,7 +101,7 @@ export class ResolutionPlaybackService {
    * Review controls (Scene Lab, docs/design/SCENE_LAB.md). Live play leaves them alone: speed 1, never paused. They
    * survive `reset()` (they're the viewer's choice, not the round's), so whoever sets them puts them back.
    */
-  readonly speed = signal(1);
+  readonly speed = signal(loadSpeed());
   readonly paused = signal(false);
   /** The beats of the round being played, or of the last one played; empty before the first and after `reset()`. */
   readonly beats = signal<PlaybackBeat[]>([]);
@@ -95,6 +109,12 @@ export class ResolutionPlaybackService {
   readonly beatIndex = signal(-1);
   private stepRequests = 0;
   private wake: (() => void) | null = null;
+  /** Ends the wait of the beat on screen early (Skip). */
+  private wakeSleep: (() => void) | null = null;
+  /** Skip was pressed: the rest of the round is applied at once. */
+  private skipping = false;
+  /** The framing of the tick's movement being played (from its camera beat until the movement is over), or null. */
+  private tickFrame: Position[] | null = null;
 
   private readonly hp = signal<Record<string, number>>({});
   private readonly statuses = signal<Record<string, StatusView>>({});
@@ -104,6 +124,7 @@ export class ResolutionPlaybackService {
   /** Who is Hidden as far as playback has shown (3C PR 4). */
   private readonly hidden = signal<Record<string, boolean>>({});
 
+  /** The pauses and animation lengths playback uses (the Scene Lab can try others with `setTiming`). */
   timing: PlaybackTiming = PLAYBACK_TIMING;
 
   private readonly leyField;
@@ -150,9 +171,36 @@ export class ResolutionPlaybackService {
     this.wakeUp();
   }
 
-  /** Playback speed multiplier (Scene Lab): 0.5 = half speed. Applies from the next beat. */
-  setSpeed(speed: number): void {
-    this.speed.set(speed > 0 ? speed : 1);
+  /**
+   * Playback speed multiplier: 0.5 = half speed. Applies from the next beat. A player's choice (`remember`) is kept in
+   * `localStorage` for the next round and visit; the Scene Lab's isn't.
+   */
+  setSpeed(speed: number, remember = false): void {
+    const value = speed > 0 ? speed : 1;
+    this.speed.set(value);
+    if (remember) {
+      try { localStorage.setItem(SPEED_STORAGE_KEY, String(value)); } catch { /* storage unavailable: this visit only */ }
+    }
+  }
+
+  /** Back to the player's own speed (what the Scene Lab does on leaving). */
+  restoreSpeed(): void {
+    this.speed.set(loadSpeed());
+  }
+
+  /** Tries other pause and animation lengths (Scene Lab `?timing=`); `{}` puts the defaults back. From the next round. */
+  setTiming(overrides: Partial<PlaybackTiming>): void {
+    this.timing = { ...PLAYBACK_TIMING, ...overrides };
+  }
+
+  /** Jumps to the end of the round being played: the rest is applied at once (the feed still gets every line). */
+  skipToEnd(): void {
+    if (!this.playing()) return;
+    this.skipping = true;
+    const wake = this.wakeSleep;
+    this.wakeSleep = null;
+    wake?.();
+    this.wakeUp();
   }
 
   /** HP to show for a combatant: what playback has revealed so far, else the store's (never below 0). */
@@ -227,6 +275,11 @@ export class ResolutionPlaybackService {
     this.resolution.set(null);
     this.positions.set({});
     this.moveMs.set(0);
+    this.easing.set({});
+    this.frameCells.set([]);
+    this.paths.set({});
+    this.skipping = false;
+    this.tickFrame = null;
     this.auras.set([]);
     this.floats.set([]);
     this.focusCells.set([]);
@@ -300,8 +353,8 @@ export class ResolutionPlaybackService {
   private async play(beats: PlaybackBeat[], generation: number, fastForwardTo: number): Promise<void> {
     for (const [i, beat] of beats.entries()) {
       if (generation !== this.generation) return;
-      const quiet = i < fastForwardTo;
-      this.apply(beat, quiet);
+      const quiet = i < fastForwardTo || this.skipping;
+      this.apply(beat, quiet, i > 0 && i === fastForwardTo);
       this.beatIndex.set(i);
       if (quiet) continue;
       await this.sleep(beat.durationMs / this.speed());
@@ -311,16 +364,26 @@ export class ResolutionPlaybackService {
     this.finish();
   }
 
-  private apply(beat: PlaybackBeat, quiet = false): void {
+  /** @param landing the first beat shown after a fast-forward: it frames the tick's movement if that was skipped past. */
+  private apply(beat: PlaybackBeat, quiet = false, landing = false): void {
     this.tick.set(beat.tick + 1);
     this.phase.set(beat.phase);
     if (beat.positions) {
       this.moveMs.set(quiet ? 0 : (beat.moveMs ?? 0) / this.speed());
+      this.easing.set(beat.easing ?? {});
       this.positions.update(p => ({ ...p, ...beat.positions }));
     }
+    // Paths stay drawn from the preview until the tick's movement is over.
+    if (beat.paths) this.paths.set(beat.paths);
+    else if (beat.phase !== 'movement' && beat.phase !== 'paths' && Object.keys(this.paths()).length > 0) this.paths.set({});
     const shown = this.positions();
+    if (beat.frame) this.tickFrame = beat.frame;
+    else if (beat.phase !== 'paths' && beat.phase !== 'movement') this.tickFrame = null;
     // Fast-forwarded beats don't move the camera: only the beat playback lands on does.
-    if (!quiet) this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
+    if (!quiet) {
+      this.frameCells.set(beat.frame ?? (landing ? this.tickFrame ?? [] : []));
+      this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
+    }
     for (const cue of quiet ? [] : beat.auras ?? []) {
       const key = this.nextKey++;
       this.auras.update(list => [...list, { ...cue, key }]);
@@ -363,7 +426,11 @@ export class ResolutionPlaybackService {
     this.tickCount.set(0);
     this.phase.set(null);
     this.moveMs.set(0);
+    this.easing.set({});
     this.focusCells.set([]);
+    this.frameCells.set([]);
+    this.paths.set({});
+    this.skipping = false;
     // Replay what waited, in order; stop if one of them starts another playback.
     while (this.deferred.length > 0 && !this.playing())
       this.deferred.shift()!();
@@ -371,7 +438,7 @@ export class ResolutionPlaybackService {
 
   /** While paused, waits for `resume()` or a `step()` (each step lets one beat through). */
   private async hold(generation: number): Promise<void> {
-    while (this.paused() && generation === this.generation) {
+    while (this.paused() && generation === this.generation && !this.skipping) {
       if (this.stepRequests > 0) {
         this.stepRequests--;
         return;
@@ -386,8 +453,29 @@ export class ResolutionPlaybackService {
     wake?.();
   }
 
+  /** Waits `ms`, or less if Skip is pressed meanwhile. */
   private sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    if (this.skipping) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = setTimeout(done, ms);
+      const self = this;
+      function done(): void {
+        clearTimeout(timer);
+        if (self.wakeSleep === done) self.wakeSleep = null;
+        resolve();
+      }
+      this.wakeSleep = done;
+    });
+  }
+}
+
+/** The speed the player picked last time (1 when they never did, or it isn't one of `PLAYER_SPEEDS`). */
+function loadSpeed(): number {
+  try {
+    const saved = Number(localStorage.getItem(SPEED_STORAGE_KEY));
+    return (PLAYER_SPEEDS as readonly number[]).includes(saved) ? saved : 1;
+  } catch {
+    return 1;
   }
 }
 

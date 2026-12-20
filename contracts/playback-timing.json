@@ -1,0 +1,23 @@
+{
+  "_comment": "How long the client's round playback holds each kind of beat, in ms (client PLAYBACK_TIMING in core/services/playback-timeline.ts). The server's PlaybackEstimate uses the same numbers to wait out playback before the next planning phase. Both sides' tests pin their copy to this file.",
+  "framePauseMs": 500,
+  "cameraMs": 600,
+  "pathPreviewMs": 700,
+  "moveTotalMs": 1200,
+  "minStepMs": 150,
+  "maxStepMs": 300,
+  "attackMs": 1500,
+  "reactionMs": 1100,
+  "wastedMs": 900,
+  "idleMs": 400,
+  "defeatMs": 600,
+  "reviveMs": 900,
+  "effectMs": 1200,
+  "spottedMs": 1200,
+  "periodicMs": 1500,
+  "bleedoutMs": 1500,
+  "expiryMs": 900,
+  "unusedMs": 700,
+  "auraMs": 1000,
+  "floatMs": 2500
+}

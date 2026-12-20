@@ -1,7 +1,7 @@
 import { PlaybackBeat, PlaybackPhase } from '../../core/services/playback-timeline';
 
 const PHASE_NAMES: Record<PlaybackPhase, string> = {
-  movement: 'Movement', attacks: 'Attacks', defeats: 'Defeats', revives: 'Revives', effects: 'Effects', spotted: 'Spotted',
+  frame: 'Framing', paths: 'Paths', movement: 'Movement', attacks: 'Attacks', defeats: 'Defeats', revives: 'Revives', effects: 'Effects', spotted: 'Spotted',
   periodic: 'Periodic', bleedout: 'Bleedout', expiries: 'Expiries', unused: 'Unused reactions', idle: 'Idle',
 };
 

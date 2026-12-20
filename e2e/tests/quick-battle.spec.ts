@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  cell, centerOnSelected, expectPlanningRound, feedEntries, fitMap, newActor, startQuickBattle, tokenAt,
+  ROUND_PLAYBACK_TIMEOUT, cell, centerOnSelected, expectPlanningRound, feedEntries, fitMap, newActor, startQuickBattle, tokenAt,
 } from './support/actors';
 
 /**
@@ -29,7 +29,7 @@ test('Training Dummy: play a Quick Battle to victory, then play again', async ({
     await page.getByRole('button', { name: 'Lock In', exact: true }).click();
     await expect(feedEntries(page).filter({ hasText: `Round ${round} Resolution` })).toHaveCount(1);
     await expect(page.locator('app-round-banner .phase')).toHaveText(
-      new RegExp(`Planning\\s+.\\s+Round ${round + 1}\\b|Encounter over`), { timeout: 10_000 });
+      new RegExp(`Planning\\s+.\\s+Round ${round + 1}\\b|Encounter over`), { timeout: ROUND_PLAYBACK_TIMEOUT });
   }
 
   await expect(result.locator('.headline')).toHaveText('Victory');

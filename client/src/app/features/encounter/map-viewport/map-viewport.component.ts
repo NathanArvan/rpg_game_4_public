@@ -9,7 +9,7 @@ import { Position } from '../../../state/map/map.state.model';
 import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { MapCameraService } from '../../../core/services/map-camera.service';
 import {
-  Camera, DRAG_THRESHOLD_PX, Size, boardSize, cellCenter, centerOnPoint, clampPan, fitCamera, followTarget, isCellInView,
+  Camera, DRAG_THRESHOLD_PX, Size, boardSize, cellCenter, centerOnPoint, clampPan, fitCamera, frameTarget, isCellInView,
   lerpCamera, startCamera, zoomAround,
 } from './camera';
 import { UxVariantsService } from '../../../core/ux/ux-variants.service';
@@ -129,6 +129,8 @@ export class MapViewportComponent implements AfterViewInit {
   /** The user moved the camera during this playback: follow waits for the next round. */
   private followPaused = false;
   private wasPlaying = false;
+  /** The zoom as the round's playback started: framing a tick's movement may zoom back in up to it, never past. */
+  private roundZoom = 1;
   private press: Press | null = null;
   private suppressClick = false;
   private animation: number | null = null;
@@ -170,21 +172,29 @@ export class MapViewportComponent implements AfterViewInit {
       });
     });
 
-    // Playback follow (M4).
+    // Playback follow (M4): before a tick's movement, fit every walk (zooming out if needed, over the beat's camera
+    // time); otherwise keep the cells the beat involves in view by panning.
     effect(() => {
       const playing = this.playback.playing();
+      const frame = this.playback.frameCells();
       const cells = this.playback.focusCells();
       const follow = this.follow();
       // Not before the viewport is measured: a target worked out for a 0×0 view frames the wrong cells.
       const measured = this.viewSize().width > 0 && this.viewSize().height > 0;
       untracked(() => {
-        if (playing && !this.wasPlaying) this.followPaused = false; // a new round: follow again
+        if (playing && !this.wasPlaying) { // a new round: follow again
+          this.followPaused = false;
+          this.roundZoom = this.camera().zoom;
+        }
         this.wasPlaying = playing;
         if (!playing || !follow || this.followPaused || !measured) return;
-        const target = followTarget(this.camera(), cells, this.board(), this.viewSize());
+        const framing = frame.length > 0;
+        const target = framing
+          ? frameTarget(this.camera(), frame, this.board(), this.viewSize(), this.roundZoom)
+          : frameTarget(this.camera(), cells, this.board(), this.viewSize());
         if (target) {
           this.autoFrame.set(false);
-          this.animateTo(target);
+          this.animateTo(target, framing ? this.playback.timing.cameraMs / this.playback.speed() : EASE_MS);
         }
       });
     });
@@ -361,14 +371,14 @@ export class MapViewportComponent implements AfterViewInit {
     this.camera.set(clampPan(cam, this.board(), this.viewSize()));
   }
 
-  /** Eases the camera to `target` over EASE_MS. */
-  private animateTo(target: Camera): void {
+  /** Eases the camera to `target` over `durationMs` (EASE_MS by default). */
+  private animateTo(target: Camera, durationMs = EASE_MS): void {
     this.stopAnimation();
     const from = this.camera();
     let start: number | null = null; // the first frame's timestamp: frames share one clock
     const step = (now: number) => {
       start ??= now;
-      const t = (now - start) / EASE_MS;
+      const t = durationMs > 0 ? (now - start) / durationMs : 1;
       this.camera.set(t >= 1 ? target : lerpCamera(from, target, t));
       this.animation = t >= 1 ? null : requestAnimationFrame(step);
     };

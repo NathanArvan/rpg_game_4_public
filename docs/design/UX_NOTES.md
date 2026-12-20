@@ -27,10 +27,25 @@ Template:
 
 ## Busy rounds are hard to follow  (open)
 - Problem: when 4+ combatants act in the same tick it's hard to tell who did what to whom, on the board and in the log.
+  Every attack of a tick lands in one beat.
 - Shown by: /lab?scene=preview-field (needs a bigger 6–8 actor round scene, ideally captured from a real game)
 - Good would be: you can follow each exchange (attacker → target → result) and the log lines up with what the board is
   showing.
+- Plan (2026-12-20): one exchange at a time: attacker and target lit, everyone else dimmed, the roll and its modifiers
+  announced in large text in the middle of the map, then the hit lands, then the log line; a pause between. HP runs
+  down hit by hit; anyone at 0 is "staggered" (still acts) and falls with the others at the end of the tick. Movement
+  framing came first (closed below).
 - Options tried: —
 - Chosen: —
 
 ## Closed
+
+## Movement is hard to watch on a big map  (closed 2026-12-20)
+- Problem: walkers could leave the screen mid-move (the camera only panned after the fact, never zoomed out), tokens
+  ticked from cell to cell at a constant speed, and everything started moving the instant the round resolved.
+- Shown by: /lab?scene=long-march
+- Good would be: you see where everyone starts and ends before anyone moves, and the walk reads as one smooth movement.
+- Chosen: before each tick's walks: a pause, the camera fits every walk (zooming out if it has to), the paths are drawn as
+  arrows (blue party, red enemies) and held, then everyone glides together, easing in and out. Pause lengths are first
+  guesses (0.5 s / 0.6 s camera / 0.7 s paths): tune them with `&timing=`. Players also got ⏭ Skip and a 1× / 1.5× / 2×
+  speed, and the server now waits out the real playback length before opening planning (`PlaybackEstimate`).

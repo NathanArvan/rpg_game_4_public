@@ -75,7 +75,7 @@ export function wastedLabel(reason: string | null): string {
 }
 
 export type PlaybackPhase =
-  'movement' | 'attacks' | 'defeats' | 'revives' | 'effects' | 'spotted' | 'periodic' | 'bleedout' | 'expiries' | 'unused' | 'idle';
+  'frame' | 'paths' | 'movement' | 'attacks' | 'defeats' | 'revives' | 'effects' | 'spotted' | 'periodic' | 'bleedout' | 'expiries' | 'unused' | 'idle';
 
 export interface PlaybackBeat {
   /** 0-based tick this beat belongs to. */
@@ -87,6 +87,21 @@ export interface PlaybackBeat {
   positions?: Record<string, PositionDto>;
   /** How long tokens take to glide to their new positions. */
   moveMs?: number;
+  /**
+   * How each token moving at this beat eases into its new cell: a mover speeds up on its first step, slows down on its
+   * last (or where a reaction stops it), and glides at an even speed in between, so a walk reads as one movement.
+   */
+  easing?: Record<string, MoveEasing>;
+  /**
+   * Cells the camera should fit before the tick's movement (where every mover starts, walks and ends): it pans, and
+   * zooms out if it has to, so the whole movement can be watched without the camera moving during it.
+   */
+  frame?: PositionDto[];
+  /**
+   * The paths the tick's movers are about to walk, drawn as arrows from this beat until the movement is over. Only
+   * movers the viewer sees for their whole walk (a fogged round doesn't draw an enemy's path out of sight).
+   */
+  paths?: Record<string, PositionDto[]>;
   auras?: AuraCue[];
   floats?: FloatCue[];
   /** HP revealed at this beat. */
@@ -164,7 +179,27 @@ export function beatFocus(beat: PlaybackBeat): string[] {
   return [...ids];
 }
 
+/** How a token eases into the cell it moves to at a beat (see `MOVE_EASING_CSS`). */
+export type MoveEasing = 'in' | 'linear' | 'out' | 'in-out';
+
+/**
+ * CSS timing functions for `MoveEasing`. 'in' ends, and 'out' starts, at the same speed as 'linear' (their curves' slope
+ * there is 1), so a walk of several cells speeds up, glides and slows down without a jolt between cells.
+ */
+export const MOVE_EASING_CSS: Record<MoveEasing, string> = {
+  'in': 'cubic-bezier(0.33, 0, 0.67, 0.67)',
+  'linear': 'linear',
+  'out': 'cubic-bezier(0.33, 0.33, 0.67, 1)',
+  'in-out': 'ease-in-out',
+};
+
 export interface PlaybackTiming {
+  /** Before a tick's movement: a pause with the board still (so the last thing that happened can sink in)... */
+  framePauseMs: number;
+  /** ...then the camera eases to fit every mover's walk... */
+  cameraMs: number;
+  /** ...then the paths about to be walked are drawn, and held this long before anyone moves. */
+  pathPreviewMs: number;
   /** A tick's movement takes about this long, whatever the path length... */
   moveTotalMs: number;
   /** ...but each cell takes at least minStepMs and at most maxStepMs. */
@@ -201,6 +236,9 @@ export interface PlaybackTiming {
 }
 
 export const PLAYBACK_TIMING: PlaybackTiming = {
+  framePauseMs: 500,
+  cameraMs: 600,
+  pathPreviewMs: 700,
   moveTotalMs: 1200,
   minStepMs: 150,
   maxStepMs: 300,
@@ -310,6 +348,16 @@ class SightTracker {
       this.sightings.set(x.combatantId, x);
       if (!this.shown.has(x.combatantId)) this.shown.set(x.combatantId, false);
     }
+  }
+
+  /**
+   * The viewer sees this walk from its first cell to its last (allies always; an enemy on screen as the tick starts that
+   * stays in sight all the way): its path may be drawn and framed before it's walked, without giving anything away.
+   */
+  seesWholeWalk(m: MovementResult): boolean {
+    if (this.fog.allies.has(m.combatantId)) return true;
+    return this.shown.get(m.combatantId) === true && m.finalPosition !== null
+      && (!m.pathSteps || m.pathSteps.every((s, i) => s === i));
   }
 
   applyStep(beat: PlaybackBeat, step: number): void {
@@ -439,6 +487,17 @@ function addReactionCues(
   beat.durationMs = Math.max(beat.durationMs, timing.reactionMs);
 }
 
+/** Cells without repeats, in first-seen order. */
+function uniqueCells(cells: readonly PositionDto[]): PositionDto[] {
+  const seen = new Set<string>();
+  return cells.filter(c => {
+    const key = `${c.x},${c.y}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Leaving hiding (3C PR 4): AMBUSH! over each revealed combatant, whose token turns solid from this beat on. */
 function addRevealCues(beat: PlaybackBeat, reveals: readonly RevealedResult[]): void {
   beat.floats = [...(beat.floats ?? []), ...reveals.map(r => ({ combatantId: r.combatantId, text: 'AMBUSH!', kind: 'reaction' as const }))];
@@ -446,7 +505,8 @@ function addRevealCues(beat: PlaybackBeat, reveals: readonly RevealedResult[]): 
 }
 
 /**
- * The beats of a round, in order. Each tick plays as: movement steps (with any reactions they provoked, 3B.6) → attacks and heals →
+ * The beats of a round, in order. Each tick plays as: a pause, the camera framing the tick's walks and their paths drawn
+ * (when anyone the viewer sees walks) → movement steps (with any reactions they provoked, 3B.6) → attacks and heals →
  * defeats → revives → effects (stabilize, conditions); after the last tick, the end of round:
  * periodic damage and healing (3B.4 PR 2), anyone that drops, the bleedout step (3B.5) and conditions
  * running out (3B.4). Defend's Guarded shows with the tick's first beat.
@@ -506,8 +566,6 @@ export function buildTimeline(
     const abilityNameOf = (m: MovementResult) => m.abilityId
       ? uses.find(u => u.combatantId === m.combatantId && u.abilityId === m.abilityId)?.abilityName ?? m.abilityId
       : undefined;
-    // A mover a reaction dropped gets its line ("falls at") at the step it fell on, after the reaction's.
-    pendingFeed.push(...tick.movements.filter(m => m.stopReason !== 'fell').map(m => movementFeedText(m, abilityNameOf(m))));
     const reactions = tick.reactions ?? [];
     // The step a mover fell on: the reaction that dropped it. Not its path's length, which stops on the last free cell
     // it passed if it fell on an ally's cell (SPRINT_3M B2).
@@ -522,20 +580,41 @@ export function buildTimeline(
     sight?.startTick(tick);
     // An ability that moves its user (Dash, Charge) shows its name as the move starts.
     const movedByAbility = new Set(tick.movements.filter(m => m.abilityId && m.path.length > 1).map(m => m.combatantId));
+
+    // Before anyone moves: a pause, the camera fits every walk the viewer will see, and the paths are drawn (held a
+    // moment so they can be read). Then everyone glides together.
+    const shownWalks = tick.movements.filter(m => m.path.length > 1 && (sight?.seesWholeWalk(m) ?? true));
+    if (steps > 0 && shownWalks.length > 0) {
+      beats.push({ tick: t, phase: 'frame', durationMs: timing.framePauseMs, feed: takeFeed() });
+      beats.push({ tick: t, phase: 'frame', durationMs: timing.cameraMs, frame: uniqueCells(shownWalks.flatMap(m => m.path)) });
+      const paths: Record<string, PositionDto[]> = {};
+      for (const m of shownWalks) paths[m.combatantId] = [...(paths[m.combatantId] ?? []), ...m.path];
+      beats.push({ tick: t, phase: 'paths', durationMs: timing.pathPreviewMs, paths });
+    }
+
+    // A mover a reaction dropped gets its line ("falls at") at the step it fell on, after the reaction's.
+    pendingFeed.push(...tick.movements.filter(m => m.stopReason !== 'fell').map(m => movementFeedText(m, abilityNameOf(m))));
     if (steps > 0) {
       const stepMs = Math.min(timing.maxStepMs, Math.max(timing.minStepMs, Math.floor(timing.moveTotalMs / steps)));
+      // Steps the board stops on for a reaction: movers slow into them and set off again after.
+      const reactionSteps = new Set(reactions.filter(r => r.step > 0).map(r => r.step));
       for (let step = 1; step <= steps; step++) {
         const positions: Record<string, PositionDto> = {};
+        const easing: Record<string, MoveEasing> = {};
         for (const m of tick.movements) {
           const at = cellAtStep(m, step);
-          if (at) positions[m.combatantId] = at;
+          if (!at) continue;
+          positions[m.combatantId] = at;
+          const starts = step === 1 || reactionSteps.has(step - 1) || !cellAtStep(m, step - 1);
+          const ends = reactionSteps.has(step) || !cellAtStep(m, step + 1) || (m.stopReason === 'fell' && fallStep(m) === step);
+          easing[m.combatantId] = starts && ends ? 'in-out' : starts ? 'in' : ends ? 'out' : 'linear';
         }
         const stepReactions = reactions.filter(r => r.step === step);
         const stepReveals = reveals.filter(r => r.step === step);
         const fellHere = tick.movements.filter(m => m.stopReason === 'fell' && fallStep(m) === step);
         pendingFeed.push(...stepReveals.map(r => r.feedText), ...stepReactions.map(r => r.feedText),
           ...fellHere.map(m => movementFeedText(m)));
-        const beat: PlaybackBeat = { tick: t, phase: 'movement', durationMs: stepMs, moveMs: stepMs, positions, feed: takeFeed() };
+        const beat: PlaybackBeat = { tick: t, phase: 'movement', durationMs: stepMs, moveMs: stepMs, positions, easing, feed: takeFeed() };
         if (step === 1 && movedByAbility.size > 0)
           beat.floats = uses.filter(u => !u.wastedReason && movedByAbility.has(u.combatantId))
             .map(u => ({ combatantId: u.combatantId, text: u.abilityName, kind: 'ability' as const }));

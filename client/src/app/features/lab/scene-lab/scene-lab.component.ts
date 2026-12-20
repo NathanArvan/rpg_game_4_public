@@ -15,6 +15,7 @@ import { copyOrDownload } from '../../../core/ux/clipboard';
 import { LabScene, SCENE_KINDS } from '../scenes/scene.model';
 import { sceneSeedActions } from '../scene-seed';
 import { describeBeat } from '../beat-label';
+import { parseTimingParam } from '../timing-param';
 import { ComparePaneComponent } from '../compare-pane/compare-pane.component';
 import { UxVariantsService } from '../../../core/ux/ux-variants.service';
 import { UX_AREAS, UxArea, formatVariantParam, parseVariantParam, uxArea } from '../../../core/ux/ux-areas';
@@ -25,7 +26,8 @@ export const LAB_SPEEDS = [0.25, 0.5, 1, 2] as const;
 /**
  * The Scene Lab (`/lab`, docs/design/SCENE_LAB.md): puts a hand-written scene on the real combat layout and plays its
  * round back with review controls (pause, step, speed, loop, jump to a beat). Everything you'd want to link to lives in
- * the URL: `?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>&focus=<combatantId>`.
+ * the URL: `?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>&focus=<combatantId>`
+ * `&timing=<name>:<ms>,…` (other pause lengths to try, see `timing-param.ts`).
  *
  * UX variants (`core/ux/ux-areas.ts`): `variant` draws the board in other variants; `compare` swaps the board for one
  * pane per variant of an area, side by side, all showing the same scene and playback.
@@ -78,12 +80,14 @@ export class SceneLabComponent implements OnInit, OnDestroy {
 
   readonly isGm = computed(() => this.view() === 'gm');
   readonly myUserId = computed(() => this.isGm() ? this.scene().viewers.gm : this.scene().viewers.player);
+  /** Pause and animation lengths being tried (`?timing=`), over the defaults. */
+  readonly timing = signal(PLAYBACK_TIMING);
   /** The scene's beats, listed before it plays (same builder and inputs as playback, so the indices match). */
   readonly beats = computed(() => {
     const scene = this.scene();
     if (!scene.resolution) return [];
     const conditionsBefore = Object.fromEntries(scene.planning.map(p => [p.id, p.conditions ?? []]));
-    return buildTimeline(scene.resolution, PLAYBACK_TIMING, conditionsBefore).map((beat, index) => ({ index, ...describeBeat(beat) }));
+    return buildTimeline(scene.resolution, this.timing(), conditionsBefore).map((beat, index) => ({ index, ...describeBeat(beat) }));
   });
   /** The beat on screen, or -1 when the round isn't playing. */
   readonly currentBeat = computed(() => this.playback.playing() ? this.playback.beatIndex() : -1);
@@ -107,7 +111,8 @@ export class SceneLabComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     // The playback service is app-wide: leave it as live play expects it.
     this.playback.resume();
-    this.playback.setSpeed(1);
+    this.playback.restoreSpeed();
+    this.playback.setTiming({});
     this.playback.reset();
     this.variants.reset();
     this.reviewFocus.focusId.set(null);
@@ -229,6 +234,8 @@ export class SceneLabComponent implements OnInit, OnDestroy {
     this.compareArea.set(uxArea(p.get('compare')) ?? null);
     const speed = Number(p.get('speed'));
     this.playback.setSpeed(LAB_SPEEDS.includes(speed as never) ? speed : 1);
+    this.playback.setTiming(parseTimingParam(p.get('timing')));
+    this.timing.set(this.playback.timing);
 
     const beatText = p.get('beat');
     const beat = beatText !== null && /^\d+$/.test(beatText) ? Number(beatText) : null;
