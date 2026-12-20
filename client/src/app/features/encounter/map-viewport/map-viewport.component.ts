@@ -13,6 +13,7 @@ import {
   lerpCamera, startCamera, zoomAround,
 } from './camera';
 import { UxVariantsService } from '../../../core/ux/ux-variants.service';
+import { PlaybackAnnouncementComponent } from '../playback-announcement/playback-announcement.component';
 import { CameraLinkService } from '../../../core/ux/camera-link.service';
 import { DEFAULT_PALETTE, FOG_LEGEND_ENTRY, MapPalette, drawMap, readPalette, terrainLegend } from './map-render';
 import { TerrainInfo } from '../../../rules/pathfinder';
@@ -50,7 +51,7 @@ interface Press {
  */
 @Component({
   selector: 'app-map-viewport',
-  imports: [],
+  imports: [PlaybackAnnouncementComponent],
   templateUrl: './map-viewport.component.html',
   styleUrl: './map-viewport.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

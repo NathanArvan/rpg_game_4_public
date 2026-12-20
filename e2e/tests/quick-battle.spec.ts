@@ -9,7 +9,7 @@ import {
  */
 
 test('Training Dummy: play a Quick Battle to victory, then play again', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const page = await newActor(browser);
   await startQuickBattle(page, 'Training Dummy');
 
@@ -129,7 +129,7 @@ test('Open Field: a 48×32 map opens on the party; Fit reaches the far side, Cen
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: 'Bruiser moves to (3, 5)' })).toHaveCount(1);
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   await expect(tokenAt(page, 3, 5)).toBeAttached();
 });
 
@@ -160,7 +160,7 @@ test('Farmstead: walls take no clicks; the move highlight and the walk follow th
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: 'Scout moves to (16, 13)' })).toHaveCount(1);
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   await expect(tokenAt(page, 16, 13)).toBeVisible();
 
   // The round timeline counts the cells walked: the path round the shed, not the straight line.
@@ -197,7 +197,7 @@ test('Marsh: wading costs 2 a cell, so the move highlight reaches half as far in
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: 'Bruiser moves to (5, 14)' })).toHaveCount(1);
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   await expect(tokenAt(page, 5, 14)).toBeVisible();
 });
 
@@ -221,7 +221,7 @@ test('Ruins: a target behind a pillar is greyed, and a shot at it is wasted with
   await expect(page.getByTestId('sight-warning')).toContainText('No line of sight from (14, 15) right now');
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expect(feedEntries(page).filter({ hasText: "Scout's attack on Lookout fails — no line of sight" })).toHaveCount(1, { timeout: 20_000 });
+  await expect(feedEntries(page).filter({ hasText: "Scout's attack on Lookout fails — no line of sight" })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 });
 
 test('Ley Points: the Bruiser Channels the heart and hits the Thrall for "+3 channeling" (3M PR 4)', async ({ browser }) => {
@@ -241,7 +241,7 @@ test('Ley Points: the Bruiser Channels the heart and hits the Thrall for "+3 cha
   await expect(page.locator('.planned-action-display')).toContainText('Melee Attack on Thrall');
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: 'Bruiser strikes Thrall for' }).filter({ hasText: '(+3 channeling)' }))
-    .toHaveCount(1, { timeout: 20_000 });
+    .toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 });
 
 test('Hill Fort: the Bruiser attacks down the slope with "+2 high ground" (3M PR 6)', async ({ browser }) => {
@@ -262,7 +262,7 @@ test('Hill Fort: the Bruiser attacks down the slope with "+2 high ground" (3M PR
   await expect(page.locator('.planned-action-display')).toContainText('Melee Attack on Sentry');
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: 'Bruiser strikes Sentry (+2 high ground) for' }))
-    .toHaveCount(1, { timeout: 20_000 });
+    .toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 });
 
 test('Fog: only the enemies the party sees are on screen, and fogged cells are out of sight (3C PR 1)', async ({ browser }) => {
@@ -338,7 +338,7 @@ test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', a
   // second attack is wasted: finishing blows have to be planned.
   await page.getByRole('button', { name: /Defend/ }).click();               // the Knight defends
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   await expect(archerRow).toContainText('DOWN (2)');
   await expect(feedEntries(page).filter({ hasText: 'Archer for' }).filter({ hasText: 'goes down!' })).toHaveCount(1);
   await expect(tokenAt(page, 9, 10)).toHaveClass(/downed-token/);
@@ -348,8 +348,8 @@ test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', a
   await tokenAt(page, 9, 10).click();
   await expect(page.locator('.planned-action-display')).toContainText('Stabilize Archer');
   await page.getByRole('button', { name: 'Lock In', exact: true }).click();
-  await expect(feedEntries(page).filter({ hasText: 'Knight stabilizes Archer' })).toHaveCount(1, { timeout: 20_000 });
-  await expect(archerRow).toContainText('STABLE', { timeout: 20_000 });
+  await expect(feedEntries(page).filter({ hasText: 'Knight stabilizes Archer' })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
+  await expect(archerRow).toContainText('STABLE', { timeout: ROUND_PLAYBACK_TIMEOUT });
 });
 
 test('Abilities: queue Power Strike on an adjacent goblin; it resolves and goes on cooldown (3B.3)', async ({ browser }) => {
@@ -371,10 +371,10 @@ test('Abilities: queue Power Strike on an adjacent goblin; it resolves and goes 
 
   // The other two heroes defend.
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expect(feedEntries(page).filter({ hasText: "Bruiser's Power Strike" })).toHaveCount(1, { timeout: 20_000 });
+  await expect(feedEntries(page).filter({ hasText: "Bruiser's Power Strike" })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 
   // Round 2: Power Strike is cooling down (2 rounds), so it can't be planned.
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   await expect(actionBar).toContainText('Planning for Bruiser');
   const strikeNow = page.locator('.action-bar .ability-btn', { hasText: 'Power Strike' });
   await expect(strikeNow).toContainText('⏳ 2');
@@ -409,8 +409,8 @@ test('Abilities: Cleave both adjacent goblins and Mend the hurt Scout (3B.3)', a
   await page.getByRole('button', { name: /Lock In All/ }).click();
   // Both starting goblins get their own Cleave line (enemies who walk up in the same tick are hit too).
   for (const goblin of ['Goblin 1', 'Goblin 2'])
-    await expect(feedEntries(page).filter({ hasText: new RegExp(`Bruiser's Cleave (hits|misses) ${goblin}\\b`) })).toHaveCount(1, { timeout: 20_000 });
-  await expect(feedEntries(page).filter({ hasText: "Skirmisher's Mend heals Scout for" })).toHaveCount(1, { timeout: 20_000 });
+    await expect(feedEntries(page).filter({ hasText: new RegExp(`Bruiser's Cleave (hits|misses) ${goblin}\\b`) })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
+  await expect(feedEntries(page).filter({ hasText: "Skirmisher's Mend heals Scout for" })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 });
 
 test('Abilities: the Scout walks its full range, Dashes 3 more cells and still shoots (3B.3)', async ({ browser }) => {
@@ -437,8 +437,8 @@ test('Abilities: the Scout walks its full range, Dashes 3 more cells and still s
   await expect(actionBar.locator('.ap-budget')).toHaveText(/AP 4\/5/);
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expect(feedEntries(page).filter({ hasText: /Scout moves to \(\d+, \d+\) with Dash/ })).toHaveCount(1, { timeout: 20_000 });
-  await expect(feedEntries(page).filter({ hasText: /Scout (shoots at|'s attack on) Goblin 3/ })).toHaveCount(1, { timeout: 20_000 });
+  await expect(feedEntries(page).filter({ hasText: /Scout moves to \(\d+, \d+\) with Dash/ })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
+  await expect(feedEntries(page).filter({ hasText: /Scout (shoots at|'s attack on) Goblin 3/ })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 });
 
 test('Conditions: the Scout Marks a goblin; the chip shows and lasts into the next round, and defenders are Guarded (3B.4)', async ({ browser }) => {
@@ -458,11 +458,11 @@ test('Conditions: the Scout Marks a goblin; the chip shows and lasts into the ne
 
   // The Bruiser and the Skirmisher defend (unplanned), so they're Guarded.
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expect(feedEntries(page).filter({ hasText: "Scout's Mark: Goblin 1 is Marked until the end of next round" })).toHaveCount(1, { timeout: 20_000 });
-  await expect(feedEntries(page).filter({ hasText: 'Bruiser is Guarded until the end of the round' })).toHaveCount(1, { timeout: 20_000 });
+  await expect(feedEntries(page).filter({ hasText: "Scout's Mark: Goblin 1 is Marked until the end of next round" })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser is Guarded until the end of the round' })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 
   // Round 2: Marked and Exposed are still on Goblin 1 (they last until the end of this round); Guarded is gone.
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
   const goblinRow = page.locator('app-encounter-tracker tr', { hasText: 'Goblin 1' });
   await expect(goblinRow.locator('.chip[data-condition="marked"]')).toContainText('this round');
   await expect(goblinRow.locator('.chip[data-condition="exposed"]')).toBeVisible();
@@ -486,10 +486,10 @@ test('Crowd Control: the Scout Entangles a goblin; it is Rooted into the next ro
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: "Scout's Entangle: Goblin 1 is Rooted until the end of next round" }))
-    .toHaveCount(1, { timeout: 20_000 });
+    .toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
 
   // Round 2: the chip is still on Goblin 1 (it lasts until the end of this round).
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
   await expect(page.locator('app-encounter-tracker tr', { hasText: 'Goblin 1' }).locator('.chip[data-condition="rooted"]'))
     .toContainText('this round');
 });
@@ -522,10 +522,10 @@ test('Reactions: stepping away from the Brute draws an opportunity attack; a Dis
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   await expect(feedEntries(page).filter({ hasText: 'Round 1 Resolution' })).toHaveCount(1);
-  await expect(feedEntries(page).filter({ hasText: "Brute's opportunity attack on Bruiser" })).toHaveCount(1, { timeout: 20_000 });
+  await expect(feedEntries(page).filter({ hasText: "Brute's opportunity attack on Bruiser" })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
   await expect(feedEntries(page).filter({ hasText: 'Skirmisher disengages to (11, 12)' })).toHaveCount(1);
   await expect(feedEntries(page).filter({ hasText: 'opportunity attack on Skirmisher' })).toHaveCount(0);
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   await expect(page.locator('app-round-timeline tr', { hasText: 'Bruiser' }).locator('.provoked')).toHaveCount(1);
 });
 
@@ -551,9 +551,9 @@ test('Reactions: Brace ends the queue and goes unused; Overwatch shoots the Gobl
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   for (const line of ['Bruiser prepares Brace', 'Scout prepares Overwatch', "Bruiser's Brace goes unused"])
-    await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1, { timeout: 20_000 });
+    await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
   await expect(feedEntries(page).filter({ hasText: /Scout's Overwatch (hits|misses) Goblin Archer/ })).toHaveCount(1);
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
   // Brace is on cooldown now, though it never fired.
   await tokenAt(page, 9, 10).click();
   await expect(actionBar).toContainText('Planning for Bruiser');
@@ -581,9 +581,9 @@ test('Reactions (3B.6 PR 3): the Bruiser intercepts the swing meant for the Skir
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
   for (const line of ['Bruiser prepares Intercept', "Bruiser intercepts Goblin 1's attack on Skirmisher", 'Brute prepares Parry'])
-    await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1, { timeout: 20_000 });
+    await expect(feedEntries(page).filter({ hasText: line })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
   // The intercepted attack names the Bruiser as its target.
   await expect(feedEntries(page).filter({ hasText: /Goblin 1 (strikes|swings at) Bruiser/ }).first()).toBeVisible();
   await expect(feedEntries(page).filter({ hasText: /Goblin 1 (strikes|swings at) Skirmisher/ })).toHaveCount(1); // only its 2nd swing
-  await expectPlanningRound(page, 2, 20_000);
+  await expectPlanningRound(page, 2);
 });

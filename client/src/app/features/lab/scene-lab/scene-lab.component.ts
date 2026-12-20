@@ -87,7 +87,8 @@ export class SceneLabComponent implements OnInit, OnDestroy {
     const scene = this.scene();
     if (!scene.resolution) return [];
     const conditionsBefore = Object.fromEntries(scene.planning.map(p => [p.id, p.conditions ?? []]));
-    return buildTimeline(scene.resolution, this.timing(), conditionsBefore).map((beat, index) => ({ index, ...describeBeat(beat) }));
+    const hpBefore = Object.fromEntries(scene.planning.map(p => [p.id, p.currentHp]));
+    return buildTimeline(scene.resolution, this.timing(), conditionsBefore, undefined, hpBefore).map((beat, index) => ({ index, ...describeBeat(beat) }));
   });
   /** The beat on screen, or -1 when the round isn't playing. */
   readonly currentBeat = computed(() => this.playback.playing() ? this.playback.beatIndex() : -1);

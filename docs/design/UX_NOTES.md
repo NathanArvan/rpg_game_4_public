@@ -28,14 +28,21 @@ Template:
 ## Busy rounds are hard to follow  (open)
 - Problem: when 4+ combatants act in the same tick it's hard to tell who did what to whom, on the board and in the log.
   Every attack of a tick lands in one beat.
-- Shown by: /lab?scene=preview-field (needs a bigger 6–8 actor round scene, ideally captured from a real game)
+- Shown by: /lab?scene=busy-tick (six combatants, one tick: a Parry, a kill whose victim still strikes back, a
+  two-target Cleave, a wasted attack, a heal)
 - Good would be: you can follow each exchange (attacker → target → result) and the log lines up with what the board is
   showing.
 - Plan (2026-12-20): one exchange at a time: attacker and target lit, everyone else dimmed, the roll and its modifiers
   announced in large text in the middle of the map, then the hit lands, then the log line; a pause between. HP runs
   down hit by hit; anyone at 0 is "staggered" (still acts) and falls with the others at the end of the tick. Movement
   framing came first (closed below).
-- Options tried: —
+- Done for attacks, heals and attack triggers (Parry, Intercept), 2026-12-20: each plays as spotlight (0.45 s: actor
+  ringed gold, target red, the rest dimmed) → card (1.4 s: "Mira → Goblin · Power Strike", "d20 14 + 3 accuracy + 2
+  high ground = 19", "vs Dodge 12 = 12", HIT, "6 damage (4 roll + 2 charge)") → impact (0.65 s) → log line (0.5 s);
+  a wasted one is a short card saying why. After the last exchange, everyone who fell goes down together on a "Goblin
+  falls" card. Still to do (next PR): reactions mid-move, conditions, stabilize, hide / spot / ambush, end-of-round cards.
+- Options tried: card placement, A Centre (`center`), B Upper third (`upper`): /lab?scene=busy-tick&compare=announcement.
+  In the centre the card can cover the pair the camera centres on (busy-tick beat 10: Goblin 1 is under it).
 - Chosen: —
 
 ## Closed

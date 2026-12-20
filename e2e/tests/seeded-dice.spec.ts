@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, expectPlanningRound, feedEntries, newActor, startQuickBattle, tokenAt } from './support/actors';
+import { ROUND_PLAYBACK_TIMEOUT, cell, expectPlanningRound, feedEntries, newActor, startQuickBattle, tokenAt } from './support/actors';
 
 /**
  * Exact outcomes with seeded dice (TESTING_ROADMAP item 6). The stack must run with Dice:Seed=1:
@@ -30,7 +30,7 @@ test('Seeded dice: Cleave and Mend land exactly the same every run (Abilities pr
   await expect(page.locator('.planned-action-display')).toContainText('Mend on Scout');
 
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
 
   // Since 3M PR 0 the AI walks through allies: the Shaman passes over Goblin 1 to (8,9), inside Cleave's area, and that
   // extra roll moves Mend's.
@@ -64,7 +64,7 @@ test('Seeded dice: Firebolt sets the Ogre Burning, and it burns at the end of th
   await tokenAt(page, 10, 7).click();
   await expect(page.locator('.planned-action-display')).toContainText('Mark on Goblin 1');
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
 
   // Round 2: the Scout Firebolts the Ogre where it now stands (it walked to (9,9) in round 1).
   await tokenAt(page, 11, 13).click();
@@ -73,7 +73,7 @@ test('Seeded dice: Firebolt sets the Ogre Burning, and it burns at the end of th
   await tokenAt(page, 9, 9).click();
   await expect(page.locator('.planned-action-display')).toContainText('Firebolt on Ogre');
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 3, 30_000);
+  await expectPlanningRound(page, 3);
 
   // The Ogre doesn't resist (its d100 is over the Brute's 25%); Burning and Goblin 2's Envenom on the
   // Bruiser (round 1) tick at the end of the round, before conditions expire.
@@ -100,7 +100,7 @@ test('Seeded dice: Slowed, Shield Bash\'s stun and Weakened (Crowd Control prese
   await expect(actionBar).toContainText('Planning for Bruiser');
   await actionBar.getByRole('button', { name: /Defend/ }).click();
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
   await expect(feedEntries(page).filter({ hasText: "Goblin 2's Hamstring: Bruiser is Slowed until the end of next round" })).toHaveCount(1);
 
   // Round 2: Slowed shows in the action bar (2 cells instead of 4); the Bruiser Shield Bashes Goblin 1 (9,11) in tick 1.
@@ -109,7 +109,7 @@ test('Seeded dice: Slowed, Shield Bash\'s stun and Weakened (Crowd Control prese
   await tokenAt(page, 9, 11).click();
   await expect(page.locator('.planned-action-display')).toContainText('Shield Bash on Goblin 1');
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 3, 30_000);
+  await expectPlanningRound(page, 3);
 
   // Goblin 1 is stunned for the rest of round 2: its tick-2 swing never happens. The Shaman's Sap Weakens the Bruiser.
   for (const line of [
@@ -137,7 +137,7 @@ test("Seeded dice: the Brute's opportunity attack rolls first, at the Bruiser's 
   await page.getByTestId('disengage-toggle').click();
   await cell(page, 11, 12).click();
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
 
   // The opportunity attack takes the round's first d20 (a miss), so the goblins' attacks roll after it.
   for (const line of [
@@ -164,7 +164,7 @@ test("Seeded dice: the Scout's Overwatch shoots the Goblin Archer at its third s
   await tokenAt(page, 13, 11).click();
   await actionBar.locator('.ability-btn', { hasText: 'Overwatch' }).click();
   await page.getByRole('button', { name: /Lock In All/ }).click();
-  await expectPlanningRound(page, 2, 30_000);
+  await expectPlanningRound(page, 2);
 
   for (const line of [
     'Bruiser prepares Brace',

@@ -46,6 +46,18 @@ export const UX_AREAS: readonly UxArea[] = [
     ],
     scenes: ['elevation', 'preview-field'],
   },
+  {
+    id: 'announcement',
+    name: 'Exchange card',
+    description: 'Where the card announcing each attack (roll, modifiers, outcome) shows over the map during playback.',
+    surface: 'map',
+    defaultVariant: 'center',
+    variants: [
+      { id: 'center', name: 'Centre', description: 'In the middle of the map, where the eye is; it can cover the pair the camera centres.' },
+      { id: 'upper', name: 'Upper third', description: 'Near the top of the map, clear of the pair in the middle; a longer glance away.' },
+    ],
+    scenes: ['busy-tick', 'long-march'],
+  },
 ];
 
 export function uxArea(id: string | null | undefined): UxArea | undefined {

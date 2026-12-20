@@ -12,6 +12,7 @@ import {
   playerJoinSession,
   playerLockIn,
   tokenAt,
+  ROUND_PLAYBACK_TIMEOUT,
 } from './support/actors';
 
 /**
@@ -172,7 +173,7 @@ test('Call Out: what one player reports shows as a ghost the other can target', 
 
   const report = `${nameA} calls out: Goblin at (0, 14)`;
   for (const page of [gm, a, b]) {
-    await expect(feedEntries(page).filter({ hasText: report })).toHaveCount(1, { timeout: 20_000 });
+    await expect(feedEntries(page).filter({ hasText: report })).toHaveCount(1, { timeout: ROUND_PLAYBACK_TIMEOUT });
     await expectPlanningRound(page, 3);
   }
 

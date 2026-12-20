@@ -1,3 +1,4 @@
+import { BUSY_TICK } from './busy-tick.scene';
 import { ELEVATION } from './elevation.scene';
 import { LONG_MARCH } from './long-march.scene';
 import { OPPORTUNITY_ATTACK } from './opportunity-attack.scene';
@@ -9,6 +10,7 @@ import { LabScene } from './scene.model';
  * closest one) and list it here. See docs/design/SCENE_LAB.md.
  */
 export const SCENES: readonly LabScene[] = [
+  BUSY_TICK,
   ELEVATION,
   LONG_MARCH,
   OPPORTUNITY_ATTACK,

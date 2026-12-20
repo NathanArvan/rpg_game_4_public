@@ -2,6 +2,7 @@ import {
   AttackResult, ConditionResult, HealResult, MovementResult, ReactionResult, ResolutionPayload,
 } from '../../../contracts/hub-contracts.generated';
 import { wastedLabel } from '../../../core/services/playback-timeline';
+import { RollPart, rollParts } from '../../../core/services/announcement';
 import { describeDuration } from '../condition-chips/condition-format';
 
 /**
@@ -354,15 +355,14 @@ export function conditionDetail(c: ConditionResult): string {
   }
 }
 
-const fromConditions = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} from conditions)`;
-/** The part of a target's dodge from a prepared reaction (3B.6 PR 3): " (+4 Parry)". */
-const fromParry = (n: number) => n === 0 ? '' : ` (+${n} Parry)`;
 /** The part from standing on a ley point (3M.5, SPRINT_3M M18 (d)): " (+3 Channeling)"; nothing when there's none. */
 const fromChanneling = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} Channeling)`;
-/** The part from attacking from higher ground (3M PR 6, SPRINT_3M M22): " (+2 high ground)"; nothing when there's none. */
-const fromHeight = (n: number) => n === 0 ? '' : ` (+${n} high ground)`;
-/** The part from attacking from hiding (3C PR 4, SPRINT_3C H6): " (+2 ambush)"; nothing when there's none. */
-const fromAmbush = (n: number) => n === 0 ? '' : ` (+${n} ambush)`;
+/**
+ * One modifier of a roll, in brackets after the total it's part of: " (+2 from conditions)", " (+3 Channeling)",
+ * " (+2 high ground)" (3M PR 6), " (+2 ambush)" (3C PR 4), " (+4 Parry)" (3B.6 PR 3).
+ */
+const modifierNote = (p: RollPart) =>
+  ` (${p.value > 0 ? '+' : ''}${p.value}${p.label === 'conditions' ? ' from conditions' : ` ${p.label}`})`;
 
 /**
  * "Zara Forge → Goblin 1: rolled 13 + 3 = 16 vs dodge 12, hit for 5 (Goblin 1 now 12 HP)." Parts that
@@ -370,10 +370,11 @@ const fromAmbush = (n: number) => n === 0 ? '' : ` (+${n} ambush)`;
  */
 export function attackDetail(name: string, a: AttackResult): string {
   const r = a.roll;
-  const roll = r
-    ? `rolled ${r.d20} + ${r.accuracy}${fromConditions(r.conditionAccuracy ?? 0)}${fromChanneling(r.channelingAccuracy ?? 0)}`
-      + `${fromHeight(r.heightAccuracy ?? 0)}${fromAmbush(r.ambushAccuracy ?? 0)} = ${r.d20 + r.accuracy}`
-      + ` vs dodge ${r.targetDodge}${fromConditions(r.conditionDodge ?? 0)}${fromChanneling(r.channelingDodge ?? 0)}${fromParry(r.reactionDodge ?? 0)}, `
+  // The modifiers come from rollParts, which the centre card uses too (announcement.ts).
+  const parts = r ? rollParts(r) : null;
+  const roll = r && parts
+    ? `rolled ${r.d20} + ${r.accuracy}${parts.accuracy.slice(1).map(modifierNote).join('')} = ${r.d20 + r.accuracy}`
+      + ` vs dodge ${r.targetDodge}${parts.dodge.slice(1).map(modifierNote).join('')}, `
     : '';
   // A shot into the fog (3C PR 2): only hit or miss.
   if (a.targetName === null) return `${name} → an unseen enemy: ${roll.replace(/ vs dodge 0, $/, ', ')}${a.hit ? 'hit' : 'miss'}.`;
