@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
-import { UxVariantsService } from '../../../core/ux/ux-variants.service';
 
 /**
- * The card over the map during playback that announces each exchange before it lands: who does what to whom, the
- * roll with every modifier, and the outcome in big letters (and, after a tick's exchanges, who fell). Its line goes into
- * the combat log after it. Words come from `announcement.ts`; where it sits is the `announcement` UX variant.
+ * The strip above the map that announces each exchange during playback before it lands: who does what to whom, the
+ * roll with every modifier, and the outcome (and, after a tick's exchanges, who fell). Its line goes into the combat log
+ * after it. It always takes the same room, so it never covers a token and the map never jumps when a round plays.
+ * Words come from `announcement.ts`.
  */
 @Component({
   selector: 'app-playback-announcement',
@@ -16,8 +16,6 @@ import { UxVariantsService } from '../../../core/ux/ux-variants.service';
 })
 export class PlaybackAnnouncementComponent {
   private readonly playback = inject(ResolutionPlaybackService);
-  private readonly variants = inject(UxVariantsService);
-
   readonly card = this.playback.announcement;
-  readonly placement = computed(() => this.variants.variant('announcement'));
+  readonly playing = this.playback.playing;
 }

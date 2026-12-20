@@ -39,7 +39,7 @@ export const BUSY_TICK: LabScene = {
     "Is the card readable in time: the roll, every modifier (the Parry's +4), the outcome?",
     'Does HP run down hit by hit, and does Goblin 1 read as "down but still swinging" until the tick ends?',
     'Does the log line arrive after the card, in the same order?',
-    'Compare where the card sits: &compare=announcement. Try pauses: &timing=announceMs:1800,betweenMs:700.',
+    'Try pauses: &timing=announceMs:1800,betweenMs:700.',
   ],
   map: { width: 12, height: 8 },
   combatants: CAST,

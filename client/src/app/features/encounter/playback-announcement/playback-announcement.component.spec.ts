@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideStore } from '@ngxs/store';
 import { PlaybackAnnouncementComponent } from './playback-announcement.component';
 import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
-import { UxVariantsService } from '../../../core/ux/ux-variants.service';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { MapState } from '../../../state/map/map.state';
 
@@ -23,7 +22,7 @@ describe('PlaybackAnnouncementComponent', () => {
 
   afterEach(() => playback.announcement.set(null));
 
-  it('shows nothing without a card', () => {
+  it('shows no card without one', () => {
     expect(el().querySelector('[data-testid="playback-announcement"]')).toBeNull();
   });
 
@@ -41,11 +40,14 @@ describe('PlaybackAnnouncementComponent', () => {
     expect(card.querySelector('[data-testid="announcement-outcome"]')!.textContent!.trim()).toBe('HIT');
   });
 
-  it('sits higher in the upper-third variant', () => {
-    TestBed.inject(UxVariantsService).setAll({ announcement: 'upper' });
-    playback.announcement.set({ title: 'A → B', outcome: 'MISS', tone: 'miss' });
+  it('keeps its strip when there is no card, with a hint while no round is playing', () => {
+    expect(el().querySelector('[data-testid="announcement-strip"]')).not.toBeNull();
+    expect(el().querySelector('.idle')!.textContent).toContain('explained here');
+
+    playback.playing.set(true);   // between two cards: an empty strip, no hint
     fixture.detectChanges();
-    expect(el().querySelector('.announcement-layer')!.classList).toContain('upper');
-    TestBed.inject(UxVariantsService).reset();
+    expect(el().querySelector('[data-testid="announcement-strip"]')).not.toBeNull();
+    expect(el().querySelector('.idle')).toBeNull();
+    playback.playing.set(false);
   });
 });

@@ -1,18 +1,19 @@
 <!-- Always present, so screen readers hear each card as it changes. -->
-<div class="announcement-layer" [class.upper]="placement() === 'upper'" aria-live="polite" role="status">
+<div class="strip" aria-live="polite" role="status" data-testid="announcement-strip">
   @if (card(); as c) {
     <div class="card tone-{{ c.tone }}" data-testid="playback-announcement">
-      <div class="title">{{ c.title }}</div>
-      @if (c.roll) {
-        <div class="roll" data-testid="announcement-roll">{{ c.roll }}</div>
-      }
-      @if (c.vs) {
-        <div class="vs">vs {{ c.vs }}</div>
-      }
+      <div class="title" [title]="c.title">{{ c.title }}</div>
       <div class="outcome" data-testid="announcement-outcome">{{ c.outcome }}</div>
+      @if (c.roll || c.vs) {
+        <div class="line roll" data-testid="announcement-roll" [title]="(c.roll ?? '') + (c.vs ? ' vs ' + c.vs : '')">
+          {{ c.roll }}@if (c.vs) {<span class="vs">{{ c.roll ? ' ' : '' }}vs {{ c.vs }}</span>}
+        </div>
+      }
       @if (c.detail) {
-        <div class="detail">{{ c.detail }}</div>
+        <div class="line detail" [title]="c.detail">{{ c.detail }}</div>
       }
     </div>
+  } @else if (!playing()) {
+    <div class="idle">Each attack is explained here as the round plays.</div>
   }
 </div>

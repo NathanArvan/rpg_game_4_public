@@ -144,7 +144,6 @@ The code that draws an area asks the service for its variant and looks up the ma
 | Area | Variants | Implemented in |
 |---|---|---|
 | `elevation` | `chevrons` (default), `plain` (shading and cliffs, no slope marks: a baseline) | `ELEVATION_STYLES` in `features/encounter/map-viewport/elevation-styles.ts`: each style draws the height `shade` (over the terrain) and the `edges` (after the walls); `map-viewport` passes the chosen id to `drawMap` |
-| `announcement` | `center` (default), `upper` (the upper third, clear of the pair the camera centres) | `PlaybackAnnouncementComponent` (`features/encounter/playback-announcement/`): an `upper` class on its layer |
 
 `ux-areas.spec.ts` checks that every area's variant ids match its implementations, and that its scenes exist.
 
