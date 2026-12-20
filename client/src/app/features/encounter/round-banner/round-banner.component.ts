@@ -5,10 +5,12 @@ import { Observable, interval, of } from 'rxjs';
 import { map, startWith, switchMap } from 'rxjs/operators';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { EncounterOutcome } from '../../../state/encounter/encounter.model';
-import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
+import { PLAYER_SPEEDS, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { PlaybackPhase } from '../../../core/services/playback-timeline';
 
 const PHASE_LABELS: Record<PlaybackPhase, string> = {
+  frame: 'Movement',
+  paths: 'Movement',
   movement: 'Movement',
   attacks: 'Attacks',
   defeats: 'Defeats',
@@ -44,6 +46,19 @@ export class RoundBannerComponent {
     const phase = this.playback.phase();
     return phase ? PHASE_LABELS[phase] : '';
   });
+  readonly playing = this.playback.playing;
+  readonly speed = this.playback.speed;
+  readonly speeds = PLAYER_SPEEDS;
+
+  /** Plays rounds this much faster from now on (remembered for next time). */
+  setSpeed(speed: number): void {
+    this.playback.setSpeed(speed, true);
+  }
+
+  /** Jumps to the end of the round playing back. */
+  skip(): void {
+    this.playback.skipToEnd();
+  }
 
   constructor(private store: Store) {
     this.isPlanning$ = store.select(EncounterState.isPlanning);

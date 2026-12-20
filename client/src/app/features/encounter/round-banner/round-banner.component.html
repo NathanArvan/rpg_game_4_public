@@ -19,6 +19,19 @@
       <span class="tick-phase" *ngIf="phaseLabel() as label">{{ label }}</span>
     </ng-container>
   </ng-container>
+  <!-- While a round plays back: how fast it plays (kept for next time), and a way to jump to its end. -->
+  @if (playing()) {
+    <span class="playback-controls">
+      <span class="speeds" role="group" aria-label="Playback speed">
+        @for (s of speeds; track s) {
+          <button type="button" class="speed" [class.active]="speed() === s" [attr.aria-pressed]="speed() === s"
+                  [attr.data-testid]="'playback-speed-' + s" (click)="setSpeed(s)">{{ s }}×</button>
+        }
+      </span>
+      <button type="button" class="skip" data-testid="playback-skip" title="Skip to the end of the round"
+              (click)="skip()">⏭ Skip</button>
+    </span>
+  }
   <ng-container *ngIf="outcome$ | async as outcome">
     <span class="phase">Encounter over &mdash; Round {{ outcome.finalRoundNumber }}</span>
   </ng-container>

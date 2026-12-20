@@ -20,6 +20,7 @@ import { Combatant, isControlledBy } from '../../../state/encounter/encounter.mo
 import { Position } from '../../../state/map/map.state.model';
 import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
+import { MOVE_EASING_CSS } from '../../../core/services/playback-timeline';
 import { ReviewFocusService } from '../../../core/ux/review-focus.service';
 import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
@@ -60,6 +61,8 @@ interface TokenView {
 /** Floating damage / MISS text above a combatant; `stack` lifts it above earlier texts on the same token. */
 interface FloatView {
   key: number;
+  /** Who it floats over: it eases along with their token. */
+  combatantId: string;
   text: string;
   kind: string;
   x: number;
@@ -237,6 +240,24 @@ export class GridComponent implements OnInit {
     return path.map(p => `${p.x * CELL_PITCH_PX + half},${p.y * CELL_PITCH_PX + half}`).join(' ');
   });
   readonly movePathForecast = computed(() => this.highlights().movePathForecast);
+
+  /**
+   * The paths the tick's movers are about to walk, drawn during playback from the path preview to the end of the
+   * movement (blue for the party, red for enemies), as SVG polyline points through cell centres.
+   */
+  readonly playbackPaths = computed(() => {
+    const half = CELL_PITCH_PX / 2;
+    const monsters = new Set(this.combatants.filter(c => c.combatantType === 'monster').map(c => c.id));
+    return Object.entries(this.playback.paths())
+      .filter(([, path]) => path.length > 1)
+      .map(([id, path]) => ({
+        id,
+        enemy: monsters.has(id),
+        points: path.map(p => `${p.x * CELL_PITCH_PX + half},${p.y * CELL_PITCH_PX + half}`).join(' '),
+      }));
+  });
+  /** The paths dim once the walking starts, so the tokens are what the eye follows. */
+  readonly pathsWalking = computed(() => this.playback.phase() === 'movement');
 
   /** Where the user's combatants stand: the camera frames them when the whole map doesn't fit (SPRINT_3M M3). */
   readonly partyCells = computed<Position[]>(() => {
@@ -514,6 +535,16 @@ export class GridComponent implements OnInit {
     return `${this.playback.moveMs()}ms, ${FADE_MS}ms, ${FADE_MS}ms`;
   }
 
+  /** How a token eases into its next cell during playback (speeds up, glides, slows down): transform, then the fades. */
+  tokenTimingFunctions(combatantId: string): string {
+    return `${this.moveEasingCss(combatantId)}, ease, ease`;
+  }
+
+  /** The CSS easing of a combatant's current glide (linear when it isn't listed). */
+  moveEasingCss(combatantId: string): string {
+    return MOVE_EASING_CSS[this.playback.easing()[combatantId] ?? 'linear'];
+  }
+
   get floatTransitionDuration(): string {
     return `${this.playback.moveMs()}ms`;
   }
@@ -541,7 +572,7 @@ export class GridComponent implements OnInit {
       if (!p) continue;
       const stack = stacks[f.combatantId] ?? 0;
       stacks[f.combatantId] = stack + 1;
-      views.push({ key: f.key, text: f.text, kind: f.kind, x: p.x, y: p.y, stack });
+      views.push({ key: f.key, combatantId: f.combatantId, text: f.text, kind: f.kind, x: p.x, y: p.y, stack });
     }
     return views;
   }
@@ -643,6 +674,7 @@ export class GridComponent implements OnInit {
    * locked in; with the kind of move the next click queues. Null for none.
    */
   private get moveRangeOwner(): { combatant: Combatant; queue: PlannedActionEntry[]; moveType: 'move' | 'disengage' } | null {
+    if (this.isPlayingBack) return null; // a round playing back: the board shows what happens, not what could
     if (this.isGm && this.gmSelectedEnemyId) {
       const enemy = this.combatants.find(c => c.id === this.gmSelectedEnemyId);
       return enemy ? { combatant: enemy, queue: this.enemyQueue(enemy.id), moveType: 'move' } : null;

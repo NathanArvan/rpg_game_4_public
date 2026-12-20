@@ -1,5 +1,5 @@
 import {
-  CELL_PX, KEEP_VISIBLE_PX, MAX_ZOOM, MIN_ZOOM, boardSize, clampPan, clampZoom, fitCamera, followTarget, isCellInView,
+  CELL_PX, KEEP_VISIBLE_PX, MAX_ZOOM, MIN_ZOOM, boardSize, clampPan, clampZoom, fitCamera, frameTarget, isCellInView,
   lerpCamera, startCamera, zoomAround,
 } from './camera';
 
@@ -58,12 +58,33 @@ describe('camera maths (SPRINT_3M M3, M4)', () => {
   it("follows cells that leave the viewport's inner 80%, and stays put when they're all in view", () => {
     const board = boardSize(48, 32);
     const cam = { x: 0, y: 0, zoom: 1 };
-    expect(followTarget(cam, [{ x: 9, y: 6 }], board, view)).toBeNull();
+    expect(frameTarget(cam, [{ x: 9, y: 6 }], board, view)).toBeNull();
 
-    const target = followTarget(cam, [{ x: 40, y: 20 }], board, view)!;
+    const target = frameTarget(cam, [{ x: 40, y: 20 }], board, view)!;
     expect(target.zoom).toBe(1);
     expect(isCellInView(target, { x: 40, y: 20 }, view, 0.8)).toBeTrue();
-    expect(followTarget(cam, [], board, view)).toBeNull();
+    expect(frameTarget(cam, [], board, view)).toBeNull();
+  });
+
+  it('frames cells too far apart to fit by zooming out just enough, and no further than MIN_ZOOM', () => {
+    const board = boardSize(48, 32);
+    const cam = { x: 0, y: 0, zoom: 1 };
+    // 600×400 view, inner 80% = 480×320: 30 cells wide (960 px) needs zoom 0.5.
+    const walk = [{ x: 5, y: 5 }, { x: 34, y: 8 }];
+    const target = frameTarget(cam, walk, board, view)!;
+    expect(target.zoom).toBeCloseTo(0.5, 5);
+    for (const cell of walk) expect(isCellInView(target, cell, view, 0.8)).toBeTrue();
+
+    const huge = frameTarget(cam, [{ x: 0, y: 0 }, { x: 47, y: 31 }], board, { width: 200, height: 150 })!;
+    expect(huge.zoom).toBe(MIN_ZOOM);
+  });
+
+  it('pans without zooming in, unless allowed back up to a zoom (the one the round started at)', () => {
+    const board = boardSize(48, 32);
+    const zoomedOut = { x: 0, y: 0, zoom: 0.5 };
+    const near = [{ x: 44, y: 28 }, { x: 46, y: 29 }];
+    expect(frameTarget(zoomedOut, near, board, view)!.zoom).toBe(0.5);
+    expect(frameTarget(zoomedOut, near, board, view, 1)!.zoom).toBe(1);
   });
 
   it('eases between two cameras and lands exactly on the target', () => {

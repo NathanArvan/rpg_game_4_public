@@ -12,10 +12,10 @@ public class RoundOrchestrator(
     ILogger<RoundOrchestrator> logger) : IRoundOrchestrator
 {
     /// <summary>
-    /// How long clients get to play back each tick of a resolution before the next phase starts.
-    /// A round with an AP queue of n actions has n ticks (3B.2), so the wait is n times this.
+    /// Wait for clients to play the round back before the next phase starts (and its planning timer runs): as long as
+    /// <see cref="PlaybackEstimate"/> says playback takes. Tests turn it off.
     /// </summary>
-    internal TimeSpan PlaybackDelay { get; init; } = TimeSpan.FromSeconds(3);
+    internal bool WaitForPlayback { get; init; } = true;
 
     public async Task ResolveAndAdvanceAsync(Guid encounterId, Guid sessionId)
     {
@@ -31,8 +31,8 @@ public class RoundOrchestrator(
         // With fog of war, each viewer gets their own copy of the round (3C PR 2, SPRINT_3C V7).
         await broadcaster.ResolutionCompletedAsync(sessionId, round);
 
-        if (PlaybackDelay > TimeSpan.Zero) // let clients play back every tick before the next phase
-            await Task.Delay(PlaybackDelay * Math.Max(1, resolution.Ticks.Count));
+        if (WaitForPlayback) // let clients play the round back before the next phase
+            await Task.Delay(PlaybackEstimate.For(resolution));
 
         var winningSide = EncounterEndCheck.Evaluate(resolution.UpdatedCombatants);
         if (winningSide is not null)

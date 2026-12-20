@@ -28,7 +28,7 @@ We use it instead of Figma or Storybook (decided 2026-12-12):
 ### Everything is in the URL
 
 ```
-/lab?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>&focus=<combatantId>
+/lab?scene=<id>&view=player|gm&beat=<n>&speed=<x>&variant=<area>:<variant>,…&compare=<area>&focus=<combatantId>&timing=<name>:<ms>,…
 ```
 
 - `scene`: a scene id. An unknown or missing id opens the first scene.
@@ -40,6 +40,9 @@ We use it instead of Figma or Storybook (decided 2026-12-12):
   areas or variants are ignored.
 - `compare=elevation`: compare mode for that area (see below).
 - `focus=<combatantId>`: follow one combatant (dims the rest). Ignored if they're not in the scene.
+- `timing=framePauseMs:800,pathPreviewMs:1000`: try other pause and animation lengths (any `PLAYBACK_TIMING` name, whole
+  ms up to 10000; `timing-param.ts`). The defaults live in `contracts/playback-timing.json` and `PLAYBACK_TIMING`, which
+  must change together (the server waits out playback with them). Try a timing here before changing the defaults.
 
 That means you can link to the exact moment something looks wrong ("`/lab?scene=preview-field&beat=4`"). An agent or a
 Playwright script can open the same view. `/preview` (the old sandbox) redirects to `?scene=preview-field`.
@@ -74,9 +77,16 @@ the old `/preview` board, a kitchen sink).
 ## How it plays back
 
 The lab drives the app's own `ResolutionPlaybackService` with review controls that live play never touches:
-`speed` / `setSpeed`, `paused` / `pause` / `resume`, `step`, the round's `beats` and `beatIndex`, and
+`speed` / `setSpeed`, `paused` / `pause` / `resume`, `step`, `setTiming`, the round's `beats` and `beatIndex`, and
 `receiveResolution(payload, { fastForwardTo })` (apply the first *n* beats at once, quietly: no waits, auras or floating
-text, tokens jump; feed lines kept). The service is app-wide, so the lab puts speed and pause back when you leave it.
+text, tokens jump; feed lines kept; landing mid-movement re-applies that tick's camera framing). The service is app-wide,
+so the lab puts speed (the player's own, `restoreSpeed`), timing and pause back when you leave it. Players get their own
+speed (1× / 1.5× / 2×, remembered) and ⏭ Skip in the round banner during live playback.
+
+Each tick that has a walk plays as: a still pause (`framePauseMs`), the camera fitting every walk the viewer sees
+(`cameraMs`; it pans, and zooms out only if it must, never below 40% or above the zoom the round started at), the paths
+drawn as arrows (`pathPreviewMs`), then everyone gliding together, easing in on their first step and out on their last
+(`MoveEasing`). Try it on `/lab?scene=long-march`.
 Playing a round commits its final state to the store (as in a real game), so every replay first re-seeds the scene
 (`scene-seed.ts`: `ClearEncounter`, then `EncounterStarted`, `MapInitialized`, `PlanningPhaseStarted` with the timer
 off, earlier feed lines and lock-ins).

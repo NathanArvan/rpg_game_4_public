@@ -157,7 +157,7 @@ test('Call Out: what one player reports shows as a ghost the other can target', 
   await gm.locator('.enemy-row .enemy-info', { hasText: 'Goblin' }).click();
   await cell(gm, 0, 14).click();
   await gmLockInEnemies(gm);
-  for (const page of [gm, a, b]) await expectPlanningRound(page, 2, 20_000);
+  for (const page of [gm, a, b]) await expectPlanningRound(page, 2);
   await expect(b.getByTestId('call-out')).toBeVisible();
   await expect(tokenAt(b, 0, 14)).toHaveCount(0);
 
@@ -173,7 +173,7 @@ test('Call Out: what one player reports shows as a ghost the other can target', 
   const report = `${nameA} calls out: Goblin at (0, 14)`;
   for (const page of [gm, a, b]) {
     await expect(feedEntries(page).filter({ hasText: report })).toHaveCount(1, { timeout: 20_000 });
-    await expectPlanningRound(page, 3, 20_000);
+    await expectPlanningRound(page, 3);
   }
 
   // Round 3: B sees a ghost where A reported the goblin, and shoots at it.
@@ -187,6 +187,6 @@ test('Call Out: what one player reports shows as a ghost the other can target', 
   await a.getByRole('button', { name: /Defend/ }).click();
   await playerLockIn(a);
   await gmLockInEnemies(gm);
-  for (const page of [gm, a, b]) await expectPlanningRound(page, 4, 20_000);
+  for (const page of [gm, a, b]) await expectPlanningRound(page, 4);
   await expect(feedEntries(b).filter({ hasText: '⚠' })).toHaveCount(0);
 });

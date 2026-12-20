@@ -26,4 +26,9 @@
     <ProjectReference Include="..\..\src\RpgGame.Api\RpgGame.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The client's playback timing, which PlaybackEstimate must match. -->
+    <None Include="..\..\..\contracts\playback-timing.json" Link="playback-timing.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

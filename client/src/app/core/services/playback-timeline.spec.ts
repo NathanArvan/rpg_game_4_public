@@ -3,7 +3,8 @@ import {
   makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeHide, makeRevealed, makeSpotted,
   makeExpiredCondition, makeHeal, makeMove, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeTick, makeUnusedReaction, makeWatching,
 } from '../../testing/builders';
-import { PLAYBACK_TIMING, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
+import timingFile from '../../../../../contracts/playback-timing.json';
+import { PLAYBACK_TIMING, PlaybackBeat, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
 
 const move = (id: string, path: [number, number][], wasBlocked = false): MovementResult =>
   makeMove({ combatantId: id, path: path.map(([x, y]) => ({ x, y })), wasBlocked });
@@ -14,6 +15,9 @@ const attack = (attackerId: string, targetId: string, hit: boolean, damage = 0, 
 const tick = (tickIndex: number, parts: Partial<TickResult> = {}): TickResult => makeTick({ tickIndex, ...parts });
 
 const payload = (...ticks: TickResult[]): ResolutionPayload => makePayload({ ticks });
+
+/** The beats where tokens glide (after a tick's framing and path preview). */
+const glides = (beats: PlaybackBeat[]): PlaybackBeat[] => beats.filter(b => b.phase === 'movement');
 
 describe('playback timeline', () => {
   it('plays a Call Out (3C PR 3) as 📣 over the caller in the effects beat, with its feed line', () => {
@@ -102,17 +106,63 @@ describe('playback timeline', () => {
     });
   });
 
+  it('uses the timing in contracts/playback-timing.json (the server waits out playback with it too)', () => {
+    const { _comment, ...timing } = timingFile;
+    expect(_comment).toBeDefined();
+    expect(PLAYBACK_TIMING).toEqual(timing);
+  });
+
   it('plays movement one cell per beat, every mover stepping together', () => {
     const beats = buildTimeline(payload(tick(0, {
       movements: [move('a', [[0, 0], [1, 0], [2, 0]]), move('b', [[5, 5], [5, 4]]), move('c', [[9, 9]], true)],
     })));
 
-    expect(beats.map(b => b.phase)).toEqual(['movement', 'movement']);
-    expect(beats[0].positions).toEqual({ a: { x: 1, y: 0 }, b: { x: 5, y: 4 } });
-    expect(beats[1].positions).toEqual({ a: { x: 2, y: 0 } });
-    expect(beats[0].moveMs).toBe(PLAYBACK_TIMING.maxStepMs);       // 1200ms / 2 steps, capped
-    expect(beats[0].durationMs).toBe(beats[0].moveMs!);
-    expect(beats[0].feed).toEqual(['— Round 1 Resolution —', 'a moves to (2, 0)', 'b moves to (5, 4)', 'c moves to (9, 9) (blocked)']);
+    expect(beats.map(b => b.phase)).toEqual(['frame', 'frame', 'paths', 'movement', 'movement']);
+    const [, , , first, second] = beats;
+    expect(first.positions).toEqual({ a: { x: 1, y: 0 }, b: { x: 5, y: 4 } });
+    expect(second.positions).toEqual({ a: { x: 2, y: 0 } });
+    expect(first.moveMs).toBe(PLAYBACK_TIMING.maxStepMs);       // 1200ms / 2 steps, capped
+    expect(first.durationMs).toBe(first.moveMs!);
+    expect(first.feed).toEqual(['a moves to (2, 0)', 'b moves to (5, 4)', 'c moves to (9, 9) (blocked)']);
+  });
+
+  it('pauses, frames every walk, then shows the paths before anyone moves', () => {
+    const beats = buildTimeline(payload(tick(0, {
+      movements: [move('a', [[0, 0], [1, 0], [2, 0]]), move('b', [[5, 5], [5, 4]]), move('c', [[9, 9]], true)],
+    })));
+    const [pause, camera, paths] = beats;
+
+    expect(pause.durationMs).toBe(PLAYBACK_TIMING.framePauseMs);
+    expect(pause.feed).toEqual(['— Round 1 Resolution —']);
+    expect(pause.positions).toBeUndefined();
+    expect(camera.durationMs).toBe(PLAYBACK_TIMING.cameraMs);
+    // Where the walkers start, step and end; not someone who stays put.
+    expect(camera.frame).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 5, y: 5 }, { x: 5, y: 4 }]);
+    expect(paths.durationMs).toBe(PLAYBACK_TIMING.pathPreviewMs);
+    expect(paths.paths).toEqual({
+      a: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+      b: [{ x: 5, y: 5 }, { x: 5, y: 4 }],
+    });
+  });
+
+  it('skips the framing for a tick where nobody walks', () => {
+    const beats = buildTimeline(payload(tick(0, { movements: [move('c', [[9, 9]])], attacks: [attack('c', 'd', true, 2)] })));
+    expect(beats.map(b => b.phase)).toEqual(['attacks']);
+  });
+
+  it('eases each mover in on its first step and out on its last, gliding evenly in between', () => {
+    const beats = glides(buildTimeline(payload(tick(0, {
+      movements: [move('a', [[0, 0], [1, 0], [2, 0], [3, 0]]), move('b', [[5, 5], [5, 4]])],
+    }))));
+    expect(beats.map(b => b.easing)).toEqual([{ a: 'in', b: 'in-out' }, { a: 'linear' }, { a: 'out' }]);
+  });
+
+  it('slows movers into a step a reaction stops the board on, and sets them off again after it', () => {
+    const beats = glides(buildTimeline(payload(tick(0, {
+      movements: [move('a', [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]])],
+      reactions: [makeReaction({ reactorId: 'g', triggerId: 'a', step: 2 })],
+    }))));
+    expect(beats.map(b => b.easing!['a'])).toEqual(['in', 'out', 'in', 'out']);
   });
 
   it('shows a hit as green on the attacker and red on the target, and a miss as grey on the attacker', () => {
@@ -259,17 +309,18 @@ describe('playback timeline: movement abilities (3B.3)', () => {
       attacks: [attack('hero', 'ogre', true, 7, 13, { abilityId: 'charge', moveBonus: 3, feedText: "hero's Charge hits ogre" })],
       abilityUses: [use('charge', 'Charge', ['ogre'])],
     })));
-    expect(beats.map(b => b.phase)).toEqual(['movement', 'movement', 'movement', 'attacks']);
-    expect(beats[0].floats).toEqual([{ combatantId: 'hero', text: 'Charge', kind: 'ability' }]);
-    expect(beats[0].feed).toContain('hero moves to (5, 6) with Charge');
-    expect(beats[3].floats).toEqual([{ combatantId: 'ogre', text: '-7', kind: 'damage' }]);
+    expect(beats.map(b => b.phase)).toEqual(['frame', 'frame', 'paths', 'movement', 'movement', 'movement', 'attacks']);
+    const [firstStep] = glides(beats);
+    expect(firstStep.floats).toEqual([{ combatantId: 'hero', text: 'Charge', kind: 'ability' }]);
+    expect(firstStep.feed).toContain('hero moves to (5, 6) with Charge');
+    expect(beats[6].floats).toEqual([{ combatantId: 'ogre', text: '-7', kind: 'damage' }]);
   });
 
   it('plays a Dash as movement only, with no attacks beat', () => {
     const dash = { ...move('hero', [[0, 0], [1, 0], [2, 0], [3, 0]]), abilityId: 'dash' };
     const beats = buildTimeline(payload(tick(0, { movements: [dash], abilityUses: [use('dash', 'Dash')] })));
-    expect(beats.every(b => b.phase === 'movement')).toBeTrue();
-    expect(beats[0].floats).toEqual([{ combatantId: 'hero', text: 'Dash', kind: 'ability' }]);
+    expect(beats.every(b => ['frame', 'paths', 'movement'].includes(b.phase))).toBeTrue();
+    expect(glides(beats)[0].floats).toEqual([{ combatantId: 'hero', text: 'Dash', kind: 'ability' }]);
   });
 });
 
@@ -321,7 +372,7 @@ describe('playback timeline: conditions (3B.4)', () => {
     })));
 
     const first = beats[0];
-    expect(first.phase).toBe('movement');
+    expect(first.phase).toBe('frame');
     expect(first.conditions!['g'].map(c => c.condition.id)).toEqual(['guarded']);
     expect(first.floats).toContain({ combatantId: 'g', text: 'Guarded', kind: 'buff' });
     expect(first.auras).toContain({ combatantId: 'g', kind: 'buff' });
@@ -468,8 +519,8 @@ describe('playback timeline: conditions (3B.4)', () => {
         reactions: [makeReaction({ reactorId: 'g', triggerId: 'a', step: 1 })],
       }), ), PLAYBACK_TIMING);
 
-      expect(beats.map(b => b.phase)).toEqual(['movement', 'movement']);
-      const [first, second] = beats;
+      expect(beats.map(b => b.phase)).toEqual(['frame', 'frame', 'paths', 'movement', 'movement']);
+      const [first, second] = glides(beats);
       expect(first.auras).toEqual([{ combatantId: 'g', kind: 'lunge' }, { combatantId: 'a', kind: 'hurt' }]);
       expect(first.floats).toEqual([
         { combatantId: 'g', text: 'OPPORTUNITY', kind: 'reaction' },
@@ -477,16 +528,16 @@ describe('playback timeline: conditions (3B.4)', () => {
       ]);
       expect(first.hp).toEqual({ a: 7 });
       expect(first.durationMs).toBe(PLAYBACK_TIMING.reactionMs);
-      expect(first.feed).toEqual(['— Round 1 Resolution —', 'a moves to (3, 5)', "g's opportunity attack on a hits for 3 damage (HP: 10 → 7)"]);
+      expect(first.feed).toEqual(['a moves to (3, 5)', "g's opportunity attack on a hits for 3 damage (HP: 10 → 7)"]);
       expect(second.auras).toBeUndefined();
       expect(second.durationMs).toBe(second.moveMs!);
     });
 
     it('shows MISS over the mover for a miss', () => {
-      const [beat] = buildTimeline(payload(tick(0, {
+      const [beat] = glides(buildTimeline(payload(tick(0, {
         movements: [move('a', [[5, 5], [4, 5]])],
         reactions: [makeReaction({ reactorId: 'g', triggerId: 'a', attack: makeAttack({ attackerId: 'g', targetId: 'a', hit: false }) })],
-      })));
+      }))));
       expect(beat.floats).toContain({ combatantId: 'a', text: 'MISS', kind: 'miss' });
       expect(beat.hp).toBeUndefined();
     });
@@ -504,11 +555,12 @@ describe('playback timeline: conditions (3B.4)', () => {
         updatedCombatants: [makePlanningCombatant({ id: 'a', status: 'downed', bleedoutRoundsLeft: 2, isDefeated: true })],
       }));
 
-      expect(beats[0].positions).toEqual({ a: { x: 4, y: 5 }, b: { x: 1, y: 0 } });
-      expect(beats[0].statuses).toEqual({ a: { status: 'downed', bleedoutRoundsLeft: 2 } });
-      expect(beats[0].floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
-      expect(beats[0].feed).toEqual(['— Round 1 Resolution —', 'b moves to (2, 0)', 'g hits a — goes down!', 'a falls at (4, 5)']);
-      expect(beats[1].positions).toEqual({ b: { x: 2, y: 0 } }); // the fallen mover takes no more steps
+      const [first, second] = glides(beats);
+      expect(first.positions).toEqual({ a: { x: 4, y: 5 }, b: { x: 1, y: 0 } });
+      expect(first.statuses).toEqual({ a: { status: 'downed', bleedoutRoundsLeft: 2 } });
+      expect(first.floats).toContain({ combatantId: 'a', text: 'DOWN', kind: 'damage' });
+      expect(first.feed).toEqual(['b moves to (2, 0)', 'g hits a — goes down!', 'a falls at (4, 5)']);
+      expect(second.positions).toEqual({ b: { x: 2, y: 0 } }); // the fallen mover takes no more steps
     });
 
     it('plays the step a mover fell on even when its body went back to the last free cell (SPRINT_3M B2)', () => {
@@ -532,9 +584,9 @@ describe('playback timeline: conditions (3B.4)', () => {
     });
 
     it('says "disengages to" for a Disengage', () => {
-      const [beat] = buildTimeline(payload(tick(0, {
+      const [beat] = glides(buildTimeline(payload(tick(0, {
         movements: [makeMove({ combatantId: 'a', path: [{ x: 5, y: 5 }, { x: 4, y: 5 }], disengaging: true })],
-      })));
+      }))));
       expect(beat.feed).toContain('a disengages to (4, 5)');
     });
   });
@@ -566,13 +618,12 @@ describe('playback timeline: conditions (3B.4)', () => {
     it('cues a Parry on the attacks beat: shield aura, its name, the line first, and the badge off (3B.6 PR 3)', () => {
       const parry = makeReaction({ reactorId: 'k', triggerId: 'g', kind: 'prepared', abilityId: 'parry', abilityName: 'Parry', step: 0,
         attack: null, feedText: 'k parries (+4 Dodge)' });
-      const [, beat] = buildTimeline(payload(tick(0, {
+      const beat = buildTimeline(payload(tick(0, {
         watching: [makeWatching({ combatantId: 'k', abilityName: 'Parry' })],
         movements: [move('x', [[0, 0], [1, 0]])],
         reactions: [parry],
         attacks: [attack('g', 'k', false)],
-      })));
-      expect(beat.phase).toBe('attacks');
+      }))).find(b => b.phase === 'attacks')!;
       expect(beat.auras).toContain({ combatantId: 'k', kind: 'buff' });
       expect(beat.floats).toContain({ combatantId: 'k', text: '⚡ PARRY', kind: 'reaction' });
       expect(beat.floats).toContain({ combatantId: 'k', text: 'MISS', kind: 'miss' });
@@ -615,7 +666,7 @@ describe('playback timeline: camera focus (SPRINT_3M M4)', () => {
       tick(1, { attacks: [attack('a', 'c', true, 3, 7)] }),
     ));
 
-    expect(beats.map(b => b.focus)).toEqual([['a', 'b'], ['a'], ['a', 'c']]);
+    expect(beats.filter(b => b.phase !== 'frame' && b.phase !== 'paths').map(b => b.focus)).toEqual([['a', 'b'], ['a'], ['a', 'c']]);
   });
 
   it('focuses a reaction on the reactor as well as the mover', () => {
@@ -625,7 +676,7 @@ describe('playback timeline: camera focus (SPRINT_3M M4)', () => {
         attack: makeAttack({ attackerId: 'goblin', targetId: 'hero', hit: true, damage: 2, targetNewHp: 8 }) })],
     })));
 
-    expect(beats[0].focus).toEqual(['hero', 'goblin']);
+    expect(glides(beats)[0].focus).toEqual(['hero', 'goblin']);
   });
 
   it('leaves out focus on a beat that involves no one (a quiet tick)', () => {
@@ -650,6 +701,15 @@ describe('playback timeline: fog of war (3C PR 2)', () => {
     expect(moves[0].visible).toBeUndefined();
     expect(moves[1].positions!['gob']).toBeUndefined();
     expect(moves[1].visible).toEqual({ gob: false });
+  });
+
+  it("draws and frames only walks the viewer sees whole: not an enemy's that leaves or enters sight", () => {
+    const leaves = makeMove({ combatantId: 'gob', path: [{ x: 0, y: 5 }, { x: 1, y: 5 }], pathSteps: [0, 1], finalPosition: null });
+    const enters = makeMove({ combatantId: 'new', path: [{ x: 4, y: 4 }, { x: 5, y: 4 }], pathSteps: [2, 3], finalPosition: { x: 5, y: 4 } });
+    const beats = buildTimeline(fogged(tick(0, { movements: [leaves, enters, move('me', [[9, 9], [9, 8]])] })),
+      PLAYBACK_TIMING, {}, fog);
+    expect(beats.find(b => b.phase === 'paths')!.paths).toEqual({ me: [{ x: 9, y: 9 }, { x: 9, y: 8 }] });
+    expect(beats.find(b => b.frame)!.frame).toEqual([{ x: 9, y: 9 }, { x: 9, y: 8 }]);
   });
 
   it('brings an enemy that walks into view onto the board at the step it was first seen', () => {

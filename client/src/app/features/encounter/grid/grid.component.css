@@ -151,6 +151,20 @@
   stroke-linejoin: round;
 }
 .path-layer polyline.forecast { stroke: #558b2f; stroke-dasharray: 6 6; }
+/* Playback (the tick's walks): blue for the party, red for enemies; faded once the walking starts. */
+.playback-paths { transition: opacity 300ms ease; }
+.playback-paths.walking { opacity: 0.35; }
+.playback-paths polyline {
+  stroke: #1e88e5;
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+  opacity: 0.85;
+  /* As thick on screen whatever the zoom: a zoomed-out frame still shows the paths clearly. */
+  vector-effect: non-scaling-stroke;
+}
+.playback-paths polyline.enemy { stroke: #e53935; }
+.playback-paths .arrow-party { fill: #1e88e5; }
+.playback-paths .arrow-enemy { fill: #e53935; }
 /* The board: the cell layer with the token layer exactly over it, panned and zoomed by the viewport. */
 .board { position: relative; }
 .token-layer {
@@ -177,6 +191,7 @@
   pointer-events: auto;
   /* Durations are bound per token: movement speed comes from the playback. */
   transition-property: transform, opacity, background-color;
+  /* Timing functions are bound per token too: a mover eases in and out of its walk (playback-timeline's MoveEasing). */
   transition-timing-function: linear, ease, ease;
 }
 .token.my-token { background: #2e7d32; }

@@ -68,7 +68,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 sp.GetRequiredService<IViewerBroadcaster>(),
                 sp.GetRequiredService<ILogger<RoundOrchestrator>>())
             {
-                PlaybackDelay = TimeSpan.Zero,
+                WaitForPlayback = false,
             });
 
             services.RemoveAll<RpgGame.Api.Maps.MapCatalog>();
