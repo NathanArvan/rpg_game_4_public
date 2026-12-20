@@ -35,6 +35,8 @@ describe('ResolutionPlaybackService', () => {
   const T = PLAYBACK_TIMING;
   /** Before a tick's walk: the pause, the camera framing it and the path preview. */
   const F = T.framePauseMs + T.cameraMs + T.pathPreviewMs;
+  /** One exchange (attack, heal…): spotlight, card, impact, log. */
+  const E = T.spotlightLeadMs + T.announceMs + T.impactMs + T.betweenMs;
   const heroOf = () => store.selectSnapshot(EncounterState.combatants).find(c => c.id === 'hero')!;
   const goblinOf = () => store.selectSnapshot(EncounterState.combatants).find(c => c.id === 'goblin')!;
   const feed = () => store.selectSnapshot(FeedState.entries).map(e => e.text);
@@ -138,19 +140,38 @@ describe('ResolutionPlaybackService', () => {
     expect(playback.hpOf(heroOf())).toBe(10);                  // moving: the hit hasn't landed yet
     expect(feed()).toEqual(['— Round 1 Resolution —', 'Tick 1', 'hero moves to (1, 0)']);
 
-    tick(T.maxStepMs);                                          // tick 1 attacks
+    tick(T.maxStepMs);                                          // tick 1's exchange: the spotlight comes up
+    expect(playback.spotlight()).toEqual({ lit: ['goblin', 'hero'], actor: 'goblin', target: 'hero' });
+    expect(playback.isDimmed('hero')).toBeFalse();
+    expect(playback.announcement()).toBeNull();
+    expect(playback.hpOf(heroOf())).toBe(10);
+
+    tick(T.spotlightLeadMs);                                    // the card, before anything lands or is logged
+    expect(playback.announcement()!.title).toBe('goblin → hero');
+    expect(playback.hpOf(heroOf())).toBe(10);
+    expect(feed()).not.toContain('goblin hits hero');
+
+    tick(T.announceMs);                                         // it lands
     expect(playback.hpOf(heroOf())).toBe(7);
     expect(playback.auras().map(a => `${a.combatantId}:${a.kind}`)).toEqual(['goblin:hit', 'hero:hurt']);
     expect(playback.floats().map(f => f.text)).toEqual(['-3']);
     expect(playback.isDefeated(goblinOf())).toBeFalse();      // the store already says defeated
 
-    tick(T.attackMs);                                           // tick 2 attacks
+    tick(T.impactMs);                                           // its line goes in the log, the spotlight lets go
+    expect(feed()).toContain('goblin hits hero');
+    expect(playback.spotlight()).toBeNull();
+    expect(playback.announcement()).toBeNull();
+
+    tick(T.betweenMs + T.spotlightLeadMs + T.announceMs);       // tick 2: the Hero's blow lands
     expect(playback.tick()).toBe(2);
     expect(playback.hpOf(goblinOf())).toBe(0);
     expect(playback.isDefeated(goblinOf())).toBeFalse();
+    expect(playback.isStaggered(goblinOf())).toBeTrue();       // at 0, still up until the tick's exchanges are over
 
-    tick(T.attackMs);                                           // tick 2 defeats
+    tick(T.impactMs + T.betweenMs);                             // tick 2 defeats
     expect(playback.isDefeated(goblinOf())).toBeTrue();
+    expect(playback.isStaggered(goblinOf())).toBeFalse();
+    expect(playback.announcement()!.outcome).toBe('goblin falls');
     expect(feed()).toContain('hero kills goblin');
 
     tick(T.defeatMs);
@@ -168,7 +189,7 @@ describe('ResolutionPlaybackService', () => {
     playback.afterPlayback(() => ran.push('locked in'));
     expect(ran).toEqual([]);
 
-    tick(F + T.maxStepMs + 2 * T.attackMs + T.defeatMs);
+    tick(F + T.maxStepMs + 2 * E + T.defeatMs);
     expect(ran).toEqual(['planning', 'locked in']);
 
     playback.afterPlayback(() => ran.push('now'));               // idle: runs straight away
@@ -208,6 +229,8 @@ describe('ResolutionPlaybackService', () => {
       expect(feed()).toContain('hero kills goblin');
       expect(playback.floats()).toEqual([]);                     // skipped beats show nothing
       expect(playback.paths()).toEqual({});
+      expect(playback.spotlight()).toBeNull();
+      expect(playback.announcement()).toBeNull();
 
       playback.receiveResolution(resolution);                    // the next round plays normally again
       tick(F);
@@ -238,50 +261,52 @@ describe('ResolutionPlaybackService', () => {
 
     it('exposes the beats and the one being shown', fakeAsync(() => {
       playback.receiveResolution(resolution);
-      expect(playback.beats().map(b => b.phase)).toEqual(['frame', 'frame', 'paths', 'movement', 'attacks', 'attacks', 'defeats']);
+      const exchange = ['attacks', 'attacks', 'attacks', 'attacks'] as const;
+      expect(playback.beats().map(b => b.phase as string)).toEqual(['frame', 'frame', 'paths', 'movement', ...exchange, ...exchange, 'defeats']);
+      expect(playback.beats().slice(4, 8).map(b => b.step)).toEqual(['lead', 'announce', 'impact', 'log']);
       expect(playback.beatIndex()).toBe(0);
       tick(T.framePauseMs);
       expect(playback.beatIndex()).toBe(1);
-      tick(T.cameraMs + T.pathPreviewMs + T.maxStepMs + 2 * T.attackMs + T.defeatMs + T.floatMs);
+      tick(T.cameraMs + T.pathPreviewMs + T.maxStepMs + 2 * E + T.defeatMs + T.floatMs);
       expect(playback.playing()).toBeFalse();
-      expect(playback.beats().length).toBe(7);                   // kept for review after the round
+      expect(playback.beats().length).toBe(13);                  // kept for review after the round
     }));
 
     it('holds while paused and lets one beat through per step', fakeAsync(() => {
       playback.pause();
       playback.receiveResolution(resolution, { fastForwardTo: 3 });  // the Hero's step
-      tick(F + T.maxStepMs + 2 * T.attackMs);
+      tick(F + T.maxStepMs + 2 * E);
       expect(playback.beatIndex()).toBe(3);                      // held after it
       expect(playback.playing()).toBeTrue();
 
       playback.step();
       tick(T.maxStepMs);
       expect(playback.beatIndex()).toBe(4);
-      expect(playback.hpOf(heroOf())).toBe(7);
+      expect(playback.spotlight()?.lit).toEqual(['goblin', 'hero']);
 
       playback.resume();
-      tick(2 * T.attackMs + T.defeatMs + T.floatMs);
+      tick(2 * E + T.defeatMs + T.floatMs);
       expect(playback.playing()).toBeFalse();
     }));
 
     it('plays faster at a higher speed', fakeAsync(() => {
       playback.setSpeed(2);
       playback.receiveResolution(resolution);
-      tick((F + T.maxStepMs + 2 * T.attackMs + T.defeatMs) / 2);
+      tick((F + T.maxStepMs + 2 * E + T.defeatMs) / 2);
       expect(playback.playing()).toBeFalse();
       tick(T.floatMs);
     }));
 
     it('fast-forwards to a beat: earlier beats applied at once, quietly, their feed lines kept', fakeAsync(() => {
       playback.pause();
-      playback.receiveResolution(resolution, { fastForwardTo: 5 });
-      expect(playback.beatIndex()).toBe(5);
-      expect(playback.hpOf(heroOf())).toBe(7);                   // beat 4's hit is already shown
+      playback.receiveResolution(resolution, { fastForwardTo: 11 });
+      expect(playback.beatIndex()).toBe(11);
+      expect(playback.hpOf(heroOf())).toBe(7);                   // beat 6's hit is already shown
       expect(playback.floats().map(f => f.text)).not.toContain('-3');
       expect(feed()).toContain('goblin hits hero');
-      expect(feed()).toContain('hero kills goblin');             // beat 5 itself played
+      expect(feed()).toContain('hero kills goblin');             // beat 11 (tick 2's log) itself played
       tick(10_000);
-      expect(playback.beatIndex()).toBe(5);                      // and holds there
+      expect(playback.beatIndex()).toBe(11);                     // and holds there
     }));
 
     it('lands a fast-forward mid-movement framed as the tick was, so the camera matches live play', fakeAsync(() => {

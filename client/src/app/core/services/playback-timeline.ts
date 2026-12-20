@@ -1,8 +1,11 @@
 import {
-  ActiveConditionDto, ConditionDto, ConditionResult, MovementResult, PositionDto, ReactionResult, ResolutionPayload,
-  RevealedResult, SightingDto, TickResult,
+  AbilityUseResult, ActiveConditionDto, ConditionDto, ConditionResult, MovementResult, PositionDto, ReactionResult,
+  ResolutionPayload, RevealedResult, SightingDto, TickResult,
 } from '../../contracts/hub-contracts.generated';
 import { CombatantStatus, toStatus } from '../../state/encounter/encounter.model';
+import {
+  Announcement, announceAttack, announceFalls, announceHeal, announceTrigger, announceWastedAbility,
+} from './announcement';
 
 /**
  * Turns a round's resolution (ticks from the server) into a timeline of beats for the client to
@@ -77,10 +80,35 @@ export function wastedLabel(reason: string | null): string {
 export type PlaybackPhase =
   'frame' | 'paths' | 'movement' | 'attacks' | 'defeats' | 'revives' | 'effects' | 'spotted' | 'periodic' | 'bleedout' | 'expiries' | 'unused' | 'idle';
 
+/**
+ * One exchange (an attack, a heal, an attack trigger) plays as four beats: `lead` lights who's involved and dims the
+ * rest, `announce` shows its card, `impact` lands it (auras, numbers, HP), `log` puts its line in the feed and lets go.
+ */
+export type ExchangeStep = 'lead' | 'announce' | 'impact' | 'log';
+
+/** Who an exchange involves: lit, with everyone else dimmed. The actor gets a gold ring, the target a red one. */
+export interface Spotlight {
+  lit: string[];
+  actor?: string;
+  target?: string;
+}
+
 export interface PlaybackBeat {
   /** 0-based tick this beat belongs to. */
   tick: number;
   phase: PlaybackPhase;
+  /** Which part of an exchange this beat is (attacks phase only). */
+  step?: ExchangeStep;
+  /** Who the exchange being played involves; everyone else is dimmed. None: nobody dimmed. */
+  spotlight?: Spotlight;
+  /** The card in the middle of the map for this beat. None: no card (it fades). */
+  announce?: Announcement;
+  /**
+   * Combatants who reach 0 HP mid-tick and stay up until the tick's exchanges are over (true), or who stop being so
+   * (false: healed, or they fell). The rules resolve a tick's attacks together, so someone dropped by the first one still
+   * makes their own.
+   */
+  staggered?: Record<string, boolean>;
   /** How long to hold this beat before the next one starts. */
   durationMs: number;
   /** Positions that change at the start of this beat (movement steps). */
@@ -176,6 +204,7 @@ export function beatFocus(beat: PlaybackBeat): string[] {
   add(Object.keys(beat.watching ?? {}));
   add(Object.entries(beat.visible ?? {}).filter(([, v]) => v).map(([id]) => id));
   add(Object.keys(beat.hidden ?? {}));
+  add(beat.spotlight?.lit ?? []);
   return [...ids];
 }
 
@@ -205,15 +234,21 @@ export interface PlaybackTiming {
   /** ...but each cell takes at least minStepMs and at most maxStepMs. */
   minStepMs: number;
   maxStepMs: number;
-  /** Hold after a tick's attacks, so auras and numbers can be read. */
-  attackMs: number;
+  /** An exchange: the spotlight comes up (who's involved lit, the rest dimmed, the camera brings them into view)... */
+  spotlightLeadMs: number;
+  /** ...its card is read (the roll, every modifier, the outcome)... */
+  announceMs: number;
+  /** ...it lands (auras, numbers, HP)... */
+  impactMs: number;
+  /** ...and its line goes in the log as the spotlight lets go, before the next one. */
+  betweenMs: number;
   /** Hold on a movement step where a reaction fired (3B.6), so the strike can be read before the mover walks on. */
   reactionMs: number;
-  /** Hold for a tick whose only attacks were wasted (long enough to read the label). */
+  /** How long the card of a wasted action (out of reach, on cooldown…) is read; it has no impact beat. */
   wastedMs: number;
   /** Hold for a tick with nothing to show (defend, idle, only wasted attacks). */
   idleMs: number;
-  /** Hold while defeated tokens fade. */
+  /** Hold while defeated tokens fade (and a tick's fallen are named on a card). */
   defeatMs: number;
   /** Hold while revived tokens get back up (3B.3). */
   reviveMs: number;
@@ -242,11 +277,14 @@ export const PLAYBACK_TIMING: PlaybackTiming = {
   moveTotalMs: 1200,
   minStepMs: 150,
   maxStepMs: 300,
-  attackMs: 1500,
+  spotlightLeadMs: 450,
+  announceMs: 1400,
+  impactMs: 650,
+  betweenMs: 500,
   reactionMs: 1100,
   wastedMs: 900,
   idleMs: 400,
-  defeatMs: 600,
+  defeatMs: 1000,
   reviveMs: 900,
   effectMs: 1200,
   spottedMs: 1200,
@@ -487,6 +525,160 @@ function addReactionCues(
   beat.durationMs = Math.max(beat.durationMs, timing.reactionMs);
 }
 
+/** One exchange of a tick, ready to play: who, its card, its line, and what lands. */
+interface Exchange {
+  actor: string | null;
+  target: string | null;
+  card: Announcement;
+  feed: string[];
+  /** Nothing was rolled (out of reach, on cooldown, …): the card says why and nothing lands. */
+  wasted: boolean;
+  /** The change to the target's HP (damage negative), the server's netted HP, and whether it finished off someone down. */
+  hp?: { delta: number; final: number; finishing: boolean };
+  auras: AuraCue[];
+  floats: FloatCue[];
+  /** A prepared reaction that fired: its 👁 badge comes off. */
+  watchingOff?: string;
+}
+
+/**
+ * A tick's exchanges in the order they play (and the log lists them): refused abilities, attack triggers (Parry,
+ * Intercept), attacks, heals.
+ */
+function tickExchanges(
+  tick: TickResult, reactions: readonly ReactionResult[], uses: readonly AbilityUseResult[], movedByAbility: ReadonlySet<string>,
+): Exchange[] {
+  const abilityName = (userId: string | null, abilityId: string | null) => abilityId
+    ? uses.find(u => u.combatantId === userId && u.abilityId === abilityId)?.abilityName ?? abilityId
+    : undefined;
+  // An ability's name floats over its user on its first exchange (unless it already showed as the user moved).
+  const named = new Set<string>();
+  const nameFloat = (ex: Exchange, userId: string | null, abilityId: string | null) => {
+    const key = `${userId}:${abilityId}`;
+    if (!userId || !abilityId || movedByAbility.has(userId) || named.has(key)) return;
+    named.add(key);
+    ex.floats.unshift({ combatantId: userId, text: abilityName(userId, abilityId)!, kind: 'ability' });
+  };
+  // Nothing was rolled: the reason floats over whoever tried, as well as on the card.
+  const wastedFloat = (id: string | null, reason: string | null): FloatCue[] =>
+    id ? [{ combatantId: id, text: wastedLabel(reason), kind: 'wasted' }] : [];
+  const list: Exchange[] = [];
+
+  // An ability that did nothing (still on cooldown, …), unless it showed as its user moved.
+  for (const u of uses.filter(u => u.wastedReason && !movedByAbility.has(u.combatantId)))
+    list.push({ actor: u.combatantId, target: null, card: announceWastedAbility(u.combatantName, u.abilityName, u.wastedReason),
+      feed: [u.feedText], wasted: true, auras: [], floats: wastedFloat(u.combatantId, u.wastedReason) });
+
+  // Attack triggers (3B.6 PR 3) fire after the movement, before the attacks roll. Parry: a shield (blue) aura. Intercept:
+  // the attack lands on the interceptor, so its own exchange shows that.
+  for (const r of reactions.filter(r => r.step === 0)) {
+    const reactorId = r.reactorId;
+    const intercepting = !r.attack && tick.attacks.some(a => a.interceptedFromId && a.targetId === reactorId);
+    list.push({
+      actor: reactorId, target: r.triggerId, card: announceTrigger(r), feed: [r.feedText], wasted: false,
+      auras: reactorId && !intercepting ? [{ combatantId: reactorId, kind: 'buff' }] : [],
+      floats: reactorId ? [{ combatantId: reactorId, text: `⚡ ${(r.abilityName ?? r.abilityId ?? '').toUpperCase()}`, kind: 'reaction' }] : [],
+      watchingOff: reactorId ?? undefined,
+    });
+  }
+
+  for (const a of tick.attacks) {
+    const ex: Exchange = {
+      actor: a.attackerId, target: a.targetId, card: announceAttack(a, abilityName(a.attackerId, a.abilityId)),
+      feed: [a.feedText], wasted: a.wasted, auras: [], floats: [],
+    };
+    list.push(ex);
+    if (a.wasted) {
+      ex.floats = wastedFloat(a.attackerId, a.wastedReason);
+      continue;
+    }
+    nameFloat(ex, a.attackerId, a.abilityId);
+    if (a.attackerId) ex.auras.push({ combatantId: a.attackerId, kind: a.hit ? 'hit' : 'miss' });
+    // A shot into the fog (3C PR 2): only hit or miss, said above the attacker.
+    if (!a.targetId) {
+      if (a.attackerId) ex.floats.push({ combatantId: a.attackerId, text: a.hit ? '🌫 hit' : '🌫 miss', kind: 'miss' });
+      continue;
+    }
+    if (a.hit) ex.auras.push({ combatantId: a.targetId, kind: 'hurt' });
+    // From an enemy the viewer can't see (3C PR 2): a red edge flash, and the number says where it came from.
+    if (!a.attackerId) ex.auras.push({ combatantId: a.targetId, kind: 'fog' });
+    if (!a.hit) ex.floats.push({ combatantId: a.targetId, text: 'MISS', kind: 'miss' });
+    else if (a.finishingBlow) ex.floats.push({ combatantId: a.targetId, text: 'finished', kind: 'damage' });
+    else ex.floats.push({ combatantId: a.targetId, text: a.attackerId ? `-${a.damage}` : `⚔ -${a.damage} from the fog`, kind: 'damage' });
+    ex.hp = { delta: a.hit && !a.finishingBlow ? -a.damage : 0, final: a.targetNewHp, finishing: a.finishingBlow };
+  }
+
+  for (const h of tick.heals ?? []) {
+    const ex: Exchange = {
+      actor: h.healerId, target: h.targetId, card: announceHeal(h, abilityName(h.healerId, h.abilityId)),
+      feed: [h.feedText], wasted: !!h.wastedReason, auras: [], floats: [],
+    };
+    list.push(ex);
+    if (h.wastedReason) {
+      ex.floats = wastedFloat(h.healerId, h.wastedReason);
+      continue;
+    }
+    nameFloat(ex, h.healerId, h.abilityId);
+    if (!h.targetId) continue; // healing someone out of sight (3C PR 2): nothing more to show
+    ex.auras.push({ combatantId: h.targetId, kind: 'heal' });
+    ex.floats.push({ combatantId: h.targetId, text: `+${h.amount}`, kind: 'heal' });
+    ex.hp = { delta: h.amount, final: h.targetNewHp, finishing: false };
+  }
+  return list;
+}
+
+/**
+ * The HP to show after each exchange: the target's running HP plus the change (never below 0), and on the last exchange
+ * touching a target, the server's netted HP, so the tick always ends where the rules put it.
+ */
+function exchangeHp(exchanges: readonly Exchange[], hpNow: Map<string, number>): (number | undefined)[] {
+  const last = new Map<string, number>();
+  exchanges.forEach((ex, i) => { if (ex.hp && ex.target) last.set(ex.target, i); });
+  return exchanges.map((ex, i) => {
+    if (!ex.hp || !ex.target) return undefined;
+    const before = hpNow.get(ex.target) ?? ex.hp.final - ex.hp.delta;
+    const value = last.get(ex.target) === i ? ex.hp.final : Math.max(0, before + ex.hp.delta);
+    hpNow.set(ex.target, value);
+    return value;
+  });
+}
+
+/** Plays one exchange: lead (spotlight) → announce (card) → impact (it lands) → log (its line; the spotlight lets go). */
+function pushExchange(
+  beats: PlaybackBeat[], tick: number, ex: Exchange, hp: number | undefined, timing: PlaybackTiming,
+  takeFeed: () => string[] | undefined, staggered: Set<string>,
+): void {
+  const spotlight: Spotlight = { lit: [...new Set([ex.actor, ex.target].filter((id): id is string => !!id))] };
+  if (ex.actor) spotlight.actor = ex.actor;
+  if (ex.target && ex.target !== ex.actor) spotlight.target = ex.target;
+
+  beats.push({ tick, phase: 'attacks', step: 'lead', durationMs: timing.spotlightLeadMs, spotlight, feed: takeFeed() });
+  const announce: PlaybackBeat = {
+    tick, phase: 'attacks', step: 'announce', durationMs: ex.wasted ? timing.wastedMs : timing.announceMs, spotlight, announce: ex.card,
+  };
+  if (ex.wasted && ex.floats.length > 0) announce.floats = ex.floats;
+  beats.push(announce);
+  if (!ex.wasted) {
+    const impact: PlaybackBeat = {
+      tick, phase: 'attacks', step: 'impact', durationMs: timing.impactMs, spotlight, announce: ex.card, auras: ex.auras, floats: ex.floats,
+    };
+    if (hp !== undefined && ex.target) {
+      impact.hp = { [ex.target]: hp };
+      const atZero = hp === 0 && !ex.hp?.finishing;
+      if (atZero && !staggered.has(ex.target)) {
+        staggered.add(ex.target);
+        impact.staggered = { [ex.target]: true };
+      } else if (!atZero && staggered.has(ex.target)) {
+        staggered.delete(ex.target);
+        impact.staggered = { [ex.target]: false };
+      }
+    }
+    if (ex.watchingOff) impact.watching = { [ex.watchingOff]: null };
+    beats.push(impact);
+  }
+  beats.push({ tick, phase: 'attacks', step: 'log', durationMs: timing.betweenMs, feed: ex.feed });
+}
+
 /** Cells without repeats, in first-seen order. */
 function uniqueCells(cells: readonly PositionDto[]): PositionDto[] {
   const seen = new Set<string>();
@@ -510,20 +702,26 @@ function addRevealCues(beat: PlaybackBeat, reveals: readonly RevealedResult[]): 
  * defeats → revives → effects (stabilize, conditions); after the last tick, the end of round:
  * periodic damage and healing (3B.4 PR 2), anyone that drops, the bleedout step (3B.5) and conditions
  * running out (3B.4). Defend's Guarded shows with the tick's first beat.
- * Attacks and heals within a tick are simultaneous (the rules net them together), so they share
- * one beat; the next tick's actions only start after it.
+ * Attacks and heals within a tick are simultaneous (the rules net them together), but they play one exchange at a
+ * time (`tickExchanges`, `pushExchange`): HP runs down hit by hit, and the tick's fallen go down together after them.
  *
  * @param conditionsBefore everyone's conditions as the round started, so chips can follow playback (3B.4).
  * @param fog a player's view of a fogged round (3C PR 2): enemies then come and go as the server says they were seen
  * (`visible` on the beats). Ignored unless the payload is `fogged`.
+ * @param hpBefore everyone's HP as the round started, so HP can run down one hit at a time; without it, a target's HP
+ * is worked back from the server's netted HP.
  */
 export function buildTimeline(
   payload: ResolutionPayload,
   timing: PlaybackTiming = PLAYBACK_TIMING,
   conditionsBefore: Record<string, ActiveConditionDto[]> = {},
   fog?: FogView,
+  hpBefore: Record<string, number> = {},
 ): PlaybackBeat[] {
   const beats: PlaybackBeat[] = [];
+  // HP as shown so far (exchanges run it down one hit at a time), and who is at 0 but still acting this tick.
+  const hpNow = new Map(Object.entries(hpBefore));
+  const staggered = new Set<string>();
   const sight = payload.fogged && fog ? new SightTracker(fog) : null;
   const tracker = new ConditionTracker(conditionsBefore, payload);
   const severalTicks = payload.ticks.length > 1;
@@ -619,110 +817,71 @@ export function buildTimeline(
           beat.floats = uses.filter(u => !u.wastedReason && movedByAbility.has(u.combatantId))
             .map(u => ({ combatantId: u.combatantId, text: u.abilityName, kind: 'ability' as const }));
         if (stepReactions.length > 0) addReactionCues(beat, stepReactions, tracker, finalBleedout, timing);
+        for (const r of stepReactions) if (r.attack?.targetId && !r.attack.wasted) hpNow.set(r.attack.targetId, r.attack.targetNewHp);
         if (stepReveals.length > 0) addRevealCues(beat, stepReveals);
         sight?.applyStep(beat, step);
         beats.push(beat);
       }
     }
 
-    // Abilities used this tick (3B.3): the name floats over the user as its attacks land (unless it
-    // already showed as the user moved). A refused one (e.g. still on cooldown) made no attacks, so
-    // it gets its own feed line and label.
-    const movementBeats = beats.length - beatsBefore;
-    const abilityFloats: FloatCue[] = [];
-    for (const use of uses) {
-      if (!use.wastedReason && movedByAbility.has(use.combatantId)) continue;
-      if (use.wastedReason) {
-        pendingFeed.push(use.feedText);
-        abilityFloats.push({ combatantId: use.combatantId, text: wastedLabel(use.wastedReason), kind: 'wasted' });
-      } else {
-        abilityFloats.push({ combatantId: use.combatantId, text: use.abilityName, kind: 'ability' });
-      }
-    }
-
-    // Attack triggers (3B.6 PR 3) fire after the movement, before the attacks roll: said first, cued on the attacks beat.
-    const attackTriggers = reactions.filter(r => r.step === 0);
-    // Leaving hiding by attacking (3C PR 4): "springs from hiding!" before the attack lines, AMBUSH! on the first beat after
+    // Leaving hiding by attacking (3C PR 4): "springs from hiding!" before the exchanges, AMBUSH! on the first beat after
     // the movement (below).
+    const movementBeats = beats.length - beatsBefore;
     const phaseReveals = reveals.filter(r => r.step === 0);
     pendingFeed.push(...phaseReveals.map(r => r.feedText));
 
-    // Attacks and heals: all of this tick's land together (3B.3: heals are netted with the damage).
+    // The tick's exchanges, one at a time (each attack, heal and attack trigger in the spotlight, with its card), in the
+    // order the log has always listed them. The rules resolve them all at once: HP runs down hit by hit, anyone at 0
+    // stays up "staggered" (and still acts), and everyone who fell goes down together after the last one.
     const heals = tick.heals ?? [];
-    pendingFeed.push(...attackTriggers.map(r => r.feedText), ...tick.attacks.map(a => a.feedText), ...heals.map(h => h.feedText));
-    if (tick.attacks.length > 0 || heals.length > 0 || abilityFloats.length > 0) {
-      const auras: AuraCue[] = [];
-      const addAura = (combatantId: string, kind: AuraKind) => {
-        if (!auras.some(a => a.combatantId === combatantId && a.kind === kind)) auras.push({ combatantId, kind });
-      };
-      const floats: FloatCue[] = [...abilityFloats];
-      const hp: Record<string, number> = {};
-      for (const a of tick.attacks) {
-        if (a.wasted) {
-          // Nothing was rolled: say why above the attacker.
-          if (a.attackerId) floats.push({ combatantId: a.attackerId, text: wastedLabel(a.wastedReason), kind: 'wasted' });
-          continue;
-        }
-        if (a.attackerId) addAura(a.attackerId, a.hit ? 'hit' : 'miss');
-        // A shot into the fog (3C PR 2): only hit or miss, said above the attacker.
-        if (!a.targetId) {
-          if (a.attackerId) floats.push({ combatantId: a.attackerId, text: a.hit ? '🌫 hit' : '🌫 miss', kind: 'miss' });
-          continue;
-        }
-        if (a.hit) addAura(a.targetId, 'hurt');
-        // From an enemy the viewer can't see (3C PR 2): a red edge flash, and the number says where it came from.
-        if (!a.attackerId) addAura(a.targetId, 'fog');
-        const fromFog = a.attackerId ? '' : ' from the fog';
-        if (!a.hit) floats.push({ combatantId: a.targetId, text: 'MISS', kind: 'miss' });
-        else if (a.finishingBlow) floats.push({ combatantId: a.targetId, text: 'finished', kind: 'damage' });
-        else floats.push({ combatantId: a.targetId, text: a.attackerId ? `-${a.damage}` : `⚔ -${a.damage}${fromFog}`, kind: 'damage' });
-        hp[a.targetId] = a.targetNewHp;
-      }
-      for (const h of heals) {
-        if (h.wastedReason) {
-          if (h.healerId) floats.push({ combatantId: h.healerId, text: wastedLabel(h.wastedReason), kind: 'wasted' });
-          continue;
-        }
-        if (!h.targetId) continue; // healing someone out of sight (3C PR 2)
-        addAura(h.targetId, 'heal');
-        floats.push({ combatantId: h.targetId, text: `+${h.amount}`, kind: 'heal' });
-        hp[h.targetId] = h.targetNewHp;
-      }
-      // Parry: a shield (blue) aura and its name on the parrier. Intercept: its name on the interceptor, who the attack's
-      // aura and number already land on. Either way the 👁 badge comes off (it fired).
-      const watching: Record<string, string | null> = {};
-      for (const r of attackTriggers) {
-        const reactorId = r.reactorId;
-        if (!reactorId) continue;
-        if (!r.attack && !tick.attacks.some(a => a.interceptedFromId && a.targetId === reactorId)) addAura(reactorId, 'buff');
-        floats.unshift({ combatantId: reactorId, text: `⚡ ${(r.abilityName ?? r.abilityId ?? '').toUpperCase()}`, kind: 'reaction' });
-        watching[reactorId] = null;
-      }
-      const anyLanded = tick.attacks.some(a => !a.wasted) || heals.some(h => !h.wastedReason);
-      const beat: PlaybackBeat = {
-        tick: t, phase: 'attacks', durationMs: anyLanded ? timing.attackMs : timing.wastedMs,
-        auras, floats, hp, feed: takeFeed(),
-      };
-      if (attackTriggers.length > 0) beat.watching = watching;
-      beats.push(beat);
-    }
+    const exchanges = tickExchanges(tick, reactions, uses, movedByAbility);
+    const runningHp = exchangeHp(exchanges, hpNow);
+    exchanges.forEach((ex, i) => pushExchange(beats, t, ex, runningHp[i], timing, takeFeed, staggered));
 
-    // Who fell this tick: Downed (bleeding out) or dead.
+    // Abilities that made no attacks or heals and didn't move their user (a condition, Hide): the name floats over the
+    // user before its effects show.
+    const quietUses = uses.filter(u => !u.wastedReason && !movedByAbility.has(u.combatantId)
+      && !tick.attacks.some(a => a.attackerId === u.combatantId && a.abilityId === u.abilityId)
+      && !heals.some(h => h.healerId === u.combatantId && h.abilityId === u.abilityId));
+    if (quietUses.length > 0)
+      beats.push({
+        tick: t, phase: 'attacks', durationMs: timing.impactMs, feed: takeFeed(),
+        floats: quietUses.map(u => ({ combatantId: u.combatantId, text: u.abilityName, kind: 'ability' as const })),
+      });
+
+    // Who fell this tick: Downed (bleeding out) or dead, together, with a card naming them.
     const fell: Record<string, StatusView> = {};
     const downFloats: FloatCue[] = [];
     const clearedConditions: Record<string, ActiveConditionDto[]> = {};
+    const fallers: { name: string; downed: boolean }[] = [];
     for (const a of tick.attacks.filter(a => a.targetDefeated)) {
       const targetId = a.targetId;
-      if (!targetId) continue;
+      if (!targetId || fell[targetId]) continue;
       const status = toStatus(a.targetStatus, true);
       fell[targetId] = { status, bleedoutRoundsLeft: status === 'downed' ? finalBleedout.get(targetId) ?? 0 : 0 };
       if (status === 'downed') downFloats.push({ combatantId: targetId, text: 'DOWN', kind: 'damage' });
       if (tracker.clear(targetId)) clearedConditions[targetId] = []; // falling clears conditions (3B.4)
+      if (!a.finishingBlow) fallers.push({ name: a.targetName ?? 'Someone', downed: status === 'downed' });
     }
+    // The server's netted HP is what everyone ends the tick on.
+    const settled: Record<string, number> = {};
+    for (const a of tick.attacks) if (a.targetId && !a.wasted) settled[a.targetId] = a.targetNewHp;
+    for (const h of heals) if (h.targetId && !h.wastedReason) settled[h.targetId] = h.targetNewHp;
+    for (const [id, hp] of Object.entries(settled)) hpNow.set(id, hp);
+    const unstaggered = Object.fromEntries([...staggered].map(id => [id, false]));
+    staggered.clear();
     if (Object.keys(fell).length > 0) {
-      const beat: PlaybackBeat = { tick: t, phase: 'defeats', durationMs: timing.defeatMs, statuses: fell, floats: downFloats, feed: takeFeed() };
+      const beat: PlaybackBeat = {
+        tick: t, phase: 'defeats', durationMs: timing.defeatMs, statuses: fell, floats: downFloats, feed: takeFeed(),
+        staggered: unstaggered,
+      };
+      if (fallers.length > 0) beat.announce = announceFalls(fallers);
       if (Object.keys(clearedConditions).length > 0) beat.conditions = clearedConditions;
       beats.push(beat);
+    } else if (Object.keys(unstaggered).length > 0 && beats.length > beatsBefore) {
+      // Healed back above 0 in the same tick: no longer staggered.
+      const last = beats[beats.length - 1];
+      last.staggered = { ...last.staggered, ...unstaggered };
     }
 
     // Back on their feet (3B.3): a heal revived someone who was down.

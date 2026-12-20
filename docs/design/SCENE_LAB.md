@@ -87,6 +87,16 @@ Each tick that has a walk plays as: a still pause (`framePauseMs`), the camera f
 (`cameraMs`; it pans, and zooms out only if it must, never below 40% or above the zoom the round started at), the paths
 drawn as arrows (`pathPreviewMs`), then everyone gliding together, easing in on their first step and out on their last
 (`MoveEasing`). Try it on `/lab?scene=long-march`.
+
+Then the tick's exchanges play **one at a time**, in the order the log lists them (attack triggers, attacks, heals,
+refused abilities), each as four beats (`ExchangeStep`): `lead` (`spotlightLeadMs`: the actor ringed gold, the target
+red, everyone else dimmed, the camera bringing them into view), `announce` (`announceMs`: the card over the map with the
+roll, every modifier and the outcome, from `announcement.ts`), `impact` (`impactMs`: auras, numbers, HP) and `log`
+(`betweenMs`: the line goes into the feed and the spotlight lets go). A wasted one has a short card (`wastedMs`) and no
+impact. HP runs down hit by hit, ending the tick on the server's netted HP; someone at 0 stays up **staggered** (a dashed
+red ring: the tick is simultaneous, so they still act) until everyone who fell goes down together on a card
+(`defeatMs`). The beat list names the step ("Tick 1 · Attacks (card)"). Try it on `/lab?scene=busy-tick`, with
+`&timing=announceMs:1800,betweenMs:700` to try other pauses.
 Playing a round commits its final state to the store (as in a real game), so every replay first re-seeds the scene
 (`scene-seed.ts`: `ClearEncounter`, then `EncounterStarted`, `MapInitialized`, `PlanningPhaseStarted` with the timer
 off, earlier feed lines and lock-ins).
@@ -130,6 +140,7 @@ The code that draws an area asks the service for its variant and looks up the ma
 | Area | Variants | Implemented in |
 |---|---|---|
 | `elevation` | `chevrons` (default), `plain` (shading and cliffs, no slope marks: a baseline) | `ELEVATION_STYLES` in `features/encounter/map-viewport/elevation-styles.ts`: each style draws the height `shade` (over the terrain) and the `edges` (after the walls); `map-viewport` passes the chosen id to `drawMap` |
+| `announcement` | `center` (default), `upper` (the upper third, clear of the pair the camera centres) | `PlaybackAnnouncementComponent` (`features/encounter/playback-announcement/`): an `upper` class on its layer |
 
 `ux-areas.spec.ts` checks that every area's variant ids match its implementations, and that its scenes exist.
 

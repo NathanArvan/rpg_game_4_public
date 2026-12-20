@@ -39,6 +39,8 @@ public class PlaybackEstimateTests
         Assert.Equal(Ms(2 * T.IdleMs), PlaybackEstimate.For(payload));
     }
 
+    private static int Exchange => T.SpotlightLeadMs + T.AnnounceMs + T.ImpactMs + T.BetweenMs;
+
     [Fact]
     public void AttacksDefeatsAndEndOfRound_EachAddTheirBeat()
     {
@@ -47,7 +49,19 @@ public class PlaybackEstimateTests
         {
             EndOfRound = [new BleedoutResultDto("c", "C", 1, false, "C is bleeding out")],
         };
-        Assert.Equal(Ms(T.AttackMs + T.DefeatMs + T.BleedoutMs + T.IdleMs), PlaybackEstimate.For(payload));
+        Assert.Equal(Ms(Exchange + T.DefeatMs + T.BleedoutMs + T.IdleMs), PlaybackEstimate.For(payload));
+    }
+
+    [Fact]
+    public void EachExchange_PlaysOnItsOwn_AWastedOneWithAShortCardAndNoImpact()
+    {
+        var hit = new AttackResult("a", "A", "b", "B", "melee_attack", true, 3, 7, false, false, "A hits B", null, null, "standing", false);
+        var miss = hit with { AttackerId = "c", Hit = false, Damage = 0, FeedText = "C misses B" };
+        var wasted = hit with { AttackerId = "d", Hit = false, Wasted = true, WastedReason = "out_of_melee_reach", FeedText = "D can't reach" };
+        var parry = new ReactionResult("b", "B", "a", "A", "prepared", "parry", "Parry", 0, null, "B parries");
+        var payload = Payload(Tick(0, attacks: [hit, miss, wasted], reactions: [parry]));
+        var wastedMs = T.SpotlightLeadMs + T.WastedMs + T.BetweenMs;
+        Assert.Equal(Ms(3 * Exchange + wastedMs + T.IdleMs), PlaybackEstimate.For(payload));
     }
 
     [Fact]

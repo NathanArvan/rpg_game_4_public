@@ -82,10 +82,14 @@ export function feedEntries(page: Page): Locator {
   return page.locator('app-feed .entry');
 }
 
-/** @param timeout ms to wait; playback takes about 3 s per tick, so multi-action rounds need longer. */
-/** How long a round's playback may run before the next planning phase opens (the server waits it out, at speed 1). */
-export const ROUND_PLAYBACK_TIMEOUT = 30_000;
+/**
+ * How long a round's playback may run before the next planning phase opens (the server waits it out, at speed 1).
+ * Each attack plays on its own (about 3 s with its card), so a busy round can take most of a minute. Also used for
+ * a feed line that arrives during playback.
+ */
+export const ROUND_PLAYBACK_TIMEOUT = 60_000;
 
+/** @param timeout ms to wait. */
 export async function expectPlanningRound(page: Page, round: number, timeout = ROUND_PLAYBACK_TIMEOUT): Promise<void> {
   await expect(page.locator('app-round-banner .phase')).toHaveText(new RegExp(`Planning\\s+.\\s+Round ${round}\\b`), { timeout });
 }

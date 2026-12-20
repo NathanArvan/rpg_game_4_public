@@ -37,6 +37,8 @@ describe('RoundTimelineComponent', () => {
     ],
   });
 
+  /** A tick of two exchanges, each played in full. */
+  const TICK_MS = 2 * (PLAYBACK_TIMING.spotlightLeadMs + PLAYBACK_TIMING.announceMs + PLAYBACK_TIMING.impactMs + PLAYBACK_TIMING.betweenMs);
   const el = () => fixture.nativeElement as HTMLElement;
   const text = (selector: string) => Array.from(el().querySelectorAll(selector)).map(e => e.textContent!.trim());
   const render = () => fixture.detectChanges();
@@ -82,16 +84,16 @@ describe('RoundTimelineComponent', () => {
       'goblin → hero: rolled 12 + 1 = 13 vs dodge 10, hit for 2 (hero now 8 HP).',
     ]);
 
-    tick(PLAYBACK_TIMING.attackMs);
+    tick(TICK_MS);
     render();
     expect(el().querySelector('.tick-head.current')!.textContent!.trim()).toBe('T2');
     expect(el().querySelectorAll('.slot.pending').length).toBe(0);
-    tick(PLAYBACK_TIMING.attackMs + PLAYBACK_TIMING.floatMs);
+    tick(TICK_MS + PLAYBACK_TIMING.floatMs);
   }));
 
   it('stays up after playback for review: the last tick by default, any tick on click', fakeAsync(() => {
     playback.receiveResolution(resolution);
-    tick(2 * PLAYBACK_TIMING.attackMs + PLAYBACK_TIMING.floatMs);
+    tick(2 * TICK_MS + PLAYBACK_TIMING.floatMs);
     render();
 
     expect(el().querySelector('h4')!.textContent).toContain('Last round (2)');

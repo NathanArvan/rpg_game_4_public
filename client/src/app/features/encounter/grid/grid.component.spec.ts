@@ -311,17 +311,43 @@ describe('GridComponent', () => {
       const bruiser = [...fixture.nativeElement.querySelectorAll('.token')].find((t: HTMLElement) => t.textContent!.trim().startsWith('B')) as HTMLElement;
       expect(bruiser.style.transitionTimingFunction).toContain('ease-in-out');
 
-      tick(PLAYBACK_TIMING.maxStepMs);                 // the attack beat
+      tick(PLAYBACK_TIMING.maxStepMs);                 // the exchange: the Goblin and the Bruiser in the spotlight
+      fixture.detectChanges();
+      const token = (letter: string) => [...fixture.nativeElement.querySelectorAll('.token')]
+        .find((t: HTMLElement) => t.textContent!.trim().startsWith(letter)) as HTMLElement;
+      expect(token('G').classList).toContain('spotlight-actor');
+      expect(token('B').classList).toContain('spotlight-target');
+      expect(fixture.nativeElement.querySelectorAll('.spotlight-dimmed').length).toBe(0);
+
+      tick(PLAYBACK_TIMING.spotlightLeadMs + PLAYBACK_TIMING.announceMs);  // it lands
       fixture.detectChanges();
       expect(tokenCells()).toEqual(['B@1,0', 'G@2,0']);
       expect(fixture.nativeElement.querySelectorAll('.aura-hit').length).toBe(1);
       expect(fixture.nativeElement.querySelectorAll('.aura-hurt').length).toBe(1);
       expect(fixture.nativeElement.querySelector('.float-damage')?.textContent.trim()).toBe('-2');
 
-      tick(PLAYBACK_TIMING.attackMs + PLAYBACK_TIMING.floatMs);
+      tick(PLAYBACK_TIMING.impactMs + PLAYBACK_TIMING.betweenMs + PLAYBACK_TIMING.floatMs);
       fixture.detectChanges();
       expect(tokenCells()).toEqual(['B@1,0', 'G@2,0']);  // back on the map's (final) positions
     }));
+  });
+
+  it('dims everyone an exchange does not involve and rings its actor and target', () => {
+    store.dispatch(new PlanningPhaseStarted(1, 0, [row('bruiser', 'Bruiser', 'player'), row('scout', 'Scout', 'player'), row('goblin', 'Goblin', 'monster')]));
+    store.dispatch(new MapInitialized('enc', 20, 20, { bruiser: { x: 0, y: 0 }, scout: { x: 5, y: 5 }, goblin: { x: 1, y: 0 } }));
+    const playback = TestBed.inject(ResolutionPlaybackService);
+    playback.spotlight.set({ lit: ['goblin', 'bruiser'], actor: 'goblin', target: 'bruiser' });
+    fixture.detectChanges();
+    const classesOf = (letter: string) => ([...fixture.nativeElement.querySelectorAll('.token')] as HTMLElement[])
+      .find(t => t.textContent!.trim().startsWith(letter))!.classList;
+    expect(classesOf('S')).toContain('spotlight-dimmed');
+    expect(classesOf('G')).toContain('spotlight-actor');
+    expect(classesOf('B')).toContain('spotlight-target');
+    expect(classesOf('B')).not.toContain('spotlight-dimmed');
+
+    playback.spotlight.set(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.spotlight-dimmed').length).toBe(0);
   });
 
   describe('tokens sharing a cell (SPRINT_3M B5)', () => {

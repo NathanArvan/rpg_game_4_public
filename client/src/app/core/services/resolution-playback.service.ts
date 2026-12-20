@@ -11,8 +11,9 @@ import { AddFeedBatch } from '../../state/feed/feed.actions';
 import { leyAt } from '../../rules/ley-field';
 import { channelingChip } from '../../rules/channeling-preview';
 import { hiddenChip } from '../../rules/hiding';
+import { Announcement } from './announcement';
 import {
-  AuraKind, FloatCue, FogView, MoveEasing, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, StatusView,
+  AuraKind, FloatCue, FogView, MoveEasing, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, Spotlight, StatusView,
   buildTimeline, positionsAfterResolution, positionsBeforeResolution,
 } from './playback-timeline';
 
@@ -83,6 +84,10 @@ export class ResolutionPlaybackService {
   readonly frameCells = signal<Position[]>([]);
   /** The paths being walked this tick (drawn as arrows), by combatant; empty outside a tick's movement. */
   readonly paths = signal<Record<string, Position[]>>({});
+  /** Who the exchange being played involves (lit; everyone else dimmed), or null between exchanges. */
+  readonly spotlight = signal<Spotlight | null>(null);
+  /** The card in the middle of the map (an exchange's roll and outcome, who fell), or null. */
+  readonly announcement = signal<Announcement | null>(null);
   readonly auras = signal<ActiveAura[]>([]);
   readonly floats = signal<ActiveFloat[]>([]);
   /**
@@ -123,6 +128,8 @@ export class ResolutionPlaybackService {
   private readonly watching = signal<Record<string, string>>({});
   /** Who is Hidden as far as playback has shown (3C PR 4). */
   private readonly hidden = signal<Record<string, boolean>>({});
+  /** At 0 HP mid-tick but still acting until the tick's exchanges are over. */
+  private readonly staggered = signal<Record<string, boolean>>({});
 
   /** The pauses and animation lengths playback uses (the Scene Lab can try others with `setTiming`). */
   timing: PlaybackTiming = PLAYBACK_TIMING;
@@ -255,6 +262,17 @@ export class ResolutionPlaybackService {
     return this.sightings()[id] ?? 'shown';
   }
 
+  /** At 0 HP but still up until the tick's exchanges are over (they fall with the others after the last one). */
+  isStaggered(c: Combatant): boolean {
+    return this.playing() && !!this.staggered()[c.id];
+  }
+
+  /** Dimmed because the exchange being played doesn't involve them. */
+  isDimmed(combatantId: string): boolean {
+    const spot = this.spotlight();
+    return spot !== null && !spot.lit.includes(combatantId);
+  }
+
   /** Out of the fight as far as the screen has shown: downed, stable or dead. */
   isDefeated(c: Combatant): boolean {
     return this.statusOf(c).status !== 'standing';
@@ -280,6 +298,9 @@ export class ResolutionPlaybackService {
     this.paths.set({});
     this.skipping = false;
     this.tickFrame = null;
+    this.spotlight.set(null);
+    this.announcement.set(null);
+    this.staggered.set({});
     this.auras.set([]);
     this.floats.set([]);
     this.focusCells.set([]);
@@ -305,6 +326,9 @@ export class ResolutionPlaybackService {
     const conditionsBefore = Object.fromEntries(combatantsBefore.map(c => [c.id, c.conditions ?? []]));
     this.conditions.set(conditionsBefore);
     this.watching.set({});
+    this.staggered.set({});
+    this.spotlight.set(null);
+    this.announcement.set(null);
     this.hidden.set(Object.fromEntries(combatantsBefore.map(c => [c.id, c.isHidden])));
     const fog = this.fogFor(payload, combatantsBefore, positionsBefore);
     this.moveMs.set(0);
@@ -318,7 +342,8 @@ export class ResolutionPlaybackService {
     this.store.dispatch(new ApplyResolutionPositions(
       positionsAfterResolution(positionsBefore, payload.ticks, payload.fogged ? payload.updatedCombatants : [])));
 
-    const beats = buildTimeline(payload, this.timing, conditionsBefore, fog ?? undefined);
+    const hpBefore = Object.fromEntries(combatantsBefore.map(c => [c.id, c.currentHp]));
+    const beats = buildTimeline(payload, this.timing, conditionsBefore, fog ?? undefined, hpBefore);
     this.beats.set(beats);
     this.beatIndex.set(-1);
     this.stepRequests = 0;
@@ -380,7 +405,10 @@ export class ResolutionPlaybackService {
     if (beat.frame) this.tickFrame = beat.frame;
     else if (beat.phase !== 'paths' && beat.phase !== 'movement') this.tickFrame = null;
     // Fast-forwarded beats don't move the camera: only the beat playback lands on does.
+    // The spotlight and the card belong to the beat on screen: a beat without them lets go.
     if (!quiet) {
+      this.spotlight.set(beat.spotlight ?? null);
+      this.announcement.set(beat.announce ?? null);
       this.frameCells.set(beat.frame ?? (landing ? this.tickFrame ?? [] : []));
       this.focusCells.set((beat.focus ?? []).map(id => shown[id]).filter((p): p is Position => !!p));
     }
@@ -407,6 +435,7 @@ export class ResolutionPlaybackService {
       });
     }
     if (beat.hidden) this.hidden.update(h => ({ ...h, ...beat.hidden }));
+    if (beat.staggered) this.staggered.update(st => ({ ...st, ...beat.staggered }));
     if (beat.watching) {
       const changes = beat.watching;
       this.watching.update(w => {
@@ -430,6 +459,9 @@ export class ResolutionPlaybackService {
     this.focusCells.set([]);
     this.frameCells.set([]);
     this.paths.set({});
+    this.spotlight.set(null);
+    this.announcement.set(null);
+    this.staggered.set({});
     this.skipping = false;
     // Replay what waited, in order; stop if one of them starts another playback.
     while (this.deferred.length > 0 && !this.playing())

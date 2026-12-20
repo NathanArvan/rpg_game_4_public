@@ -12,6 +12,12 @@ describe('describeBeat', () => {
       .toEqual({ heading: 'Tick 1 · Movement', detail: 'OPPORTUNITY' });
   });
 
+  it('names an exchange\'s step, and its card when it has no feed line', () => {
+    expect(describeBeat({
+      tick: 0, phase: 'attacks', step: 'announce', durationMs: 0, announce: { title: 'Mira → Goblin', outcome: 'HIT', tone: 'hit' },
+    })).toEqual({ heading: 'Tick 1 · Attacks (card)', detail: 'Mira → Goblin: HIT' });
+  });
+
   it('puts end-of-round beats under the end of round', () => {
     expect(describeBeat({ tick: 2, phase: 'bleedout', durationMs: 0 }).heading).toBe('End of round · Bleedout');
   });

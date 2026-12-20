@@ -57,8 +57,23 @@ internal static class PlaybackEstimate
             ms += steps * stepMs + reactionSteps * Math.Max(0, timing.ReactionMs - stepMs);
         }
 
+        // The exchanges, one at a time (attack triggers, attacks, heals, refused abilities): spotlight, card, impact, log;
+        // a wasted one has a shorter card and no impact.
         var heals = tick.Heals ?? [];
-        if (tick.Attacks.Count > 0 || heals.Count > 0 || tick.AbilityUses is { Count: > 0 }) ms += timing.AttackMs;
+        var uses = tick.AbilityUses ?? [];
+        var movedByAbility = tick.Movements.Where(m => m.AbilityId is not null && m.Path.Count > 1)
+            .Select(m => m.CombatantId).ToHashSet();
+        var exchanges = tick.Attacks.Select(a => a.Wasted)
+            .Concat(heals.Select(h => h.WastedReason is not null))
+            .Concat(reactions.Where(r => r.Step == 0).Select(_ => false))
+            .Concat(uses.Where(u => u.WastedReason is not null && !movedByAbility.Contains(u.CombatantId)).Select(_ => true));
+        foreach (var wasted in exchanges)
+            ms += timing.SpotlightLeadMs + timing.BetweenMs + (wasted ? timing.WastedMs : timing.AnnounceMs + timing.ImpactMs);
+        // An ability with no attacks or heals of its own (a condition, Hide): its name floats over the user.
+        if (uses.Any(u => u.WastedReason is null && !movedByAbility.Contains(u.CombatantId)
+                && !tick.Attacks.Any(a => a.AttackerId == u.CombatantId && a.AbilityId == u.AbilityId)
+                && !heals.Any(h => h.HealerId == u.CombatantId && h.AbilityId == u.AbilityId)))
+            ms += timing.ImpactMs;
         if (tick.Attacks.Any(a => a.TargetDefeated)) ms += timing.DefeatMs;
         if (heals.Any(h => h.Revived && h.WastedReason is null)) ms += timing.ReviveMs;
         if (tick.Effects.Any(e => e.EffectType == "stabilize") || (tick.Conditions ?? []).Any(c => c.AbilityId is not null)
@@ -73,12 +88,13 @@ internal static class PlaybackEstimate
 
 /// <summary>The client's playback timing (PLAYBACK_TIMING), in ms; pinned to contracts/playback-timing.json by tests.</summary>
 internal sealed record PlaybackTiming(
-    int FramePauseMs, int CameraMs, int PathPreviewMs, int MoveTotalMs, int MinStepMs, int MaxStepMs, int AttackMs,
-    int ReactionMs, int WastedMs, int IdleMs, int DefeatMs, int ReviveMs, int EffectMs, int SpottedMs, int PeriodicMs,
+    int FramePauseMs, int CameraMs, int PathPreviewMs, int MoveTotalMs, int MinStepMs, int MaxStepMs,
+    int SpotlightLeadMs, int AnnounceMs, int ImpactMs, int BetweenMs, int ReactionMs, int WastedMs, int IdleMs, int DefeatMs, int ReviveMs, int EffectMs, int SpottedMs, int PeriodicMs,
     int BleedoutMs, int ExpiryMs, int UnusedMs, int AuraMs, int FloatMs)
 {
     public static readonly PlaybackTiming Default = new(
         FramePauseMs: 500, CameraMs: 600, PathPreviewMs: 700, MoveTotalMs: 1200, MinStepMs: 150, MaxStepMs: 300,
-        AttackMs: 1500, ReactionMs: 1100, WastedMs: 900, IdleMs: 400, DefeatMs: 600, ReviveMs: 900, EffectMs: 1200,
+        SpotlightLeadMs: 450, AnnounceMs: 1400, ImpactMs: 650, BetweenMs: 500,
+        ReactionMs: 1100, WastedMs: 900, IdleMs: 400, DefeatMs: 1000, ReviveMs: 900, EffectMs: 1200,
         SpottedMs: 1200, PeriodicMs: 1500, BleedoutMs: 1500, ExpiryMs: 900, UnusedMs: 700, AuraMs: 1000, FloatMs: 2500);
 }

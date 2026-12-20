@@ -540,6 +540,24 @@ export class GridComponent implements OnInit {
     return `${this.moveEasingCss(combatantId)}, ease, ease`;
   }
 
+  /** Dimmed during an exchange that doesn't involve them (playback plays one exchange at a time). */
+  isSpotlightDimmed(combatantId: string): boolean {
+    return this.playback.isDimmed(combatantId);
+  }
+
+  /** Their part in the exchange being played: its actor (gold ring), its target (red ring), or neither. */
+  spotlightRole(combatantId: string): 'actor' | 'target' | null {
+    const spot = this.playback.spotlight();
+    if (spot?.actor === combatantId) return 'actor';
+    if (spot?.target === combatantId) return 'target';
+    return null;
+  }
+
+  /** At 0 HP mid-tick but still acting: they fall with the tick's other fallen after its last exchange. */
+  isStaggered(c: Combatant): boolean {
+    return this.playback.isStaggered(c);
+  }
+
   /** The CSS easing of a combatant's current glide (linear when it isn't listed). */
   moveEasingCss(combatantId: string): string {
     return MOVE_EASING_CSS[this.playback.easing()[combatantId] ?? 'linear'];
