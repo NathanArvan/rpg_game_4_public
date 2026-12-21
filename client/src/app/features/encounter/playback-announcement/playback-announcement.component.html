@@ -1,5 +1,5 @@
 <!-- Always present, so screen readers hear each card as it changes. -->
-<div class="strip" aria-live="polite" role="status" data-testid="announcement-strip">
+<div class="strip" [class.hidden]="!playing()" aria-live="polite" role="status" data-testid="announcement-strip">
   @if (card(); as c) {
     <div class="card tone-{{ c.tone }}" data-testid="playback-announcement">
       <div class="title" [title]="c.title">{{ c.title }}</div>
@@ -13,7 +13,5 @@
         <div class="line detail" [title]="c.detail">{{ c.detail }}</div>
       }
     </div>
-  } @else if (!playing()) {
-    <div class="idle">Each attack is explained here as the round plays.</div>
   }
 </div>

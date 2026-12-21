@@ -40,14 +40,14 @@ describe('PlaybackAnnouncementComponent', () => {
     expect(card.querySelector('[data-testid="announcement-outcome"]')!.textContent!.trim()).toBe('HIT');
   });
 
-  it('keeps its strip when there is no card, with a hint while no round is playing', () => {
-    expect(el().querySelector('[data-testid="announcement-strip"]')).not.toBeNull();
-    expect(el().querySelector('.idle')!.textContent).toContain('explained here');
+  it('takes no room while planning, and keeps its height while a round plays, between cards too', () => {
+    const strip = () => el().querySelector<HTMLElement>('[data-testid="announcement-strip"]')!;
+    expect(strip().classList).toContain('hidden');
 
-    playback.playing.set(true);   // between two cards: an empty strip, no hint
+    playback.playing.set(true);   // between two cards: an empty strip of the same height
     fixture.detectChanges();
-    expect(el().querySelector('[data-testid="announcement-strip"]')).not.toBeNull();
-    expect(el().querySelector('.idle')).toBeNull();
+    expect(strip().classList).not.toContain('hidden');
+    expect(fixture.nativeElement.classList).toContain('shown');
     playback.playing.set(false);
   });
 });

@@ -4,8 +4,8 @@ import { ResolutionPlaybackService } from '../../../core/services/resolution-pla
 /**
  * The strip above the map that announces each exchange during playback before it lands: who does what to whom, the
  * roll with every modifier, and the outcome (and, after a tick's exchanges, who fell). Its line goes into the combat log
- * after it. It always takes the same room, so it never covers a token and the map never jumps when a round plays.
- * Words come from `announcement.ts`.
+ * after it. It never covers a token. It's there only while a round plays (planning keeps the whole height for the map,
+ * which matters on short screens), and keeps its height between cards. Words come from `announcement.ts`.
  */
 @Component({
   selector: 'app-playback-announcement',
@@ -13,6 +13,7 @@ import { ResolutionPlaybackService } from '../../../core/services/resolution-pla
   templateUrl: './playback-announcement.component.html',
   styleUrl: './playback-announcement.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.shown]': 'playing()' },
 })
 export class PlaybackAnnouncementComponent {
   private readonly playback = inject(ResolutionPlaybackService);

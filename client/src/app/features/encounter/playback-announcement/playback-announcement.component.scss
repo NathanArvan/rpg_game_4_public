@@ -1,8 +1,16 @@
-// A fixed strip between the toolbar and the map: always the same height, so the map never moves when a card shows.
+// A strip between the toolbar and the map while a round plays: the same height for every card (and between them).
+// Out of the layout while planning, so the map has the room.
 :host {
   display: block;
   flex-shrink: 0;
+}
+
+:host(.shown) {
   margin-bottom: 4px;
+}
+
+.strip.hidden {
+  height: 0;
 }
 
 .strip {
@@ -61,16 +69,6 @@
 .roll { font-variant-numeric: tabular-nums; }
 
 .vs { opacity: 0.8; }
-
-.idle {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  padding: 0 16px;
-  color: #9fa8da;
-  font-size: 0.9rem;
-  font-style: italic;
-}
 
 // The outcome's colour says what happened: a hit (red), a miss (grey), healing (green), a buff or reaction (blue), a
 // debuff (purple), something wasted (grey, italic), someone falling (dark red).

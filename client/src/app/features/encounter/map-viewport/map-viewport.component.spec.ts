@@ -19,7 +19,7 @@ describe('MapViewportComponent (SPRINT_3M M2–M4)', () => {
     viewport = fixture.componentInstance;
     const host = fixture.nativeElement as HTMLElement;
     host.style.width = '600px';
-    host.style.height = '540px';   // room for the toolbar and the playback strip above the map
+    host.style.height = '460px';
     fixture.componentRef.setInput('gridWidth', width);
     fixture.componentRef.setInput('gridHeight', height);
     fixture.componentRef.setInput('partyCells', party);
@@ -41,7 +41,7 @@ describe('MapViewportComponent (SPRINT_3M M2–M4)', () => {
 
   it('fits a 20×20 map at the start, and centres on the party at zoom 1 when a big map would not fit', () => {
     create(20, 20);
-    expect(viewport.viewSize().width).toBe(600);              // the map area: the host less the toolbar and the playback strip above it
+    expect(viewport.viewSize().width).toBe(600);              // the map area: the host less the camera toolbar above it
     expect(viewport.viewSize().height).toBeGreaterThan(300);
     expect(viewport.camera()).toEqual(fitCamera(boardSize(20, 20), viewport.viewSize()));
 

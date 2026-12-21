@@ -53,11 +53,11 @@ Template:
   `&timing=announceMs:1000,betweenMs:300`).
 - Options tried: card placement, A Centre (`center`), B Upper third (`upper`), both over the map. Either could cover
   the pair the camera centres on (busy-tick beat 10: Goblin 1 is under the centre card).
-- Chosen, 2026-12-20: a fixed strip between the toolbar and the map, 72 px tall, always there (so the map never moves
-  when a round plays; while planning it says "Each attack is explained here as the round plays."): who does what and
-  the outcome on the first line, the roll and the detail below. It never covers a token, and the eye always knows
-  where to look. Cost: the map is 76 px shorter, so a map just big enough to fit before may now open at zoom 1 on the
-  party.
+- Chosen, 2026-12-20: a strip between the toolbar and the map, 72 px tall, while a round plays (the same height for
+  every card and between them): who does what and the outcome on the first line, the roll and the detail below. It
+  never covers a token, and the eye always knows where to look. It's gone while planning: kept there all the time, it
+  left a 1280×720 screen too little map for a 20×20 map to fit. So the map moves down 72 px when playback starts (the
+  camera reframes for the movement then anyway).
 
 ## Closed
 
