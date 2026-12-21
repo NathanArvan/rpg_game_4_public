@@ -36,6 +36,9 @@
   </ul>
 }
 
+<!-- Playback: each exchange's card (the roll, its modifiers, the outcome), in a strip above the map, never over it. -->
+<app-playback-announcement></app-playback-announcement>
+
 <div
   #viewport
   class="viewport"
@@ -57,8 +60,5 @@
     <button type="button" class="camera-ui edge edge-top" title="Pan up (↑ / W)" (click)="panBy(0, 1)">▲</button>
     <button type="button" class="camera-ui edge edge-bottom" title="Pan down (↓ / S)" (click)="panBy(0, -1)">▼</button>
   }
-
-  <!-- Playback: each exchange's card (the roll, its modifiers, the outcome), over the map and above the camera. -->
-  <app-playback-announcement></app-playback-announcement>
 
 </div>

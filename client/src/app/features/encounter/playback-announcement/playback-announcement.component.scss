@@ -1,79 +1,81 @@
-// Over the map, never catching clicks or drags meant for it.
+// A strip between the toolbar and the map while a round plays: the same height for every card (and between them).
+// Out of the layout while planning, so the map has the room.
 :host {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 5;
+  display: block;
+  flex-shrink: 0;
 }
 
-.announcement-layer {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+:host(.shown) {
+  margin-bottom: 4px;
 }
 
-.announcement-layer.upper {
-  align-items: flex-start;
-  padding-top: 12%;
+.strip.hidden {
+  height: 0;
+}
+
+.strip {
+  height: 72px;
+  border-radius: 6px;
+  background: #1c2040;
+  overflow: hidden;
 }
 
 .card {
-  min-width: 260px;
-  max-width: min(440px, 90%);
-  padding: 12px 20px 14px;
-  border-radius: 10px;
-  background: rgba(20, 24, 48, 0.88);
+  // Who does what and the outcome on the first line, the roll and the detail below at full width.
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 12px;
+  row-gap: 1px;
+  height: 100%;
+  padding: 4px 14px 4px 12px;
+  border-left: 6px solid #9fa8da;
   color: #fff;
-  text-align: center;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
-  border-top: 4px solid #9fa8da;
-  animation: card-in 180ms ease-out;
+  animation: card-in 160ms ease-out;
 }
 
 @keyframes card-in {
-  from { opacity: 0; transform: scale(0.92) translateY(6px); }
+  from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
 }
 
+.title,
+.line,
+.outcome {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .title {
+  align-self: center;
   font-size: 1rem;
   font-weight: 600;
-  opacity: 0.9;
-}
-
-.roll,
-.vs {
-  font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
-  margin-top: 6px;
-}
-
-.vs {
-  opacity: 0.8;
-  margin-top: 2px;
 }
 
 .outcome {
-  font-size: 2.2rem;
+  font-size: 1.4rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.1;
-  margin-top: 8px;
 }
 
-.detail {
-  font-size: 1.05rem;
-  margin-top: 4px;
+.line {
+  grid-column: 1 / -1;
+  font-size: 0.88rem;
+  opacity: 0.9;
 }
 
-// The outcome's colour says what happened: a hit (red), a miss (grey), healing (green), a reaction (blue),
-// something wasted (grey, italic), someone falling (dark red).
-.tone-hit { border-top-color: #e53935; .outcome { color: #ff8a80; } }
-.tone-miss { border-top-color: #9e9e9e; .outcome { color: #e0e0e0; } }
-.tone-heal { border-top-color: #43a047; .outcome { color: #a5d6a7; } }
-.tone-buff { border-top-color: #1e88e5; .outcome { color: #90caf9; } }
-.tone-wasted { border-top-color: #757575; .outcome { color: #bdbdbd; font-style: italic; font-size: 1.6rem; } }
-.tone-fall { border-top-color: #b71c1c; .outcome { color: #ff5252; font-size: 1.8rem; } }
+.roll { font-variant-numeric: tabular-nums; }
+
+.vs { opacity: 0.8; }
+
+// The outcome's colour says what happened: a hit (red), a miss (grey), healing (green), a buff or reaction (blue), a
+// debuff (purple), something wasted (grey, italic), someone falling (dark red).
+.tone-hit { border-left-color: #e53935; .outcome { color: #ff8a80; } }
+.tone-miss { border-left-color: #9e9e9e; .outcome { color: #e0e0e0; } }
+.tone-heal { border-left-color: #43a047; .outcome { color: #a5d6a7; } }
+.tone-buff { border-left-color: #1e88e5; .outcome { color: #90caf9; } }
+.tone-debuff { border-left-color: #8e24aa; .outcome { color: #ce93d8; } }
+.tone-wasted { border-left-color: #757575; .outcome { color: #bdbdbd; font-style: italic; } }
+.tone-fall { border-left-color: #b71c1c; .outcome { color: #ff5252; } }

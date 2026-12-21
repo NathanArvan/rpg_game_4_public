@@ -49,11 +49,15 @@ Template:
   get a card each; the end of the round gives a card per combatant for periodic damage / healing and for bleeding out,
   and one for what wears off. Targets an exchange helps (heal, buff, Stabilize) get a green ring instead of red. The
   round timeline in the sidebar shows an action's outcome only once its exchange has played.
-- Open questions: pacing (about 3 s per exchange at 1×; a busy round is most of a minute; try
-  `&timing=announceMs:1000,betweenMs:300`), and where the card sits (it can cover the pair in the middle).
-- Options tried: card placement, A Centre (`center`), B Upper third (`upper`): /lab?scene=busy-tick&compare=announcement.
-  In the centre the card can cover the pair the camera centres on (busy-tick beat 10: Goblin 1 is under it).
-- Chosen: —
+- Open question: pacing (about 3 s per exchange at 1×; a busy round is most of a minute; try
+  `&timing=announceMs:1000,betweenMs:300`).
+- Options tried: card placement, A Centre (`center`), B Upper third (`upper`), both over the map. Either could cover
+  the pair the camera centres on (busy-tick beat 10: Goblin 1 is under the centre card).
+- Chosen, 2026-12-20: a strip between the toolbar and the map, 72 px tall, while a round plays (the same height for
+  every card and between them): who does what and the outcome on the first line, the roll and the detail below. It
+  never covers a token, and the eye always knows where to look. It's gone while planning: kept there all the time, it
+  left a 1280×720 screen too little map for a 20×20 map to fit. So the map moves down 72 px when playback starts (the
+  camera reframes for the movement then anyway).
 
 ## Closed
 
