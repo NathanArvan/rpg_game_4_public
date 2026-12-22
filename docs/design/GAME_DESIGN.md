@@ -5,6 +5,8 @@
 > - `TICK_RESOLUTION.md` — tick-based resolution loop, action queues, path-based movement, reactive actions
 > - `LEY_LINES.md` — ley points, aspects, ley affinities and Channeling (supersedes the ley point / resonance parts of `MAGIC_SYSTEM.md`)
 > - `MAGIC_SYSTEM.md` — the original environmental magic design; deferred internal magic sources
+>
+> What to build and when: `docs/roadmap/ROADMAP_STRATEGIC.md`. Horizon 1 (single encounters) is complete; Horizon 2 (connected battles: classes, persistent characters, items, a world map) is next.
 
 ---
 
@@ -22,7 +24,7 @@ These problems aren't bugs in any particular tabletop system. They're inherent l
 
 ## Design Identity
 
-This is a **tactics-first digital RPG** set in a fantasy world where combat revolves around simultaneous planning, environmental magic, and adaptive enemies. Social and exploration systems are planned for later horizons, built on the same digital-first principles.
+This is a **tactics-first digital RPG** set in a fantasy world where combat revolves around simultaneous planning, environmental magic, and adaptive enemies. Characters belong to **classes** and grow with them across many battles, travelling a world map between fights and carrying what they find. Social and exploration systems are planned for later horizons, built on the same digital-first principles.
 
 The mechanical layer is the product. The game has its own rule system — it is not a digitization of an existing tabletop RPG. Three pillars define the design, and each one exists because the digital platform makes it possible:
 
@@ -120,7 +122,7 @@ Standing on one is **Channeling** it, and what that does depends on the characte
 
 Later, ley points change during a fight (surging, drifting, depleting; fire leaving flame energy behind, mass death leaving death energy), they connect into **ley lines** so a change at one spreads to others, and a ley point of the opposite aspect can weaken a character tied to an aspect (holy ground against the undead). Full design: `LEY_LINES.md`.
 
-The question of how individual characters *connect* to environmental magic (pacts, physical channeling, cognitive pattern-reading) is intentionally deferred until the environmental system is playable and tested. The full mechanical design is in `MAGIC_SYSTEM.md`.
+The question of how individual characters *connect* to environmental magic (pacts, physical channeling, cognitive pattern-reading) is intentionally deferred until the environmental system is playable and tested. The full mechanical design is in `MAGIC_SYSTEM.md`. With classes now central to characters, a class is the natural place for a character's ley affinities and, later, its magic source (open question in `ROADMAP_STRATEGIC.md`).
 
 ---
 
@@ -144,38 +146,43 @@ The encounter map is not a static backdrop. Environmental elements change during
 
 Walls can be broken, bridges can collapse, cover can be destroyed. Fire can spread to adjacent cells each round. Flooding can raise water levels. Levers, doors, and pressure plates can be activated by either side to reshape the battlefield. These physical changes also shift the magical landscape: spreading fire leaves flame ley energy, mass death leaves death energy, destroyed stone drains a stone ley point.
 
+### How Enemies Decide
+
+All tiers run on one decision-making core rather than separate rule sets. The planned direction (to be locked in `ENEMY_AI.md`) is a scoring AI: each round it builds candidate action queues from what a combatant can actually do (its abilities' targeting and effects) and scores them by weighted considerations — expected damage, chance to drop someone, healing, the value of a condition, and position (ley points, high ground, sight lines, threat). A tier is a set of weights plus, for the higher tiers, coordination and memory. This keeps the AI from being rewritten every time a new ability, item or terrain feature arrives: an ability made from existing effects needs no AI change, and a new mechanic adds one consideration. The intelligent tiers are tuned once classes and items exist, because they define what smart play looks like.
+
 Reinforcement waves can be triggered by encounter state (round count, boss HP thresholds, player positioning). Random environmental events — volcanic eruptions, shifting tides, collapsing terrain — can be seeded deterministically for replayability. Health potions, ammunition, and other resources can spawn at designated points during combat, creating incentives for map control.
 
 ---
 
 ## Character Design Philosophy
 
-Characters are defined by what they can do, not by a class label. The system supports character building through composable abilities rather than rigid class hierarchies.
+Characters are defined by their **class** and by the choices they make within it. A class is the backbone of a character's identity and of how they progress through the game: it sets where a character starts, how they grow, and which abilities they can learn. Choices inside the class, the items a character carries, and the ley points they fight over make two characters of the same class play differently.
+
+### Classes
+
+A class gives a character:
+- **Starting combat values** — HP, movement, accuracy, dodge, AP, vision and the rest of the combat profile.
+- **Growth** — how those values rise as the character levels up, so each class has its own strengths and trade-offs.
+- **An ability pool** — the abilities the class can learn. At set levels the class offers a choice of two or three, so a character's path through its class is their own; the rest of the progression is fixed.
+- **Proficiencies** — the kinds of weapons and armour it uses well.
+- **Passive traits** — always-on class features beyond the profile's numbers.
+- **Its relationship to magic** — the class's ley affinities (what Channeling does for it), and later perhaps its internal magic source.
+
+Progression happens across many battles: characters persist between fights, carrying their wounds until they rest (falling in battle leaves an injury until the party rests, but never kills a character for good), earn experience, level up within their class, and pick up items along the way. The first version has five or six classes and about ten levels. A character keeps one class, though its level-up choices can be re-picked while resting; multiclassing may come later. The details go in `CLASSES_AND_PROGRESSION.md` (decisions in `ROADMAP_STRATEGIC.md`, Horizon 2 Decisions).
+
+Ability choice still matters inside the tick resolution system: which phase your actions fall into, how much AP they cost, and how they interact with ley points. A class decides what's on the menu; the player decides what to take and when to use it.
+
+*This replaces the earlier "abilities over classes" principle (a character as the sum of freely chosen abilities with prerequisites). Classes give characters a clearer identity, give progression a shape, and make balance tractable: each class's abilities and growth are tuned together.*
 
 ### Combat Values and Stats
 
-Combat runs on **derived values** — HP, movement range, Speed priority, accuracy, dodge, damage, AP, vision range, and so on. During Horizon 1 development these come from hand-authored **combat profiles** (presets such as Bruiser, Skirmisher, Scout). What should *produce* those values for a player-built character — core stats, equipment, abilities, or a mix — is deliberately undecided until abilities, conditions, per-player vision, and items are playable. See `ROADMAP_STRATEGIC.md` → Deferred: Character Stats & Progression.
+Combat runs on **derived values** — HP, movement range, Speed priority, accuracy, dodge, damage, AP, vision range, and so on. During Horizon 1 these came from hand-authored **combat profiles** (presets such as Bruiser, Skirmisher, Scout), and monsters keep using them. For a player's character, the values are built from its **class and level** plus its **equipment**, and snapshotted when a battle starts; the rules engine only ever sees the resulting profile.
 
-The candidate model, kept as a reference rather than a commitment, is six core stats:
+There are **no core stats** in between (decided 2026-12-22): class growth tables already decide how values rise and force trade-offs, which is what stats were meant to do. The six-stat candidate model from Horizon 1 (Power, Speed, Precision, Resilience, Focus, Influence) is kept in `DESIGN_SPIKE.md` Decision 4 and the archived roadmap for reference. Its own test still applies to any stat proposed: a stat should feed several values and force trade-offs; a stat that maps onto exactly one derived value adds a name but no decision.
 
-| Stat | Role |
-|------|------|
-| **Power** | Melee damage, physical force |
-| **Speed** | Movement range, tiebreakers in simultaneous resolution, dodge |
-| **Precision** | Ranged accuracy, critical hits, perception |
-| **Resilience** | Max HP, condition resistance |
-| **Focus** | Vision range, spell/ability resource pool, concentration |
-| **Influence** | Information sharing range, team buff radius, NPC interactions |
+### Items
 
-The intent behind this model is that every stat has mechanical weight. Speed matters because simultaneous resolution uses it as a tiebreaker for contested cells. Focus matters because per-player vision makes perception range a tactical asset. Influence matters because information sharing is a real resource when hidden information is in play.
-
-The test for adopting it: a stat should feed several values and force trade-offs. A stat that maps onto exactly one derived value (e.g. Focus → vision range) adds a name but no decision, and the derived value alone may be enough.
-
-### Abilities Over Classes
-
-Rather than choosing a class that grants a fixed progression, characters acquire abilities — discrete mechanical packages that define what they can do. Abilities might be organized into trees, purchased with advancement points, or unlocked through narrative milestones. The progression system is a later design decision. The key principle is that a character's mechanical identity is the sum of their chosen abilities, not a label.
-
-Ability choice directly affects the tick resolution system: which phase your actions fall into, how much AP they cost, and how they interact with ley points.
+Items are found in the world: as rewards for winning a battle, in chests and treasure on the world map, dropped by enemies that carried them, and lying on the battlefield to be grabbed mid-fight. Unequipped items go into a shared party stash. Each character wears a **weapon**, **armour** and a **trinket**, which change its combat values while worn (the weapon sets its damage and whether it fights in melee or at range; the class's proficiencies decide what it uses well), and carries a few consumables into battle. **Consumables** work like abilities with limited charges: they cost AP to use, and the charges spent stay spent between battles until restocked. Details in `ITEMS.md`.
 
 ### Resource Management
 
@@ -185,7 +192,7 @@ Every powerful ability has a cost, creating round-to-round decision tension:
 
 **Cooldowns** prevent ability spam. They're tracked server-side and displayed during planning. The server handles this perfectly; no one needs to remember what round they last used an ability.
 
-**Consumable resources** — spell slots, ammunition, potions — deplete across the encounter or session, forcing strategic thinking beyond the current round.
+**Consumable resources** — potions, ammunition, item charges — deplete across battles, not just within one, forcing strategic thinking beyond the current round and the current fight. Cooldowns and conditions reset after a battle; consumables don't (lean, to confirm in `ITEMS.md`).
 
 ---
 
@@ -197,7 +204,7 @@ Every major design choice in this game traces back to the same thesis: a digital
 |---|---|
 | Simultaneous resolution with tick-based ordering | Resolving 9+ combatants' interleaved actions with path-based movement, netting HP deltas, and checking reactive triggers at each cell transition is instant for a server. A human would need minutes per round with a calculator. |
 | Per-player hidden information | Requires separate screens with server-computed vision filtering. Impossible with a shared physical map. |
-| Environmental magic (ley points + resonance) | Tracking ley point volatility, resonance zones, channeling states, dynamic resonance shifts from environmental changes, and per-ability resonance scaling — all updating every tick — would bury a human GM. |
+| Environmental magic (ley points) | Tracking ley point powers and aspects, who is Channeling what and what each character's affinities make of it, per-ability aspect scaling, and (later) ley points that drift, surge and spread along ley lines — all updating every tick — would bury a human GM. |
 | Adaptive enemy AI | Pattern recognition across rounds, coordinated multi-enemy tactics, and ley-point-aware positioning require state tracking that no GM can sustain while also running the game. |
 | Dynamic environments | Fire spread, terrain destruction, hazard escalation, volatile ley point eruptions, and the cascading resonance changes they produce are tracked automatically. The GM sets the initial conditions; the server handles the physics. |
 | AP-funded action queues | Validating AP budgets, enforcing action ordering, and resolving queues of varying length across all combatants in a tick loop is bookkeeping that would make tabletop combat unbearable. Here it's invisible. |
@@ -208,10 +215,10 @@ The mental overhead doesn't disappear — it moves from the humans to the server
 
 ## Future Horizons
 
-This document and the locked decision documents describe **Horizon 1: Single Encounter** — tactical combat played to completion. Two further horizons are planned:
+**Horizon 1 — Single Encounter** (complete) — tactical combat played to completion: simultaneous resolution, abilities, conditions, reactions, maps and terrain, ley points, fog of war and ambushes. Its roadmap is archived at `docs/archive/ROADMAP_HORIZON1.md`.
 
-**Horizon 2 — Connected Sessions.** Multiple encounters with persistent characters. Experience, items, and progression carry between sessions. Social encounters and exploration systems are introduced, built on the same digital-first principles (server-managed state, per-player information filtering, simultaneous action where appropriate).
+**Horizon 2 — Connected Battles** (next) — class-based characters who persist between battles, gain experience and level up; items found in the world and carried in an inventory; a world map whose locations hold battle maps, so a party travels from fight to fight. Social encounters and exploration systems follow within this horizon, built on the same digital-first principles (server-managed state, per-player information filtering, simultaneous action where appropriate).
 
-**Horizon 3 — Campaign Play.** Long-running narrative arcs, world state persistence, crafting, downtime activities, and the full campaign layer. The internal magic source system (how characters personally connect to environmental magic) is designed after Horizon 1 playtesting validates the external magic layer.
+**Horizon 3 — Campaign Play.** Long-running narrative arcs, world state persistence, crafting, downtime activities, and the full campaign layer. The internal magic source system (how characters personally connect to environmental magic) is designed after playtesting validates the external magic layer, and will likely attach to classes.
 
-The roadmap for Horizon 1 is in `ROADMAP_STRATEGIC.md`.
+The current roadmap is `docs/roadmap/ROADMAP_STRATEGIC.md`.

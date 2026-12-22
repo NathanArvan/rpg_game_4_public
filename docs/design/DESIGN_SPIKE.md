@@ -74,7 +74,7 @@ All damage and healing in a phase are summed into a single delta per combatant. 
 
 ### What 3A needs (placeholder values)
 
-> **Update (November 2026):** Character stats are deferred (see `ROADMAP_STRATEGIC.md` → Deferred: Character Stats & Progression). The 3A placeholders below are replaced in 3B.1 by per-combatant **combat profiles** — hand-authored derived values — not by stat formulas. The pipeline structure in this decision is unchanged; only the source of each input changes.
+> **Update (November 2026):** Character stats are deferred (see `docs/archive/ROADMAP_HORIZON1.md` → Deferred: Character Stats & Progression; from 2026-12-22 the question is settled with classes in `CLASSES_AND_PROGRESSION.md`, open decision Q1 in `ROADMAP_STRATEGIC.md`). The 3A placeholders below are replaced in 3B.1 by per-combatant **combat profiles** — hand-authored derived values — not by stat formulas. The pipeline structure in this decision is unchanged; only the source of each input changes.
 
 | Value | 3A placeholder | 3B.1 (combat profile) | If stats are adopted later |
 |---|---|---|---|
