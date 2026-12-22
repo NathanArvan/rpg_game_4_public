@@ -39,7 +39,7 @@ Status: ✅ Done · 🔄 In Progress · ⬜ Not Started
 Docs only, no code. Each doc ends with locked decisions, as `ABILITIES.md` and the sprint docs do. They start from the Horizon 2 decisions below (Q1–Q27) and settle the details.
 
 - ✅ `docs/design/CLASSES_AND_PROGRESSION.md` (locked 2026-12-22): what a class is, how the stats question is answered, levels, ability choices, XP.
-- `docs/design/ITEMS.md`: equipment slots and modifiers, consumables as charged abilities, inventory, where loot comes from.
+- ✅ `docs/design/ITEMS.md` (locked 2026-12-22): equipment slots and modifiers, consumables as charged abilities, inventory, where loot comes from.
 - `docs/design/WORLD_MAP.md`: world map shape, nodes, travel, the party and campaign state, how encounters are defined and scaled, what happens after a battle (rest, defeat, death).
 - `docs/design/ENEMY_AI.md`: the AI's architecture, how behaviour tiers are expressed, and for each planned feature (classes, items, AoE, doors and dynamic environments, rival parties, world-map scaling) how it reaches the AI.
 

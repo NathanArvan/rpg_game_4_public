@@ -139,7 +139,7 @@ Each class has one affinity, and every affinity belongs to one class (below). A 
 
 ### CP9. Proficiencies ✅ (Q2)
 
-Weapon categories: **light** (daggers, short swords), **heavy** (two-handed, axes, maces), **shield** (an armour-slot pairing; see `ITEMS.md`), **ranged** (bows, crossbows, thrown), **focus** (wands, staves: spell implements). Armour categories: **light**, **medium**, **heavy**. Each class lists what it's proficient in. What happens off-proficiency (can't equip / penalty) is for `ITEMS.md`. Until H2.3, a class's `base.damage` stands in for its trained weapon; from H2.3 the equipped weapon's die replaces it (Q14).
+Weapon categories: **light** (daggers, short swords), **heavy** (two-handed, axes, maces), **shield** (an armour-slot pairing; see `ITEMS.md`), **ranged** (bows, crossbows, thrown), **focus** (wands, staves: spell implements). Armour categories: **light**, **medium**, **heavy**. Each class lists what it's proficient in. Off-proficiency equipment can still be worn, with −2 accuracy (weapon) or −2 Dodge (armour) (`ITEMS.md` IT3). Until H2.3, a class's `base.damage` stands in for its trained weapon; from H2.3 the equipped weapon's die replaces it (Q14).
 
 ### CP10. The build function ✅
 
@@ -150,7 +150,7 @@ Weapon categories: **light** (daggers, short swords), **heavy** (two-handed, axe
 3. Each level's fixed `gain` up to the character's level.
 4. The character's choices (abilities, upgrades replacing their base, traits, affinity).
 5. Traits of kind 1 (profile modifiers).
-6. Equipment (H2.3).
+6. Equipment (H2.3): weapon, armour, trinket, with off-proficiency penalties (`ITEMS.md` IT2–IT4).
 7. Injuries (CP14), which lower max HP last.
 
 The resulting profile's `profileId` / `profileName` become the class id and "Ranger 3", so the tracker and feed show the class and level. Ability and condition definitions are copied in exactly as today (snapshot rule, `ABILITIES.md` A2). The function takes a list of `(class, levels, choices)` entries with one entry for now, which leaves room for multiclassing (Q4) without building it.
