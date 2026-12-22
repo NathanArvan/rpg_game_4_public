@@ -40,8 +40,8 @@ Docs only, no code. Each doc ends with locked decisions, as `ABILITIES.md` and t
 
 - ✅ `docs/design/CLASSES_AND_PROGRESSION.md` (locked 2026-12-22): what a class is, how the stats question is answered, levels, ability choices, XP.
 - ✅ `docs/design/ITEMS.md` (locked 2026-12-22): equipment slots and modifiers, consumables as charged abilities, inventory, where loot comes from.
-- `docs/design/WORLD_MAP.md`: world map shape, nodes, travel, the party and campaign state, how encounters are defined and scaled, what happens after a battle (rest, defeat, death).
-- `docs/design/ENEMY_AI.md`: the AI's architecture, how behaviour tiers are expressed, and for each planned feature (classes, items, AoE, doors and dynamic environments, rival parties, world-map scaling) how it reaches the AI.
+- `docs/design/WORLD_MAP.md`: world map shape, nodes, travel, the party and campaign state, how encounters are defined and scaled, what happens after a battle (rest, defeat, death), and what a **retreat** costs (a party that all escapes, `ENEMY_AI.md` EA14: the node stays uncleared? the haul? Downed allies left behind?).
+- ✅ `docs/design/ENEMY_AI.md` (locked 2026-12-22): the AI's architecture, how behaviour tiers are expressed, and for each planned feature (classes, items, AoE, doors and dynamic environments, rival parties, world-map scaling) how it reaches the AI.
 
 Also revisit: `DEFEAT_AND_INCAPACITATION.md` (what Downed / Dead means after a battle), `ABILITIES.md` A2 (loadouts come from class + level + choices + items instead of the profile), `LEY_LINES.md` §11 and the deferred internal magic sources in `MAGIC_SYSTEM.md` (whether classes carry ley affinities or a magic source).
 
@@ -56,7 +56,7 @@ Pulled in from hardening, because losing persistent progress isn't acceptable:
 
 ### ⬜ Slice H2.2 — Enemy AI Restructure
 
-`EnemyAi` becomes a scoring AI with the same behaviour as today: it generates candidate action queues from each combatant's ability data and scores them by weighted considerations (expected damage, kill chance, healing, condition value, position: ley, height, sight, threat). The existing scenario tests and `EnemyAiTests` pin current behaviour. Behaviour tiers become weight profiles. Fleeing at low HP (the Tier 1 behaviour) comes with it.
+`EnemyAi` becomes a scoring AI with the same behaviour as today: it generates candidate action queues from each combatant's ability data and scores them by weighted considerations (expected damage, kill chance, healing, condition value, position: ley, height, sight, threat). The existing scenario tests and `EnemyAiTests` pin current behaviour. Behaviour tiers become weight profiles. Fleeing at low HP (the Tier 1 behaviour) comes with it, with an **Escape** action off the map edge that any combatant can use (a party that all escapes has retreated). Enemies respect fog (their team's sight and memory), and an AI-vs-AI balance harness reports win rates for tuning classes and items. Five PRs, in `ENEMY_AI.md` EA12.
 
 Why now: class abilities will multiply the abilities in play. Under the current rule chain each new ability is another branch. Under scoring, an ability built from existing effect types needs no AI change, and a new mechanic adds one consideration.
 
