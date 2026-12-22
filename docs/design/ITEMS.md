@@ -75,6 +75,7 @@ A weapon gives a **melee attack** (die), a **ranged attack** (die + range), or b
 ### IT5. Party stash, worn equipment, quick-use slots ✅ (Q17)
 
 - **Stash:** everything not worn or carried belongs to the **party** in one shared, unlimited stash (the party itself is defined in `WORLD_MAP.md`; it's the user's solo party, Q9).
+- **Rations** (added with `WORLD_MAP.md` WM8): a stash-only supply item, not a consumable ability. Resting outside a town or unused safe camp spends one. 15 coin; at most 5 carried; a new campaign starts with 3.
 - **Worn:** each character's three equipment slots.
 - **Quick-use slots:** each character carries **3 quick-use slots** into battle. Each holds one consumable item, stacked up to the item's `stack` (usually 3). Only consumables in quick-use slots can be used in battle.
 
@@ -112,7 +113,7 @@ Loot goes into the stash (consumables too), except what a character picks up mid
 - **Who sees them:** an item is seen when its cell is seen (`Vision`, per viewer as in 3C). The GM sees all. Dropped items appear when the fall is seen.
 - **Pick Up:** a new action, `"pick_up"`, **1 AP**, resolved in the Effects phase on the cell the character is standing on when its tick is reached. It takes every item there. If two characters pick up from the same cell in the same tick, the first in plan order gets everything (the usual plan-order tiebreak).
 - **Where it goes:** a consumable fills a free quick-use slot or tops up a stack, and **can be used in the same battle**. Anything else goes into the battle's **haul**.
-- **Keeping it:** on a victory the haul goes to the stash. On a party wipe it's lost, and items left on the ground are lost either way.
+- **Keeping it:** on a victory the haul goes to the stash, and on a **retreat** too (`ENEMY_AI.md` EA14, `WORLD_MAP.md` WM7). On a party wipe it's lost. Items left on the ground are lost either way.
 - **Enemies don't pick items up** in H2.3b. That can come later as an AI consideration (`ENEMY_AI.md`).
 - This is the first interactive battlefield object, so doors and levers (Later) reuse its shape: an object on a cell, seen per viewer, with an action that changes it.
 
@@ -126,7 +127,8 @@ Each class starts with a **kit** (weapon + armour, plus 2 Healing Potions). When
 
 One currency, **coin**, held by the party.
 - **Earned:** victory rewards (standard battle ~40, hard ~60, boss ~150), chests, events, selling.
-- **Spent:** shops, and respec at a rest node (`CLASSES_AND_PROGRESSION.md` CP13).
+- **Spent:** shops (including rations, below), and respec at a town (`CLASSES_AND_PROGRESSION.md` CP13).
+- **Lost:** 25% of the party's coin on a party wipe (`WORLD_MAP.md` WM7).
 - **Selling:** at half the buying price, at any shop.
 - **Starting coin:** 100.
 - **Respec price:** 25 × the character's level.

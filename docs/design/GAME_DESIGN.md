@@ -196,6 +196,12 @@ Every powerful ability has a cost, creating round-to-round decision tension:
 
 ---
 
+## The World Map
+
+Between battles, the party travels a **world map**: places joined by paths, each a battle, a town, a safe camp, a chest, a short event or a shop. Only places next to where the party has been are known; the rest are question marks until reached or scouted. HP and injuries carry from fight to fight, and resting outside towns costs supplies, so choosing the route is a tactical decision too: push on hurt, spend a ration, or head back to town. Events offer choices that depend on who's in the party ("[Rogue] Pick the lock"), the first place classes matter outside combat. Losing everyone sends the party back to its last rest; getting out alive (escaping off the battle map's edge) is a retreat that keeps what was grabbed. Details: `WORLD_MAP.md`.
+
+---
+
 ## What the Digital Platform Makes Possible
 
 Every major design choice in this game traces back to the same thesis: a digital RPG should do things that a physical tabletop cannot, rather than simulating one.

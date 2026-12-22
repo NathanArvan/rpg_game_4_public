@@ -125,11 +125,12 @@ Level-1 values are close to today's party presets (Bruiser, Skirmisher, Scout), 
 
 ### CP7. Passive traits: three kinds; signature hooks in H2.1 ✅
 
-A trait is a catalog entry (`Classes/traits.json`) of one of three kinds:
+A trait is a catalog entry (`Classes/traits.json`) of one of four kinds:
 
 1. **Profile modifier**: adds to profile values at build time (`"visionRange": 2, "perception": 1`). Applied once, never reaches the engine as a trait. Cheapest.
 2. **Always-on modifier**: a condition-style modifier that's always active (for example +2 damage with `melee` attacks, −1 damage taken from `ranged`). Built as a derived, never-stored condition with id `trait`, exactly like Channeling (`LEY_LINES.md` L7), so `ConditionMath` already knows what to do with it and the feed can name it. Needs one small engine change: the combat profile carries a list of always-on modifiers.
 3. **Rule hook**: a named trait the resolver checks in one specific place (for example "Stabilize costs 1 AP", "+2 more ambush accuracy", "Channeling power +1"). Each hook is code in `RpgGame.Rules`, with a scenario test, just like a new effect kind.
+4. **World trait** (added with `WORLD_MAP.md`, 2026-12-22): acts outside battle, applied by the Api with a battle's result or on the world map (the Mystic's *Tend Wounds*). Never reaches the engine.
 
 **In H2.1:** kinds 1 and 2, plus the hooks for every class's **level-1 (signature) trait**, so each class feels right from its first battle: Reaver's *Bloodlust*, Rogue's *Ambusher*, Mystic's *Field Medic* and Arcanist's *Ley-Touched* (Vanguard's *Steadfast* and Ranger's *Keen Eyes* are kind 1). Hook traits gained at later levels (marked 🔧 in the class tables) use the stand-in in brackets until their hook is built, one small PR each. Kind 2 adds a list of always-on modifiers to `CombatProfile` (decided 2026-12-22).
 
@@ -183,14 +184,14 @@ Character creation becomes: name + class → a level-1 character at full HP. Who
 
 - XP is added when the battle's result is saved. A character who passes a threshold has a **pending level-up**, taken on the world map at any time outside battle (never mid-encounter). The new level's HP is added to both max and current HP.
 - A pending choice must be made before the next battle starts. The UI asks, and a default (the first option) is used if the player skips it.
-- **Respec (Q8):** at a rest node, a character can re-pick any of its choices (all at once) **for currency**; the price (probably rising with level) is set in `ITEMS.md` with the rest of the economy. The class and level never change.
+- **Respec (Q8):** at a town (`WORLD_MAP.md` WM8), a character can re-pick any of its choices (all at once) **for currency**; the price (probably rising with level) is set in `ITEMS.md` with the rest of the economy. The class and level never change.
 - **No battle loadout:** every ability a character knows is available in every battle (about 9 at level 10). AP and cooldowns limit their use. Revisit if the ability bar gets crowded.
 
 ### CP14. Falling, injuries and HP ✅ (Q10, Q11)
 
 - HP carries over between battles (Q10). A battle starts with the character's saved `CurrentHp`, which Quick Battle's `startHp` already supports in the engine.
 - A character who is **Downed, Stable or Dead** when the battle ends survives with one more **injury** (Q11). Each injury lowers max HP by 10% of the uninjured value, rounded down (at least 1), at most 3 injuries (−30%). Falling is meant to be a setback, not a crisis: the bigger cost is the HP that carries over (Q10). They come back up with at least 1 HP.
-- Resting removes all injuries and restores HP (what counts as resting is in `WORLD_MAP.md`). A party wipe sends the party to its last rest point (Q11), and that rest happens there.
+- Resting removes all injuries and restores HP. The party can rest at any node outside battle: free in a town or at an unused safe camp, else for 1 ration (`WORLD_MAP.md` WM8). A party wipe sends the party to its last rest point (the last node it rested at, or the start; WM7), and that rest happens there, without spending a ration.
 - In battle nothing changes: the bleedout rules of `DEFEAT_AND_INCAPACITATION.md` stand. "Dead" in battle now means "injured and out of this fight", and the feed's wording should say so in persistent battles.
 
 ### CP15. Monsters keep profiles ✅ (Q7)
@@ -288,7 +289,7 @@ Trait: **Ambusher** 🔧 (+2 more ambush accuracy and +2 damage attacking from h
 
 ### Mystic — Mender
 
-Trait: **Field Medic** 🔧 (Stabilize costs 1 AP; hook built in H2.1).
+Traits: **Field Medic** 🔧 (Stabilize costs 1 AP; hook built in H2.1) and **Tend Wounds** (world trait, CP7 kind 4: after each victory every party character heals 2 + half the Mystic's level HP; not stacked by several Mystics; `WORLD_MAP.md` WM9, built in H2.4).
 
 | Level | Gains |
 |---|---|
@@ -328,7 +329,7 @@ Trait: **Ley-Touched** 🔧 (Channeling power +1, max 4; hook built in H2.1).
 - **H2.1 PR 3, persistent characters:** the `Character` changes and migration, creation by class, encounters built from characters' builds and saved HP.
 - **H2.1 PR 4, results saved once:** HP and injuries written back exactly once, rejoin at planning, Redis AOF (roadmap H2.1 hardening items).
 - **Later hooks:** one small PR per later-level 🔧 trait, in any order after PR 2b.
-- **H2.5:** XP, pending level-ups and the choice screen, respec at rest nodes.
+- **H2.5:** XP, pending level-ups and the choice screen, respec at towns.
 
 ---
 
@@ -352,4 +353,4 @@ Trait: **Ley-Touched** 🔧 (Channeling power +1, max 4; hook built in H2.1).
 6. **Ability count:** no cap, no battle loadout (CP13).
 7. **Injuries:** −10% max HP each, up to 3 (CP14; draft had −20%).
 8. **XP:** everyone who took part, the fallen included; benched characters get none (CP12).
-9. **Respec:** costs currency at a rest node (CP13; price in `ITEMS.md`).
+9. **Respec:** costs currency (CP13; price in `ITEMS.md`), at a town (`WORLD_MAP.md` WM8).

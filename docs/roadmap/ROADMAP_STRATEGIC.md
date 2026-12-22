@@ -34,13 +34,13 @@ Status: ✅ Done · 🔄 In Progress · ⬜ Not Started
 
 *Goal: a party of persistent, class-based characters travels a world map, fights on its battle maps, finds items and levels up, with all of it saved between sessions.*
 
-### ⬜ Slice H2.0 — Design Docs
+### ✅ Slice H2.0 — Design Docs
 
 Docs only, no code. Each doc ends with locked decisions, as `ABILITIES.md` and the sprint docs do. They start from the Horizon 2 decisions below (Q1–Q27) and settle the details.
 
 - ✅ `docs/design/CLASSES_AND_PROGRESSION.md` (locked 2026-12-22): what a class is, how the stats question is answered, levels, ability choices, XP.
 - ✅ `docs/design/ITEMS.md` (locked 2026-12-22): equipment slots and modifiers, consumables as charged abilities, inventory, where loot comes from.
-- `docs/design/WORLD_MAP.md`: world map shape, nodes, travel, the party and campaign state, how encounters are defined and scaled, what happens after a battle (rest, defeat, death), and what a **retreat** costs (a party that all escapes, `ENEMY_AI.md` EA14: the node stays uncleared? the haul? Downed allies left behind?).
+- ✅ `docs/design/WORLD_MAP.md` (locked 2026-12-22): world map shape, nodes, travel, the party and campaign state, how encounters are defined and scaled, what happens after a battle (rest, defeat, death), and what a **retreat** costs (a party that all escapes, `ENEMY_AI.md` EA14: the node stays uncleared? the haul? Downed allies left behind?).
 - ✅ `docs/design/ENEMY_AI.md` (locked 2026-12-22): the AI's architecture, how behaviour tiers are expressed, and for each planned feature (classes, items, AoE, doors and dynamic environments, rival parties, world-map scaling) how it reaches the AI.
 
 Also revisit: `DEFEAT_AND_INCAPACITATION.md` (what Downed / Dead means after a battle), `ABILITIES.md` A2 (loadouts come from class + level + choices + items instead of the profile), `LEY_LINES.md` §11 and the deferred internal magic sources in `MAGIC_SYSTEM.md` (whether classes carry ley affinities or a magic source).
@@ -70,7 +70,7 @@ Items lying on battle cells (placed by the map file or encounter definition) and
 
 ### ⬜ Slice H2.4 — World Map
 
-A world map file: a graph of nodes, where each battle node points at a map file plus an encounter definition (built from today's battle presets). A campaign tracks the party's node, cleared nodes (they stay cleared), revealed nodes and loot taken. Nodes past the next step are hidden until reached or scouted. Node types: battle (fixed, hand-tuned encounters), rest (restores HP, lifts injuries, restocks as decided), chest, event (text choices) and shop (currency). Travel between nodes; entering a battle node starts its encounter with the party's persistent characters, and the outcome comes back to the world map. Events and shops may split into a follow-up slice.
+A world map file: a graph of nodes, where each battle node points at a map file plus an encounter definition (built from today's battle presets). A campaign tracks the party's node, cleared nodes (they stay cleared), revealed nodes and loot taken. Nodes past the next step are hidden until reached or scouted. Node types: battle (fixed, hand-tuned encounters), town (free rest, shop, respec), safe camp (one free rest), chest, event (text choices with class requirements) and shop (currency). Resting anywhere else costs a ration. Travel between nodes; entering a battle node starts its encounter with the party's persistent characters, and the outcome (victory, wipe or retreat) comes back to the world map. Four PRs, in `WORLD_MAP.md` (Slicing); the first map is The Greywood March.
 
 ### ⬜ Slice H2.5 — Experience & Level-Up
 
@@ -166,25 +166,25 @@ All 27 were settled on 2026-12-22. Each H2.0 design doc starts from them as lock
 - **Q5. Level cap and pace.** ✅ **Decided (2026-12-22): about 10 levels**, a choice every two or three levels, roughly two to four battles per level, so one world map takes a character most of the way. Easy to extend.
 - **Q6. The first classes.** ✅ **Decided (2026-12-22): five or six classes in H2.1**, including a dedicated healer / support and a hider / rogue alongside roles grown from Bruiser, Skirmisher, Scout and a caster. The exact list is drafted in `CLASSES_AND_PROGRESSION.md`; with this many classes, H2.1 may split into a framework PR and a content PR.
 - **Q7. Do monsters have classes?** ✅ **Decided (2026-12-22): no**, monsters keep hand-authored profiles. Rival adventurer parties may use classes later.
-- **Q8. Respec.** ✅ **Decided (2026-12-22): yes.** Level-up choices can be re-picked at rest nodes (possibly for currency); the class itself stays.
+- **Q8. Respec.** ✅ **Decided (2026-12-22): yes.** Level-up choices can be re-picked at towns for coin (25 × level, `ITEMS.md` IT11); the class itself stays.
 
 ### Persistence & the party
 - **Q9. Who plays Horizon 2 first.** ✅ **Decided (2026-12-22): solo party first.** One user owns and commands several persistent characters against AI enemies, as in Quick Battle. GM-led group play comes after; party ownership shouldn't rule it out.
-- **Q10. HP between battles.** ✅ **Decided (2026-12-22): HP carries over**; rest nodes (and healing consumables) restore it, so the route across the world map matters. Healing abilities used outside battle: open, for `WORLD_MAP.md`.
+- **Q10. HP between battles.** ✅ **Decided (2026-12-22): HP carries over**; resting (and healing consumables) restores it, so the route across the world map matters. Outside battle: consumables, plus the Mystic's *Tend Wounds* after each victory; resting is limited by rations (`WORLD_MAP.md` WM8–WM9).
 - **Q11. Downed or Dead when a battle ends.** ✅ **Decided (2026-12-22): injury, no permadeath.** A character Downed, Stable or Dead at the end of a battle survives with a lasting injury (e.g. reduced max HP) until the party rests. A party wipe sends the party back to its last rest point. Injuries: −10% max HP each, up to 3 (`CLASSES_AND_PROGRESSION.md` CP14); what counts as a rest goes in `WORLD_MAP.md`.
 - **Q12. What resets after a battle.** ✅ **Decided (2026-12-22): cooldowns and conditions clear.** HP (Q10), injuries (Q11) and consumable charges (Q15) carry over.
 - **Q13. Quick Battle in Horizon 2.** ✅ **Decided (2026-12-22): stays throwaway; preset combatants can be a class at a level** (with items) as well as a raw profile. No "with my party" mode or world-node shortcut for now.
 
 ### Items
 - **Q14. Equipment slots.** ✅ **Decided (2026-12-22): weapon, armour, trinket.** The weapon sets the damage die and melee or ranged; armour changes Dodge / damage taken; a trinket can change anything in the modifier vocabulary (ley, vision, AP, …). Class proficiencies (Q2) decide which weapons and armour a class uses well; what happens off-proficiency is for `ITEMS.md`.
-- **Q15. Consumables.** ✅ **Decided (2026-12-22): charges persist.** Consumables are abilities with charges that cost AP; spent charges stay spent across battles until restocked from loot or at rest nodes.
+- **Q15. Consumables.** ✅ **Decided (2026-12-22): charges persist.** Consumables are abilities with charges that cost AP; spent charges stay spent across battles until restocked from loot or shops (rechargeable item powers refill when the party rests).
 - **Q16. Where loot comes from.** ✅ **Decided (2026-12-22): all four**: victory rewards (listed on the encounter definition), chest / treasure nodes on the world map, enemy drops (specific enemies carry items that drop when they fall), and **pickups on battle cells** (picked up with an action mid-fight). Cell pickups and drops need items on the battle map and a pick-up action, so they're their own slice, H2.3b.
 - **Q17. Inventory limits and ownership.** ✅ **Decided (2026-12-22): party stash + equipped.** Unequipped items sit in a shared party stash with no limit; each character has its three equipment slots plus a few quick-use consumable slots, which are what it can use in battle.
 - **Q18. Currency and shops.** ✅ **Decided by Q20 (2026-12-22): in Horizon 2.** Shop nodes need a currency, earned from victories, chests and events and spent on items. Prices and selling go in `ITEMS.md`.
 
 ### World map
 - **Q19. Shape.** ✅ **Decided (2026-12-22): a node graph.** Locations joined by paths; each battle node points at a map file plus an encounter definition.
-- **Q20. Node types and revisiting.** ✅ **Decided (2026-12-22):** battle, rest, chest, **event** (short text choices with outcomes such as loot, a fight or a condition) and **shop** (needs currency, Q18). Cleared battle nodes stay cleared; enemies don't return. Shops and events can be their own slice after H2.4 if the first world map is kept small.
+- **Q20. Node types and revisiting.** ✅ **Decided (2026-12-22):** battle, rest (a safe camp; plus towns, `WORLD_MAP.md` WM2), chest, **event** (short text choices with outcomes such as loot, a fight or a condition) and **shop** (needs currency, Q18). Cleared battle nodes stay cleared; enemies don't return. Shops and events can be their own slice after H2.4 if the first world map is kept small.
 - **Q21. Hidden information on the world map.** ✅ **Decided (2026-12-22): hidden until adjacent.** Nodes beyond the next step show as unknown until reached or scouted. Whether scouting is a class trait or an item is for `WORLD_MAP.md`.
 - **Q22. Encounter definitions and scaling.** ✅ **Decided (2026-12-22): fixed and hand-tuned.** Encounter definitions are built from battle presets with a set difficulty; areas get harder further along the map. No scaling to party level.
 
