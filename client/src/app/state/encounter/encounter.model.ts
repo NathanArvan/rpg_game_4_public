@@ -1,4 +1,4 @@
-import { AbilityDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult, TraitDto } from '../../contracts/hub-contracts.generated';
+import { AbilityDto, CharacterResultDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult, TraitDto } from '../../contracts/hub-contracts.generated';
 
 /** Where a combatant stands in the fight (3B.5). Anyone not standing is out of the fight. */
 export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead';
@@ -84,6 +84,8 @@ export interface EncounterOutcome {
   /** 'party' | 'enemy' | 'draw' | 'abandoned' (the GM ended it, H2.1 SPRINT_H2_1 P5) */
   winningSide: string;
   finalRoundNumber: number;
+  /** Each persistent character's result (SPRINT_H2_1 R3): HP before and after, an injury for falling. */
+  results: CharacterResultDto[];
 }
 
 export interface EncounterStateModel {

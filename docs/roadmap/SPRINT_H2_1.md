@@ -2,7 +2,7 @@
 
 > **Purpose:** Implementation guide for slice H2.1. Hand this to Claude Code alongside `CLAUDE.md`. The design is locked in `docs/design/CLASSES_AND_PROGRESSION.md` (CP1–CP17); this doc turns it into PRs, settles the implementation details the design left open, and lists contracts and tests. For the high-level plan see `ROADMAP_STRATEGIC.md` (Slice H2.1, Horizon 2 decisions Q1–Q27). Related: `ITEMS.md` (H2.3 re-splits class bases around kits, IT10), `WORLD_MAP.md` (party, rest and wipe rules this slice prepares for), `ENEMY_AI.md` (how class content reaches the AI, CP17 / EA table).
 >
-> **Status:** ✅ **Locked 2026-12-23**; PRs 1, 2, 2b and 3 done. Drafted 2026-12-22; the eight decisions with a real alternative (K6 content split, Mass Mend II, T6's Disengage traits, P1 HP storage, P5 abandon, P6 stopgap rest, PR 4 grouping, H2.2 ordering) were chosen explicitly, each as recommended ([Resolved questions](#resolved-questions-2026-12-23)); the rest were accepted as written. Note any change made during implementation here, as the earlier sprint docs did.
+> **Status:** ✅ **Locked 2026-12-23**; all five PRs (1, 2, 2b, 3 and 4) done. Drafted 2026-12-22; the eight decisions with a real alternative (K6 content split, Mass Mend II, T6's Disengage traits, P1 HP storage, P5 abandon, P6 stopgap rest, PR 4 grouping, H2.2 ordering) were chosen explicitly, each as recommended ([Resolved questions](#resolved-questions-2026-12-23)); the rest were accepted as written. Note any change made during implementation here, as the earlier sprint docs did.
 >
 > **Goal:** A character is a **class at a level** instead of a combat profile preset. Six classes, each different from its first battle, can be tried in one click from Quick Battle. Characters created in the character screen are built from their class, carry their HP and injuries from one battle to the next, and their battle result is written **exactly once**, whatever races between the timer, lock-ins and retries. A player who refreshes the page or drops their connection gets back into the battle at planning. Production Redis survives a restart.
 
@@ -297,7 +297,7 @@ PRs 2, 2b and 3 can go in any order after PR 1. PR 4's round claim (R4), rejoin 
 | REST `GET /api/classes` → `ClassSummaryDto[]` | new | 1 |
 | REST `POST/PUT /api/characters`, `CharacterDto` | class-based (P2) | 3 |
 | REST `POST /api/characters/{id}/rest` | new, stopgap | 3 |
-| Redis `encounter:{id}:resolving` | String, the claimed round, `NX`, 1 h TTL, deleted with the encounter | 4 |
+| Redis `encounter:{id}:claimed_rounds` | Set of claimed round numbers (`SADD`), 1 h TTL, deleted with the encounter (was planned as the String `encounter:{id}:resolving`; see What changed in PR 4) | 4 |
 | `CombatProfileValues` (JSONB) | `Traits`, `ApCostOverrides`, `ChannelingPowerBonus`, `AmbushAccuracyBonus`, `AmbushDamageBonus` (all null when unused) | 1, 2b |
 | Migrations | `AddTraits` (snapshot only), `ClassBasedCharacters` | 1, 3 |
 | `contracts/plan-validation-cases.json` | Field Medic rows | 2b |
@@ -513,3 +513,74 @@ Branch `feat/h2.1-persistent-characters`: P1–P6. Characters are a class at a l
   - `FogHubTests` / `IntelHubTests` create Mystics (vision 8, like the old Skirmisher).
 - Client specs: `character-format`, `ClassCardComponent`, `CharacterComponent` (create by class, Rest from the list, in a battle, a refused rest), `ClassCatalogService`, the abandoned overlay and feed line, `abandonEncounter` and `hubErrorMessage` in `game-hub.service.spec.ts`, and the grid's End encounter confirm.
 - E2E (`combat-loop.spec.ts`): **Characters**. The player creates a Ranger with the class picker, joins as "Ranger 1 (n/n HP)", and fights as "Ranger 1". The GM ends the battle ("Battle abandoned" on both screens), and the character is free again at full HP. `playerCreateCharacter` / `playerJoinSession` read the new list and option text.
+
+## What changed in PR 4
+
+Branch `feat/h2.1-results-and-rejoin`: R1–R8. A battle's result is written back to its characters exactly once, a round is resolved once whatever triggers it, a player who reloads or loses their connection gets back into the battle, and Redis keeps an append-only file.
+
+**Built as planned**
+- **Results (R1):** `EncounterService.EndEncounterAsync` reads each character's final HP (`character:live:*`) and status before anything is cleared.
+  - Standing: `CurrentHp` = its HP.
+  - Downed, Stable or Dead: an injury (at most 3), and `CurrentHp` = max(1, HP), capped at the new max.
+  - The maths is in `Progression/BattleResult.cs` (pure). Each character gets a `character_result` event (`characterId`, `hpBefore`, `hpAfter`, `injuriesBefore`, `injuriesAfter`, `status`).
+- **Exactly once (R2):** one Postgres transaction.
+  - `UPDATE Encounters SET Status = Ended … WHERE Id = @id AND Status = Active` (`ExecuteUpdateAsync`). 0 rows: nothing is written and the method returns null.
+  - Then the write-back and the events, the commit, and Redis is cleared after it.
+  - `RoundOrchestrator` broadcasts `EncounterEnded` only when it got results back. The GM's ⏹ End encounter goes through the same guard, so a round ending the battle and an abandon at the same moment end it once. The loser of that race is told "There's no battle to end."
+- **On the wire (R3):** `EncounterEndedPayload.results` (`CharacterResultDto`: characterId, name, hpBefore, hpAfter, maxHp, injuriesGained, plus `maxHpLost`). It's empty in Quick Battle and when the battle is abandoned. The result overlay lists "Mira 12 / 14 HP" and "Bram 1 / 19 HP — injured (−2 max HP)".
+- **A round is resolved once (R4):** `ResolveAndAdvanceAsync` first checks that the session's encounter is still planning, then claims the round (`IRedisGameState.TryClaimRoundAsync`). The loser logs and returns before cancelling the timer or broadcasting anything.
+- **Rejoin (R5–R7):** hub method `RejoinSession(joinCode)`, for any member of the session's campaign. It adds the connection to the session group and its viewer group and returns a `RejoinSessionResult`, whose `encounter` is the `EncounterSnapshot`:
+  - the `EncounterStarted` and current `PlanningPhaseStarted` fields, built by the broadcasts' own mapping and filtered by `ViewerScope` / `PlanningViewFilter` (with fog, no enemy the viewer doesn't see);
+  - the round phase and the timer (`planningTimerExpiresAt`; the planning payload's duration is what's left);
+  - the caller's own queues: their characters, and the GM's manual monsters;
+  - who has locked in (with fog, a player only hears their own side).
+  - Built by `RejoinService`. Rejoining between rounds shows the round's end with no replay. The feed adds "— Rejoined (round n) —".
+- **Rejoin on the client (R7):** joining (`JoinSession`, the GM's connect, a Quick Battle) saves `{ joinCode, quickBattlePresetId }` in `sessionStorage` (`state/session/saved-session.ts`). Leave, Return to lobby (`ForgetSession`) and logout clear it.
+  - On app start with a token, an app initializer calls `GameHubService.restoreSession()`: connect, `RejoinSession`, then one `RestoreEncounter(result)`, which `SessionState`, `EncounterState`, `MapState` and `FeedState` handle.
+  - `onreconnected` calls it too, so a reconnected connection is back in its groups.
+  - A Quick Battle with no battle left, or a session the server refuses, is forgotten. A dropped connection keeps it for the next try.
+- **Redis AOF (R8):** `docker-compose.prod.yml` and `docker-compose.yml` run `redis-server --appendonly yes --appendfsync everysec --save 60 1`.
+
+**Different from the plan**
+- **The claim is a set, not `SET NX`.** `SET encounter:{id}:resolving {round} NX` fails for round 2 while round 1's key still exists. It would need deleting between rounds, and that reopens the race the claim is there to close. Instead, `SADD encounter:{id}:claimed_rounds {round}` (one atomic command, true for the first caller only), with a 1-hour TTL, deleted with the encounter.
+  - The claim is only tried while the active encounter is `planning`. Once resolution has persisted, the phase is `between_rounds` and the round number is already the next one's, so a late trigger can't claim the next round.
+- **`RejoinSession` returns a `RejoinSessionResult`**, not a bare `EncounterSnapshot?`. With no battle on, a reloaded page still needs the session: the campaign and session ids, `isGm`, who's connected and the Quick Battle preset. So these sit on the result, and the snapshot is its `encounter` (null in the lobby). `isGm` is false in a Quick Battle, whose screen is the player view.
+- **`ActiveEncounterEntry.quickBattlePresetId`** (Redis): the server didn't know a Quick Battle's preset, and the rejoin snapshot needs it.
+- **`CharacterResultDto.maxHpLost`** lets the overlay say what the injury cost without recomputing the build.
+- **Dev compose:** `docker-compose.override.yml` still runs a small in-memory dev Redis (`--save "" --appendonly no`, no volume). That's deliberate for the dev disk (see the dev notes), so only the base file has AOF. Production has no override.
+- **`EndEncounterAsync` returns the results** (null when already ended), not a bool.
+
+**Tests**
+- Api unit tests:
+  - `EncounterServiceTests`:
+    - a standing character's HP written back;
+    - Downed / Stable / Dead each gain an injury and 1 HP;
+    - injuries stop at 3, and HP is capped at the new max;
+    - ending twice writes back once.
+  - `RoundOrchestratorTests`:
+    - an already-claimed round isn't resolved;
+    - a round already between rounds isn't claimed;
+    - an encounter already ended isn't announced again;
+    - the results go out with `EncounterEnded`.
+- Integration:
+  - `Redis/RedisRoundClaimTests`: the set, its TTL, 20 racing claims with one winner, and clearing.
+  - `Hub/ResultsAndRejoinHubTests`:
+    - a GM + two players battle whose results land on the rows (Mira's HP; Bram Downed: 1 HP and an injury) and whose next encounter starts at them;
+    - a round ending the battle racing the GM's abandon ends it once (either way round);
+    - two concurrent `EndEncounterAsync` write back once;
+    - two concurrent `ResolveAndAdvanceAsync` resolve round 1 once;
+    - a fogged `RejoinSession` at planning has no unseen enemy anywhere in its JSON, matches the client contract, carries the queue, and puts the new connection back in the groups;
+    - the GM's rejoin sees everything;
+    - a Quick Battle rejoin carries its preset;
+    - a stranger is refused.
+  - `HubClient.ReconnectAsync` opens a second connection as the same user.
+- Client specs:
+  - `RestoreEncounter` in all four slices' specs.
+  - The saved session in `session.state.spec.ts`.
+  - `restoreSession` on start, on reconnect, for a finished Quick Battle, a GM's lobby, a refusal and a dropped connection in `game-hub.service.spec.ts`.
+  - The result lines and Return to lobby forgetting the session in `encounter-result.component.spec.ts`.
+  - Builders `makeCharacterResult`, `makeSnapshot` and `makeRejoinResult`.
+- E2E (`combat-loop.spec.ts`): **Characters: a reload mid-planning rejoins the round, and HP carries into the next battle**.
+  - A Ranger queues a move, the page reloads, and it's back at round 1 with the move queued and "— Rejoined (round 1) —". Its lock-in still reaches the GM.
+  - The Ranger and the GM's goblin shoot it out. The HP on the result overlay is the HP on the character screen and in the next battle's tracker.
+

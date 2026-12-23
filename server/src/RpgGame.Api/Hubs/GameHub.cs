@@ -8,6 +8,7 @@ namespace RpgGame.Api.Hubs;
 [Authorize]
 public class GameHub(
     ISessionService sessionSvc,
+    IRejoinService rejoinSvc,
     IEncounterService encounterSvc,
     IPlanningService planningSvc,
     IRoundOrchestrator roundOrchestrator,
@@ -50,6 +51,27 @@ public class GameHub(
         await Clients.Group(groupName).SendAsync(HubEvents.Events.PlayerPresenceChanged, r.NewPlayerPayload);
     }
 
+    /// <summary>
+    /// Back into a session after a page reload or a dropped connection (H2.1, SPRINT_H2_1 R5), for any member of it: the
+    /// connection joins the session's groups again (an automatic reconnect gets a new connection, which isn't in them), and
+    /// the caller gets the session and its battle as they may see it. Nothing is broadcast.
+    /// </summary>
+    public async Task<RejoinSessionResult> RejoinSession(string joinCode)
+    {
+        RejoinSessionResult r;
+        try
+        {
+            r = await rejoinSvc.RejoinAsync(joinCode, Context.UserIdentifier!);
+        }
+        catch (GameActionException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"session:{r.GameSessionId}");
+        await Groups.AddToGroupAsync(Context.ConnectionId, ViewerScope.Group(r.GameSessionId, Context.UserIdentifier!));
+        return r;
+    }
+
     /// <param name="mapId">The map to fight on (3M.2): a map file's id, or null for a blank 20×20 map.</param>
     /// <param name="fogOfWar">Fog of war (3C, SPRINT_3C V5): each player sees only what their character sees.</param>
     /// <param name="intelSharing">With fog (3C.2, SPRINT_3C S1): "shared" (allies see what any of them sees, the default) or
@@ -81,7 +103,7 @@ public class GameHub(
             var r = await encounterSvc.AbandonEncounterAsync(joinCode, Context.UserIdentifier!);
             planningTimer.Cancel(r.EncounterId);
             await broadcaster.ToSessionAsync(r.SessionId, HubEvents.Events.EncounterEnded,
-                new EncounterEndedPayload(r.EncounterId, EncounterOutcomes.Abandoned, r.FinalRoundNumber));
+                new EncounterEndedPayload(r.EncounterId, EncounterOutcomes.Abandoned, r.FinalRoundNumber, []));
         }
         catch (GameActionException ex) when (ex.IsActionRejected)
         {

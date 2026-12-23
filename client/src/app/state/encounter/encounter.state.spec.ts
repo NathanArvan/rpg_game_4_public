@@ -14,11 +14,12 @@ import {
   ClearMyPlannedAction,
   SelectMyCombatant,
   GmSetEnemyPlan,
+  RestoreEncounter,
 } from './encounter.actions';
 import { ResolutionPayload } from '../../contracts/hub-contracts.generated';
 import { entry } from './plan-queue';
 import { CombatantDto, PlanningCombatantDto } from '../../contracts/hub-contracts.generated';
-import { makeActiveCondition, makeAttack, makeCombatantDto as makeDto, makeIntel, makePayload, makePlanningCombatant, makeRoll, makeTick } from '../../testing/builders';
+import { makeActiveCondition, makeAttack, makeCharacterResult, makeCombatantDto as makeDto, makeIntel, makePayload, makePlanningCombatant, makeRejoinResult, makeRoll, makeSnapshot, makeTick } from '../../testing/builders';
 
 // Frodo (a 20-HP Bruiser) unless a test says otherwise.
 const makeCombatantDto = (overrides: Partial<CombatantDto> = {}): CombatantDto => makeDto({
@@ -327,10 +328,16 @@ describe('EncounterState', () => {
 
       const state = store.snapshot().encounter;
       expect(state.roundPhase).toBe('ended');
-      expect(state.outcome).toEqual({ winningSide: 'party', finalRoundNumber: 3 });
+      expect(state.outcome).toEqual({ winningSide: 'party', finalRoundNumber: 3, results: [] });
       expect(state.planningTimerExpiresAt).toBeNull();
       expect(state.active).toBeTrue();
       expect(store.selectSnapshot(EncounterState.isPlanning)).toBeFalse();
+    });
+
+    it('keeps the characters\' results (SPRINT_H2_1 R3)', () => {
+      const bram = makeCharacterResult({ name: 'Bram', hpAfter: 1, maxHp: 19, injuriesGained: 1, maxHpLost: 2 });
+      store.dispatch(new EncounterEnded('party', 3, [bram]));
+      expect(store.selectSnapshot(EncounterState.outcome)!.results).toEqual([bram]);
     });
 
     it('is cleared by ClearEncounter', () => {
@@ -363,6 +370,51 @@ describe('EncounterState', () => {
       store.dispatch(new PlanningPhaseStarted(1, 30, []));
       store.dispatch(new AllLockedIn());
       expect(store.selectSnapshot(EncounterState.isResolving)).toBeTrue();
+    });
+  });
+
+  describe('RestoreEncounter (SPRINT_H2_1 R5–R7)', () => {
+    it('puts the battle back at planning: rows, round, AP costs, intel, timer, lock-ins and the caller\'s queues', () => {
+      const move = entry('move', { targetCell: { x: 2, y: 2 } });
+      const swing = entry('melee_attack', { targetCombatantId: 'hero' });
+      const intel = makeIntel({ combatantId: 'far' });
+      store.dispatch(new RestoreEncounter(makeRejoinResult({
+        isGm: true,
+        encounter: makeSnapshot({
+          planning: {
+            roundNumber: 4, planningTimerDurationSeconds: 120, apCosts: { move: 1, call_out: 1 }, intel: [intel],
+            combatants: [
+              makePlanningCombatant({ id: 'hero', currentHp: 6 }),
+              makePlanningCombatant({ id: 'orc', combatantType: 'monster' }),
+            ],
+          },
+          planningTimerExpiresAt: '2026-12-23T10:00:00.0000000+00:00',
+          myPlans: { hero: { actions: [move] }, orc: { actions: [swing] } },
+          lockedInNames: ['hero'],
+        }),
+      })));
+
+      const state = store.snapshot().encounter;
+      expect(state).toEqual(jasmine.objectContaining({
+        encounterId: 'enc-1', active: true, roundPhase: 'planning', roundNumber: 4,
+        myPlannedActions: { hero: [move] }, enemyPlannedActions: { orc: [swing] }, lockedInCombatantNames: ['hero'],
+        planningTimerExpiresAt: '2026-12-23T10:00:00.0000000+00:00', apCosts: { move: 1, call_out: 1 }, intel: [intel],
+        outcome: null, resolutionTicks: [],
+      }));
+      expect(state.combatants.map((c: { id: string; currentHp: number; characterId: string }) => [c.id, c.currentHp, c.characterId]))
+        .toEqual([['hero', 6, 'ch1'], ['orc', 10, '']]);
+      expect(store.selectSnapshot(EncounterState.callOutAllowed)).toBeTrue();
+    });
+
+    it('between rounds, waits for the next planning phase', () => {
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ encounter: makeSnapshot({ roundPhase: 'between_rounds' }) })));
+      expect(store.selectSnapshot(EncounterState.isResolving)).toBeTrue();
+    });
+
+    it('with no battle on, clears the encounter', () => {
+      store.dispatch(new EncounterStarted('old', [makeCombatantDto()]));
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ encounter: null })));
+      expect(store.selectSnapshot(EncounterState.active)).toBeFalse();
     });
   });
 });

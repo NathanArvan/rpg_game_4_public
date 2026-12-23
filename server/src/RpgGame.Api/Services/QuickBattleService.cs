@@ -75,7 +75,8 @@ public class QuickBattleService(
 
         var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp, x.Preset.Hidden)).ToList();
         var encounterResult = await EncounterLaunch.PublishAsync(
-            redisState, session.Id, encounter, starts, map, planningTimerEnabled: false, mapName: preset.MapName);
+            redisState, session.Id, encounter, starts, map, planningTimerEnabled: false, mapName: preset.MapName,
+            quickBattlePresetId: preset.Id);
 
         logger.LogInformation("QuickBattle: user={UserId} started preset={PresetId} session={SessionId} encounter={EncounterId}",
             userId, preset.Id, session.Id, encounter.Id);

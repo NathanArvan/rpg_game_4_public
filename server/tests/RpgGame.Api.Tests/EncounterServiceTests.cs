@@ -471,11 +471,131 @@ public class EncounterServiceTests
         await db.SaveChangesAsync();
         var redis = new Mock<IRedisGameState>();
 
-        await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+        var results = await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
             .EndEncounterAsync(encounterId, "party", 2);
 
+        Assert.Null(results);
         Assert.Empty(db.GameEvents);
         redis.Verify(r => r.DeleteActiveEncounterAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    // ----- Results written back (SPRINT_H2_1 R1–R3) -----
+
+    /// <summary>An active encounter with one combatant per character, in this order, and the Redis that ends it.</summary>
+    private static async Task<(Guid EncounterId, Mock<IRedisGameState> Redis)> Fighting(
+        AppDbContext db, params (Character Character, int Hp, string? Status)[] party)
+    {
+        var (sessionId, _) = await SetupGmSession(db, "RES" + Random.Shared.Next(100, 999), "gm");
+        var encounterId = Guid.NewGuid();
+        var redis = new Mock<IRedisGameState>();
+        var combatants = new List<EncounterCombatant>();
+        for (int i = 0; i < party.Length; i++)
+        {
+            var (character, hp, status) = party[i];
+            db.Characters.Add(character);
+            var c = new EncounterCombatant
+            {
+                Id = Guid.NewGuid(), UserId = character.UserId, CharacterId = character.Id, CharacterName = character.Name,
+                CombatantType = "player", SortOrder = i,
+            };
+            combatants.Add(c);
+            redis.Setup(r => r.GetCharacterHpAsync(character.Id.ToString())).ReturnsAsync(hp);
+            if (status is not null)
+            {
+                redis.Setup(r => r.IsDefeatedAsync(encounterId.ToString(), c.Id.ToString())).ReturnsAsync(true);
+                redis.Setup(r => r.GetStatusAsync(encounterId.ToString(), c.Id.ToString()))
+                    .ReturnsAsync(new CombatantStatusEntry(status, status == "downed" ? 1 : 0));
+            }
+        }
+        // A monster: never written anywhere.
+        combatants.Add(new EncounterCombatant { Id = Guid.NewGuid(), UserId = "gm", CharacterName = "Goblin", CombatantType = "monster", SortOrder = 9 });
+        db.Encounters.Add(new Encounter
+        {
+            Id = encounterId, GameSessionId = sessionId, Status = EncounterStatus.Active, StartedAt = DateTimeOffset.UtcNow,
+            RoundNumber = 3, Combatants = combatants,
+        });
+        await db.SaveChangesAsync();
+        return (encounterId, redis);
+    }
+
+    private static int MaxHp(string classId, int injuries = 0) =>
+        CharacterBuild.Build(BuildInput.Of(classId, 1, injuries: injuries), TestProfiles.Catalog.Classes).MaxHp;
+
+    [Fact]
+    public async Task EndEncounter_WritesEachCharactersHpBack_FromTheRoundsFinalState()
+    {
+        await using var db = CreateDb();
+        var mira = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Mira", ClassId = "ranger" }; // full HP
+        var (encounterId, redis) = await Fighting(db, (mira, 5, null));
+
+        var results = await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .EndEncounterAsync(encounterId, "party", 3);
+
+        var max = MaxHp("ranger");
+        var result = Assert.Single(results!);
+        Assert.Equal(new CharacterResultDto(mira.Id.ToString(), "Mira", max, 5, max, 0, 0), result);
+        var saved = await db.Characters.SingleAsync();
+        Assert.Equal((5, 0), (saved.CurrentHp, saved.Injuries));
+
+        var evt = await db.GameEvents.SingleAsync(e => e.EventType == "character_result");
+        Assert.Contains($"\"hpBefore\":{max}", evt.Payload);
+        Assert.Contains("\"hpAfter\":5", evt.Payload);
+        Assert.Contains("\"injuriesAfter\":0", evt.Payload);
+        Assert.Contains("\"status\":\"standing\"", evt.Payload);
+        Assert.Single(db.GameEvents, e => e.EventType == "encounter_ended");
+    }
+
+    [Theory]
+    [InlineData("downed")]
+    [InlineData("stable")]
+    [InlineData("dead")]
+    public async Task EndEncounter_ACharacterThatFell_GainsAnInjury_AndComesBackWithOneHp(string status)
+    {
+        await using var db = CreateDb();
+        var bram = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Bram", ClassId = "vanguard", CurrentHp = 10 };
+        var (encounterId, redis) = await Fighting(db, (bram, 0, status));
+
+        var results = await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .EndEncounterAsync(encounterId, "enemy", 3);
+
+        var result = Assert.Single(results!);
+        var injuredMax = MaxHp("vanguard", injuries: 1);
+        Assert.Equal((10, 1, injuredMax, 1, MaxHp("vanguard") - injuredMax), (result.HpBefore, result.HpAfter, result.MaxHp, result.InjuriesGained, result.MaxHpLost));
+        var saved = await db.Characters.SingleAsync();
+        Assert.Equal((1, 1), (saved.CurrentHp, saved.Injuries));
+        Assert.Contains($"\"status\":\"{status}\"", (await db.GameEvents.SingleAsync(e => e.EventType == "character_result")).Payload);
+    }
+
+    [Fact]
+    public async Task EndEncounter_InjuriesStopAtThree_AndHpIsCappedAtTheNewMax()
+    {
+        await using var db = CreateDb();
+        var worn = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Worn", ClassId = "vanguard", Injuries = 3, CurrentHp = 2 };
+        // Stable with HP to spare (a heal that didn't land in time is impossible, but the cap must hold anyway).
+        var (encounterId, redis) = await Fighting(db, (worn, 500, "stable"));
+
+        var result = Assert.Single((await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .EndEncounterAsync(encounterId, "party", 3))!);
+
+        Assert.Equal((0, MaxHp("vanguard", injuries: 3), 0), (result.InjuriesGained, result.HpAfter, result.MaxHpLost));
+        Assert.Equal(3, (await db.Characters.SingleAsync()).Injuries);
+    }
+
+    [Fact]
+    public async Task EndEncounter_Twice_WritesBackOnce()
+    {
+        await using var db = CreateDb();
+        var mira = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Mira", ClassId = "ranger" };
+        var (encounterId, redis) = await Fighting(db, (mira, 0, "downed"));
+        var service = new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance);
+
+        Assert.NotNull(await service.EndEncounterAsync(encounterId, "enemy", 3));
+        Assert.Null(await service.EndEncounterAsync(encounterId, "enemy", 3));
+
+        Assert.Equal(1, (await db.Characters.SingleAsync()).Injuries);
+        Assert.Single(db.GameEvents, e => e.EventType == "character_result");
+        redis.Verify(r => r.DeleteActiveEncounterAsync(It.IsAny<string>()), Times.Once);
+        redis.Verify(r => r.ClearClaimedRoundsAsync(encounterId.ToString()), Times.Once);
     }
 
     // ----- Maps (3M.2, SPRINT_3M M7) -----

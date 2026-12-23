@@ -23,7 +23,8 @@ internal static class EncounterLaunch
         MapEntry map,
         bool planningTimerEnabled,
         string? mapName = null,
-        string? gmUserId = null)
+        string? gmUserId = null,
+        string? quickBattlePresetId = null)
     {
         var sessionIdStr = sessionId.ToString();
         var timerSeconds = planningTimerEnabled ? GameConstants.PlanningTimerSeconds : 0;
@@ -38,7 +39,8 @@ internal static class EncounterLaunch
             planningTimerEnabled,
             encounter.FogOfWar,
             gmUserId,
-            encounter.FogOfWar ? encounter.IntelSharing : RpgGame.Domain.Entities.IntelSharingModes.Shared);
+            encounter.FogOfWar ? encounter.IntelSharing : RpgGame.Domain.Entities.IntelSharingModes.Shared,
+            quickBattlePresetId);
 
         await redisState.SetActiveEncounterAsync(sessionIdStr, activeEncounterEntry);
         await redisState.SetMapAsync(encounter.Id.ToString(), map);

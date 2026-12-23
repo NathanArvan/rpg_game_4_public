@@ -24,9 +24,22 @@ public class RoundOrchestratorTests
     public RoundOrchestratorTests()
     {
         // The encounter is still live in Redis unless a test says otherwise (an abandon clears it, SPRINT_H2_1 P5).
-        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync(
-            new ActiveEncounterEntry(_encounterId.ToString(), "resolving", 1, DateTimeOffset.UtcNow, []));
+        // Round 1 is being planned, and nothing has claimed it yet (SPRINT_H2_1 R4).
+        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync(Planning(1));
+        _redis.Setup(r => r.TryClaimRoundAsync(_encounterId.ToString(), It.IsAny<int>())).ReturnsAsync(true);
+        _encounters.Setup(e => e.EndEncounterAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<int>()))
+            .ReturnsAsync(Array.Empty<CharacterResultDto>());
     }
+
+    /// <summary>The round is claimed against <paramref name="atClaim"/>; every later read gets <paramref name="after"/>.</summary>
+    private void ActiveEncounterAfterTheClaim(ActiveEncounterEntry atClaim, ActiveEncounterEntry? after)
+    {
+        int reads = 0;
+        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync(() => reads++ == 0 ? atClaim : after);
+    }
+
+    private ActiveEncounterEntry Planning(int round, bool timer = true) =>
+        new(_encounterId.ToString(), "planning", round, DateTimeOffset.UtcNow, [], PlanningTimerEnabled: timer);
 
     private RoundOrchestrator CreateOrchestrator()
     {
@@ -96,7 +109,8 @@ public class RoundOrchestratorTests
         Assert.Equal("m1", defeated.CombatantId);
 
         var ended = Assert.IsType<EncounterEndedPayload>(_sentPayloads[3]);
-        Assert.Equal(new EncounterEndedPayload(_encounterId, "party", 2), ended);
+        Assert.Equal((_encounterId, "party", 2), (ended.EncounterId, ended.WinningSide, ended.FinalRoundNumber));
+        Assert.Empty(ended.Results);
 
         _encounters.Verify(e => e.EndEncounterAsync(_encounterId, "party", 2), Times.Once);
         _redis.Verify(r => r.StartNextPlanningPhaseAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<DateTimeOffset>()), Times.Never);
@@ -163,7 +177,7 @@ public class RoundOrchestratorTests
         ResolutionReturns(3, [],
             new PlanningCombatantDto("p1", "u1", "Hero", 10, 10, false, "player"),
             new PlanningCombatantDto("m1", "u1", "Goblin", 5, 20, false, "monster"));
-        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync(
+        ActiveEncounterAfterTheClaim(Planning(2, timer: false),
             new ActiveEncounterEntry(_encounterId.ToString(), "between_rounds", 3, DateTimeOffset.UtcNow, [], PlanningTimerEnabled: false));
 
         await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
@@ -192,7 +206,7 @@ public class RoundOrchestratorTests
         ResolutionReturns(2, ["m1"],
             new PlanningCombatantDto("p1", "u1", "Hero", 10, 10, false, "player"),
             new PlanningCombatantDto("m1", "gm", "Goblin", 0, 20, true, "monster"));
-        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync((ActiveEncounterEntry?)null);
+        ActiveEncounterAfterTheClaim(Planning(1), null);
 
         await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
 
@@ -200,5 +214,60 @@ public class RoundOrchestratorTests
         Assert.DoesNotContain(HubEvents.Events.EncounterEnded, _sent);
         Assert.DoesNotContain(HubEvents.Events.PlanningPhaseStarted, _sent);
         _encounters.Verify(e => e.EndEncounterAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ARoundAlreadyClaimed_IsNotResolvedAgain()
+    {
+        _redis.Setup(r => r.TryClaimRoundAsync(_encounterId.ToString(), 1)).ReturnsAsync(false);
+
+        await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
+
+        Assert.Empty(_sent);
+        _resolution.Verify(r => r.ResolveRoundAsync(It.IsAny<Guid>()), Times.Never);
+        _timer.Verify(t => t.Cancel(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ARoundAlreadyResolved_IsNotClaimed()
+    {
+        // Resolution has persisted: the phase is between rounds and the round number already the next one's.
+        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync(
+            new ActiveEncounterEntry(_encounterId.ToString(), "between_rounds", 2, DateTimeOffset.UtcNow, []));
+
+        await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
+
+        Assert.Empty(_sent);
+        _redis.Verify(r => r.TryClaimRoundAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+        _resolution.Verify(r => r.ResolveRoundAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AnEncounterSomethingElseEnded_IsNotAnnouncedTwice()
+    {
+        ResolutionReturns(3, ["m1"],
+            new PlanningCombatantDto("p1", "u1", "Hero", 10, 10, false, "player"),
+            new PlanningCombatantDto("m1", "gm", "Goblin", 0, 20, true, "monster"));
+        _encounters.Setup(e => e.EndEncounterAsync(_encounterId, "party", 2)).ReturnsAsync((IReadOnlyList<CharacterResultDto>?)null);
+
+        await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
+
+        Assert.DoesNotContain(HubEvents.Events.EncounterEnded, _sent);
+        Assert.DoesNotContain(HubEvents.Events.PlanningPhaseStarted, _sent);
+    }
+
+    [Fact]
+    public async Task TheResultsGoOutWithEncounterEnded()
+    {
+        ResolutionReturns(3, ["m1"],
+            new PlanningCombatantDto("p1", "u1", "Mira", 12, 14, false, "player"),
+            new PlanningCombatantDto("m1", "gm", "Goblin", 0, 20, true, "monster"));
+        var mira = new CharacterResultDto("c1", "Mira", 14, 12, 14, 0, 0);
+        _encounters.Setup(e => e.EndEncounterAsync(_encounterId, "party", 2)).ReturnsAsync([mira]);
+
+        await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
+
+        var ended = Assert.IsType<EncounterEndedPayload>(_sentPayloads[_sent.IndexOf(HubEvents.Events.EncounterEnded)]);
+        Assert.Equal([mira], ended.Results);
     }
 }

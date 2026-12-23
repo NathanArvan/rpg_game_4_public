@@ -305,22 +305,79 @@ public class EncounterService(
         return new AddMonsterResult(gameSession.Id, activeEncounter.EncounterId, monsterDto, spawnDto);
     }
 
-    public async Task EndEncounterAsync(Guid encounterId, string winningSide, int finalRoundNumber)
+    public async Task<IReadOnlyList<CharacterResultDto>?> EndEncounterAsync(Guid encounterId, string winningSide, int finalRoundNumber)
     {
-        var encounter = await db.Encounters.FirstOrDefaultAsync(e => e.Id == encounterId)
-            ?? throw new InvalidOperationException($"Encounter {encounterId} not found.");
-        // Already ended (the GM abandoned it while the last round played back): nothing more to do. PR 4 makes this guard
-        // atomic (SPRINT_H2_1 R2).
-        if (encounter.Status == EncounterStatus.Ended)
+        // The round's final state, read before anything is cleared (SPRINT_H2_1 R1): live HP by character, status by
+        // combatant. Postgres is about to be overwritten from it.
+        var encounterIdStr = encounterId.ToString();
+        var finals = new List<(EncounterCombatant Combatant, int Hp, RpgGame.Rules.CombatantStatus Status)>();
+        var characterCombatants = await db.EncounterCombatants
+            .Where(c => c.EncounterId == encounterId && c.CharacterId != null)
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
+            .ToListAsync();
+        foreach (var c in characterCombatants)
         {
-            logger.LogInformation("EndEncounter: encounter={EncounterId} had already ended", encounterId);
-            return;
+            var hp = await redisState.GetCharacterHpAsync(c.CharacterId!.Value.ToString());
+            var (status, _) = await EncounterStateLoader.LoadStatusAsync(redisState, encounterIdStr, c.Id.ToString());
+            finals.Add((c, hp, status));
         }
 
-        await MarkEndedAsync(encounter, winningSide, finalRoundNumber);
+        var outcome = await EndOnceAsync(encounterId, winningSide, finalRoundNumber, () => WriteBackAsync(encounterId, finals));
+        if (outcome is null)
+        {
+            // Already ended (the GM abandoned it, or another trigger got there first): nothing more to do (R2).
+            logger.LogInformation("EndEncounter: encounter={EncounterId} had already ended; nothing written", encounterId);
+            return null;
+        }
 
-        logger.LogInformation("EndEncounter: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",
-            encounterId, finalRoundNumber, winningSide);
+        logger.LogInformation("EndEncounter: encounter={EncounterId} ended after round {Round}, winner={WinningSide}, {Count} character(s) written back",
+            encounterId, finalRoundNumber, winningSide, outcome.Count);
+        return outcome;
+    }
+
+    /// <summary>
+    /// Writes each character's result onto its row (SPRINT_H2_1 R1) and returns the results with their
+    /// <c>character_result</c> events added to the context. Runs inside <see cref="EndOnceAsync"/>'s transaction.
+    /// </summary>
+    private async Task<List<CharacterResultDto>> WriteBackAsync(
+        Guid encounterId, IReadOnlyList<(EncounterCombatant Combatant, int Hp, RpgGame.Rules.CombatantStatus Status)> finals)
+    {
+        var ids = finals.Select(f => f.Combatant.CharacterId!.Value).ToList();
+        var characters = await db.Characters.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        var results = new List<CharacterResultDto>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (combatant, hp, status) in finals)
+        {
+            if (!characters.TryGetValue(combatant.CharacterId!.Value, out var character)) continue; // deleted mid-battle
+            Progression.BattleResult result;
+            try { result = Progression.BattleResult.Of(character, hp, status, profiles.Classes); }
+            catch (Progression.CharacterBuildException ex)
+            {
+                logger.LogError("EndEncounter: {Name} ({CharacterId}) can't be built, not written back: {Reason}",
+                    character.Name, character.Id, ex.Message);
+                continue;
+            }
+            result.ApplyTo(character);
+            results.Add(new CharacterResultDto(character.Id.ToString(), character.Name, result.HpBefore, result.HpAfter,
+                result.MaxHp, result.InjuriesGained, result.MaxHpLost));
+            db.GameEvents.Add(new GameEvent
+            {
+                Id = Guid.NewGuid(),
+                EncounterId = encounterId,
+                OccurredAt = now,
+                EventType = "character_result",
+                Payload = JsonSerializer.Serialize(new
+                {
+                    characterId = character.Id,
+                    hpBefore = result.HpBefore,
+                    hpAfter = result.HpAfter,
+                    injuriesBefore = result.InjuriesBefore,
+                    injuriesAfter = result.InjuriesAfter,
+                    status = RulesWireMapping.ToWire(status),
+                }, CamelCase),
+            });
+        }
+        return results;
     }
 
     public async Task<AbandonEncounterResult> AbandonEncounterAsync(string joinCode, string userId)
@@ -334,45 +391,83 @@ public class EncounterService(
             throw new GameActionException("Only the GM can end the encounter.", isActionRejected: true);
 
         // From Postgres, not Redis: an encounter whose live state was lost (a Redis restart) can still be ended.
-        var encounter = await db.Encounters
+        var encounter = await db.Encounters.AsNoTracking()
             .FirstOrDefaultAsync(e => e.GameSessionId == gameSession.Id && e.Status == EncounterStatus.Active)
             ?? throw new GameActionException("There's no battle to end.", isActionRejected: true);
 
-        // Nothing is written back to the characters: the battle didn't count (SPRINT_H2_1 P5).
-        await MarkEndedAsync(encounter, EncounterOutcomes.Abandoned, encounter.RoundNumber);
+        // Nothing is written back to the characters: the battle didn't count (SPRINT_H2_1 P5). A round ending it at the
+        // same moment wins the race or loses it as a whole (R2).
+        if (await EndOnceAsync(encounter.Id, EncounterOutcomes.Abandoned, encounter.RoundNumber, writeBack: null) is null)
+            throw new GameActionException("There's no battle to end.", isActionRejected: true);
 
         logger.LogInformation("AbandonEncounter: encounter={EncounterId} abandoned by the GM in round {Round}",
             encounter.Id, encounter.RoundNumber);
         return new AbandonEncounterResult(gameSession.Id, encounter.Id, encounter.RoundNumber);
     }
 
-    /// <summary>Marks the encounter Ended with an <c>encounter_ended</c> event, then clears its live state in Redis (DB first).</summary>
-    private async Task MarkEndedAsync(Encounter encounter, string winningSide, int finalRoundNumber)
+    private static readonly JsonSerializerOptions CamelCase = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>
+    /// Ends the encounter exactly once (SPRINT_H2_1 R2), in one transaction: the encounter's status is the guard
+    /// (<c>UPDATE … SET Status = Ended WHERE Id = @id AND Status = Active</c>); then <paramref name="writeBack"/> and the
+    /// <c>encounter_ended</c> event; commit; then its live state in Redis is cleared (DB first). Returns null, having written
+    /// nothing, when the encounter had already ended; else the write-back's results (none without one).
+    /// </summary>
+    private async Task<List<CharacterResultDto>?> EndOnceAsync(
+        Guid encounterId, string winningSide, int finalRoundNumber, Func<Task<List<CharacterResultDto>>>? writeBack)
     {
         var now = DateTimeOffset.UtcNow;
-        encounter.Status = EncounterStatus.Ended;
-        encounter.EndedAt = now;
-        encounter.RoundNumber = finalRoundNumber;
+        var sessionId = await db.Encounters.Where(e => e.Id == encounterId).Select(e => (Guid?)e.GameSessionId).FirstOrDefaultAsync()
+            ?? throw new InvalidOperationException($"Encounter {encounterId} not found.");
+
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
+
+        int claimed;
+        if (db.Database.IsRelational())
+        {
+            claimed = await db.Encounters
+                .Where(e => e.Id == encounterId && e.Status == EncounterStatus.Active)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(e => e.Status, EncounterStatus.Ended)
+                    .SetProperty(e => e.EndedAt, now)
+                    .SetProperty(e => e.RoundNumber, finalRoundNumber));
+        }
+        else
+        {
+            // The in-memory test database has no ExecuteUpdate (and no concurrency to guard against).
+            var tracked = await db.Encounters.FirstAsync(e => e.Id == encounterId);
+            claimed = tracked.Status == EncounterStatus.Active ? 1 : 0;
+            if (claimed == 1)
+            {
+                tracked.Status = EncounterStatus.Ended;
+                tracked.EndedAt = now;
+                tracked.RoundNumber = finalRoundNumber;
+            }
+        }
+        if (claimed == 0) return null; // already ended: the transaction rolls back, nothing is written
+
+        var results = writeBack is null ? new List<CharacterResultDto>() : await writeBack();
 
         db.GameEvents.Add(new GameEvent
         {
             Id = Guid.NewGuid(),
-            EncounterId = encounter.Id,
+            EncounterId = encounterId,
             OccurredAt = now,
             EventType = "encounter_ended",
-            Payload = JsonSerializer.Serialize(
-                new { winningSide, roundNumber = finalRoundNumber },
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }),
+            Payload = JsonSerializer.Serialize(new { winningSide, roundNumber = finalRoundNumber }, CamelCase),
         });
 
-        // DB before Redis, same as resolution persistence.
         await db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
 
-        var encounterIdStr = encounter.Id.ToString();
+        // DB before Redis, same as resolution persistence. A crash here leaves stale keys the next start overwrites.
+        var encounterIdStr = encounterId.ToString();
         await redisState.ClearPlannedActionsAsync(encounterIdStr);
         await redisState.ClearLockedInAsync(encounterIdStr);
         await redisState.ClearIntelAsync(encounterIdStr);
         await redisState.SetHiddenAsync(encounterIdStr, []);
-        await redisState.DeleteActiveEncounterAsync(encounter.GameSessionId.ToString());
+        await redisState.ClearClaimedRoundsAsync(encounterIdStr);
+        await redisState.DeleteActiveEncounterAsync(sessionId.ToString());
+        return results;
     }
 }

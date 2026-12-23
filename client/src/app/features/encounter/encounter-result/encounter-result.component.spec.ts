@@ -6,7 +6,9 @@ import { FeedState } from '../../../state/feed/feed.state';
 import { EncounterEnded } from '../../../state/encounter/encounter.actions';
 import { QuickBattleService } from '../../../core/services/quick-battle.service';
 import { SessionState } from '../../../state/session/session.state';
-import { SetQuickBattleSession } from '../../../state/session/session.actions';
+import { SetGmSession, SetQuickBattleSession } from '../../../state/session/session.actions';
+import { loadSession } from '../../../state/session/saved-session';
+import { makeCharacterResult } from '../../../testing/builders';
 
 describe('EncounterResultComponent', () => {
   let component: EncounterResultComponent;
@@ -77,5 +79,29 @@ describe('EncounterResultComponent', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelector('.play-again-btn').click();
     expect(quickBattle.start).toHaveBeenCalledWith('training-dummy');
+  });
+
+  it('lists each character\'s result, saying what an injury cost (SPRINT_H2_1 R3)', () => {
+    store.dispatch(new EncounterEnded('party', 3, [
+      makeCharacterResult({ name: 'Mira', hpAfter: 12, maxHp: 14 }),
+      makeCharacterResult({ characterId: 'ch2', name: 'Bram', hpBefore: 21, hpAfter: 1, maxHp: 19, injuriesGained: 1, maxHpLost: 2 }),
+    ]));
+    fixture.detectChanges();
+    const lines = [...fixture.nativeElement.querySelectorAll('.result')].map((li: HTMLElement) => li.textContent!.trim());
+    expect(lines).toEqual(['Mira 12 / 14 HP', 'Bram 1 / 19 HP — injured (−2 max HP)']);
+    expect(fixture.nativeElement.querySelector('.result.injured').textContent).toContain('Bram');
+  });
+
+  it('lists nothing without characters (Quick Battle)', () => {
+    store.dispatch(new EncounterEnded('party', 3));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.results')).toBeNull();
+  });
+
+  it('forgets the session on Return to lobby, so a reload doesn\'t go back in (SPRINT_H2_1 R7)', () => {
+    store.dispatch(new SetGmSession('camp', 'sess', 'GM0001'));
+    component.returnToLobby();
+    expect(loadSession()).toBeNull();
+    expect(quickBattle.leave).toHaveBeenCalled();
   });
 });

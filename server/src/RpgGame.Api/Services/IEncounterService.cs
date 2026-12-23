@@ -14,10 +14,13 @@ public interface IEncounterService
         string joinCode, string gmUserId, string monsterName, bool isAiControlled, string? profileId = null, bool hidden = false);
 
     /// <summary>
-    /// Marks the encounter Ended, logs an "encounter_ended" GameEvent, and clears the session's live
-    /// encounter state in Redis so the session returns to the lobby (a new encounter can be started).
+    /// Ends the encounter exactly once (SPRINT_H2_1 R1, R2): marks it Ended, writes each character's result (HP, an injury
+    /// for falling) back from the round's final state with a <c>character_result</c> event each, logs an
+    /// <c>encounter_ended</c> GameEvent, all in one transaction, then clears the session's live encounter state in Redis so
+    /// the session returns to the lobby. Returns the characters' results, or null (having written nothing) when the encounter
+    /// had already ended.
     /// </summary>
-    Task EndEncounterAsync(Guid encounterId, string winningSide, int finalRoundNumber);
+    Task<IReadOnlyList<CharacterResultDto>?> EndEncounterAsync(Guid encounterId, string winningSide, int finalRoundNumber);
 
     /// <summary>
     /// The GM's ⏹ End encounter (SPRINT_H2_1 P5): the session's active encounter is marked Ended as "abandoned" and its

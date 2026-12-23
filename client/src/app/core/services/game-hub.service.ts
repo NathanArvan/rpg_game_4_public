@@ -11,7 +11,9 @@ import {
   MonsterAdded,
   PlayerLockedIn,
   PlanningPhaseStarted,
+  RestoreEncounter,
 } from '../../state/encounter/encounter.actions';
+import { clearSession, loadSession } from '../../state/session/saved-session';
 import { MapInitialized } from '../../state/map/map.actions';
 import { AddFeedBatch } from '../../state/feed/feed.actions';
 import { BATTLE_START_LINE } from '../../features/encounter/feed/feed-format';
@@ -31,6 +33,7 @@ import {
   PlanningPhaseStartedPayload,
   QuickBattlePresetDto,
   QuickBattleStartedResult,
+  RejoinSessionResult,
   ResolutionPayload,
 } from '../../contracts/hub-contracts.generated';
 
@@ -132,7 +135,7 @@ export class GameHubService {
       this.store.dispatch(new CombatantDefeated(payload.combatantId)));
 
     this.on('EncounterEnded', (payload: EncounterEndedPayload) => {
-      this.store.dispatch(new EncounterEnded(payload.winningSide, payload.finalRoundNumber));
+      this.store.dispatch(new EncounterEnded(payload.winningSide, payload.finalRoundNumber, payload.results ?? []));
       this.store.dispatch(new AddFeedBatch([payload.winningSide === 'abandoned' // the GM ended it (SPRINT_H2_1 P5)
         ? `— Battle abandoned in round ${payload.finalRoundNumber} —`
         : `— Encounter over after round ${payload.finalRoundNumber}: ${
@@ -144,7 +147,37 @@ export class GameHubService {
 
     this.connection.onclose((err) => console.error('[hub] connection closed:', err));
     this.connection.onreconnecting((err) => console.warn('[hub] reconnecting:', err));
-    this.connection.onreconnected((id) => console.log('[hub] reconnected, connectionId:', id));
+    // A reconnect is a new connection, in none of the session's SignalR groups: without rejoining, it would silently stop
+    // receiving broadcasts (SPRINT_H2_1 R7).
+    this.connection.onreconnected((id) => {
+      console.log('[hub] reconnected, connectionId:', id);
+      this.ngZone.run(() => void this.restoreSession());
+    });
+  }
+
+  /**
+   * Back into the session this tab was in (H2.1, SPRINT_H2_1 R5–R7), after a page reload (with a token) or a reconnect:
+   * connects, calls RejoinSession and restores the screen from its snapshot in one {@link RestoreEncounter}. A Quick Battle
+   * with no battle left, or a session the server refuses, is forgotten. Resolves to whether there was a session to restore.
+   */
+  async restoreSession(): Promise<boolean> {
+    const saved = loadSession();
+    if (!saved) return false;
+    let result: RejoinSessionResult;
+    try {
+      await this.connect();
+      result = await this.connection.invoke<RejoinSessionResult>(HubEvents.Methods.RejoinSession, saved.joinCode);
+    } catch (e) {
+      console.warn('[hub] rejoin failed:', hubErrorMessage(e));
+      if (`${(e as { message?: string } | null)?.message ?? ''}`.includes('HubException')) clearSession(); // refused: forget it
+      return false;
+    }
+    if (!result.encounter && saved.quickBattlePresetId) {
+      clearSession(); // the Quick Battle is over: nothing to go back to
+      return false;
+    }
+    this.store.dispatch(new RestoreEncounter(result));
+    return true;
   }
 
   /**

@@ -38,7 +38,8 @@ import {
   QueuedActionDto,
   ResolutionPayload,
   ReactionResult,
-  TickResult, BlockedActionResult, UnusedReactionDto, WatchingResult } from '../contracts/hub-contracts.generated';
+  TickResult, BlockedActionResult, UnusedReactionDto, WatchingResult, CharacterResultDto, EncounterSnapshot,
+  RejoinSessionResult } from '../contracts/hub-contracts.generated';
 import { Combatant } from '../state/encounter/encounter.model';
 
 // --- Abilities ---
@@ -421,6 +422,46 @@ export function makePayload(overrides: Partial<ResolutionPayload> = {}): Resolut
   return {
     ticks: [], newRoundNumber: 2, defeatedCombatantIds: [], updatedCombatants: [], queues: [], endOfRound: [], revivedCombatantIds: [],
     expiredConditions: [], periodic: [], unusedReactions: [], fogged: false,
+    ...overrides,
+  };
+}
+
+/** A character's battle result (H2.1, SPRINT_H2_1 R3): Mira, unhurt and uninjured by default. */
+export function makeCharacterResult(overrides: Partial<CharacterResultDto> = {}): CharacterResultDto {
+  return {
+    characterId: 'ch1', name: 'Mira', hpBefore: 14, hpAfter: 14, maxHp: 14, injuriesGained: 0, maxHpLost: 0,
+    ...overrides,
+  };
+}
+
+/**
+ * The active encounter as RejoinSession returns it (SPRINT_H2_1 R5): round 2 being planned, the hero alone on a blank
+ * 20×20 map at (1, 2), nothing planned or locked in, no timer.
+ */
+export function makeSnapshot(overrides: Partial<EncounterSnapshot> = {}): EncounterSnapshot {
+  return {
+    started: {
+      encounterId: 'enc-1',
+      combatants: [makeCombatantDto({ id: 'hero', characterId: 'ch1' })],
+      map: makeMapDto({ positions: { hero: { x: 1, y: 2 } } }),
+      fogOfWar: false,
+      intelSharing: 'shared',
+    },
+    planning: {
+      roundNumber: 2, planningTimerDurationSeconds: 0, apCosts: { move: 1 }, intel: [],
+      combatants: [makePlanningCombatant({ id: 'hero', position: { x: 1, y: 2 } })],
+    },
+    roundPhase: 'planning', planningTimerExpiresAt: null, myPlans: {}, lockedInNames: [],
+    ...overrides,
+  };
+}
+
+/** RejoinSession's answer (SPRINT_H2_1 R5): a player back in session ABC123 with the battle {@link makeSnapshot} gives. */
+export function makeRejoinResult(overrides: Partial<RejoinSessionResult> = {}): RejoinSessionResult {
+  return {
+    joinCode: 'ABC123', campaignId: 'camp-1', gameSessionId: 'sess-1', isGm: false,
+    players: [{ userId: 'me', displayName: 'Ann', characterId: 'ch1', isOnline: true }],
+    quickBattlePresetId: null, encounter: makeSnapshot(),
     ...overrides,
   };
 }

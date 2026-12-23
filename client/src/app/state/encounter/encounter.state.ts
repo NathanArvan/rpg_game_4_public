@@ -16,6 +16,7 @@ import {
   PlayerLockedIn,
   PlanningPhaseStarted,
   ResolutionCompleted,
+  RestoreEncounter,
   SelectMyCombatant,
   SetMyPlannedAction,
 } from './encounter.actions';
@@ -385,16 +386,61 @@ export class EncounterState {
   }
 
   @Action(EncounterEnded)
-  encounterEnded(ctx: StateContext<EncounterStateModel>, { winningSide, finalRoundNumber }: EncounterEnded) {
+  encounterEnded(ctx: StateContext<EncounterStateModel>, { winningSide, finalRoundNumber, results }: EncounterEnded) {
     console.log('[encounter] EncounterEnded: winner=', winningSide, 'round=', finalRoundNumber);
     ctx.patchState({
       roundPhase: 'ended',
-      outcome: { winningSide, finalRoundNumber },
+      outcome: { winningSide, finalRoundNumber, results: results ?? [] },
       planningTimerExpiresAt: null,
       myPlannedActions: {},
       gmSelectedEnemyId: null,
       enemyPlannedActions: {},
       armedAbilityId: null,
+    });
+  }
+
+  /**
+   * Back in the battle after a reload or a reconnect (SPRINT_H2_1 R5–R7): the planning phase as the server has it, with the
+   * caller's own queues (their characters'; the GM's manual monsters') and who has locked in. Between rounds the round
+   * just played isn't replayed: the board shows its end, and the next PlanningPhaseStarted arrives as usual (R6). With no
+   * battle on, the encounter is cleared.
+   */
+  @Action(RestoreEncounter)
+  restoreEncounter(ctx: StateContext<EncounterStateModel>, { result }: RestoreEncounter) {
+    const snapshot = result.encounter;
+    if (!snapshot) {
+      ctx.dispatch(new ClearEncounter());
+      return;
+    }
+    const characterIds = new Map(snapshot.started.combatants.map(c => [c.id, c.characterId]));
+    const combatants = snapshot.planning.combatants.map(row => ({
+      ...fromPlanningRow(row),
+      characterId: characterIds.get(row.id) ?? '',
+    }));
+    const monsters = new Set(combatants.filter(c => c.combatantType === 'monster').map(c => c.id));
+    const myPlannedActions: Record<string, PlannedActionEntry[]> = {};
+    const enemyPlannedActions: Record<string, PlannedActionEntry[]> = {};
+    for (const [id, plan] of Object.entries(snapshot.myPlans ?? {})) {
+      if (monsters.has(id)) enemyPlannedActions[id] = plan.actions;
+      else myPlannedActions[id] = plan.actions;
+    }
+    ctx.patchState({
+      encounterId: snapshot.started.encounterId,
+      active: true,
+      roundPhase: snapshot.roundPhase === 'planning' ? 'planning' : 'resolving',
+      roundNumber: snapshot.planning.roundNumber,
+      combatants,
+      myPlannedActions,
+      selectedCombatantId: null,
+      lockedInCombatantNames: snapshot.lockedInNames ?? [],
+      planningTimerExpiresAt: snapshot.planningTimerExpiresAt ?? null,
+      resolutionTicks: [],
+      gmSelectedEnemyId: null,
+      enemyPlannedActions,
+      apCosts: snapshot.planning.apCosts ?? { ...DEFAULT_AP_COSTS },
+      intel: snapshot.planning.intel ?? [],
+      armedAbilityId: null,
+      outcome: null,
     });
   }
 

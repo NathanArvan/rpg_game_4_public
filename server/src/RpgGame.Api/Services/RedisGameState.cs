@@ -332,6 +332,24 @@ public class RedisGameState : IRedisGameState
         return value.HasValue ? (int)(long)value : 0;
     }
 
+    public async Task<bool> TryClaimRoundAsync(string encounterId, int round)
+    {
+        var db = _redis.GetDatabase();
+        var key = $"encounter:{encounterId}:claimed_rounds";
+        var claimed = await db.SetAddAsync(key, round);
+        if (claimed) await db.KeyExpireAsync(key, ClaimedRoundsTtl);
+        return claimed;
+    }
+
+    public async Task ClearClaimedRoundsAsync(string encounterId)
+    {
+        var db = _redis.GetDatabase();
+        await db.KeyDeleteAsync($"encounter:{encounterId}:claimed_rounds");
+    }
+
+    /// <summary>How long the claimed rounds outlive the last claim (SPRINT_H2_1 R4): a crashed encounter's set goes on its own.</summary>
+    public static readonly TimeSpan ClaimedRoundsTtl = TimeSpan.FromHours(1);
+
     public async Task StartNextPlanningPhaseAsync(string sessionId, int roundNumber, DateTimeOffset timerExpiresAt)
     {
         var db = _redis.GetDatabase();

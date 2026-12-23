@@ -29,5 +29,6 @@ public static class HubEvents
         public const string GetQuickBattlePresets = nameof(GetQuickBattlePresets);
         public const string StartQuickBattle  = nameof(StartQuickBattle);
         public const string AbandonEncounter  = nameof(AbandonEncounter);
+        public const string RejoinSession     = nameof(RejoinSession);
     }
 }

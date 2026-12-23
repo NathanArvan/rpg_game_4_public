@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthResponse } from '../../contracts/api-contracts.generated';
+import { clearSession } from '../../state/session/saved-session';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -46,6 +47,7 @@ export class AuthService {
   logout(): void {
     this.token = null;
     sessionStorage.removeItem('jwt');
+    clearSession(); // no session to rejoin as somebody else (SPRINT_H2_1 R7)
   }
 
   private setToken(token: string): void {

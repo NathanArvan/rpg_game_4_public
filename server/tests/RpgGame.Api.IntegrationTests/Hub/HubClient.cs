@@ -71,6 +71,17 @@ public sealed class HubClient : IAsyncDisposable
         response.EnsureSuccessStatusCode();
         var token = (await response.Content.ReadFromJsonAsync<AuthResponse>())!.Token;
 
+        return await ConnectAsAsync(api, userName, token);
+    }
+
+    /// <summary>
+    /// A new connection for a user who already has one (or had: a page reload, a dropped connection). It's in no SignalR
+    /// group until it joins or rejoins a session (SPRINT_H2_1 R5).
+    /// </summary>
+    public static Task<HubClient> ReconnectAsync(ApiFactory api, HubClient user) => ConnectAsAsync(api, user.UserName, user.Token);
+
+    private static async Task<HubClient> ConnectAsAsync(ApiFactory api, string userName, string token)
+    {
         var server = api.Server;
         var connection = new HubConnectionBuilder()
             .WithUrl(new Uri(server.BaseAddress, "hubs/game"), o =>

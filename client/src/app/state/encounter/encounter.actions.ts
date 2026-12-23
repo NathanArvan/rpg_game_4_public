@@ -1,5 +1,5 @@
 import { DEFAULT_AP_COSTS } from './plan-queue';
-import { CombatantDto, IntelDto, MonsterAddedPayload, PlanningCombatantDto, PlannedActionEntry, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
+import { CharacterResultDto, CombatantDto, IntelDto, MonsterAddedPayload, PlanningCombatantDto, PlannedActionEntry, RejoinSessionResult, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
 
 export class MonsterAdded {
   static readonly type = '[Encounter] Monster Added';
@@ -78,7 +78,12 @@ export class ResolutionCompleted {
 
 export class EncounterEnded {
   static readonly type = '[Encounter] Encounter Ended';
-  constructor(public winningSide: string, public finalRoundNumber: number) {}
+  constructor(
+    public winningSide: string,
+    public finalRoundNumber: number,
+    /** What the battle left on each persistent character (SPRINT_H2_1 R3); none in Quick Battle or when abandoned. */
+    public results: CharacterResultDto[] = [],
+  ) {}
 }
 
 /** The next grid click uses this ability (3B.3). */
@@ -93,4 +98,14 @@ export class DisarmAbility {
 
 export class ClearEncounter {
   static readonly type = '[Encounter] Clear';
+}
+
+/**
+ * Back into a session after a page reload or a reconnect (H2.1, SPRINT_H2_1 R5–R7): the server's snapshot, handled by the
+ * session, encounter, map and feed slices in one action so the restore is atomic (and one line in the Redux log). With no
+ * `encounter` the session alone is restored (its lobby).
+ */
+export class RestoreEncounter {
+  static readonly type = '[Encounter] Restore';
+  constructor(public result: RejoinSessionResult) {}
 }

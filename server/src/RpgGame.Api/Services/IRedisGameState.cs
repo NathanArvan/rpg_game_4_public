@@ -66,5 +66,14 @@ public interface IRedisGameState
 
     // Resolution support
     Task<int> GetCharacterHpAsync(string characterId);
+
+    /// <summary>
+    /// Claims a round for resolution (SPRINT_H2_1 R4): <c>SADD encounter:{id}:claimed_rounds {round}</c>, one atomic command.
+    /// True for the first caller only; every later claim of the same round is false. The set expires an hour after the last
+    /// claim and is deleted with the encounter's state.
+    /// </summary>
+    Task<bool> TryClaimRoundAsync(string encounterId, int round);
+    /// <summary>Deletes the encounter's claimed rounds (when it ends).</summary>
+    Task ClearClaimedRoundsAsync(string encounterId);
     Task StartNextPlanningPhaseAsync(string sessionId, int roundNumber, DateTimeOffset timerExpiresAt);
 }

@@ -6,6 +6,8 @@ import { EncounterOutcome } from '../../../state/encounter/encounter.model';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { QuickBattleService } from '../../../core/services/quick-battle.service';
 import { SessionState } from '../../../state/session/session.state';
+import { ForgetSession } from '../../../state/session/session.actions';
+import { CharacterResultDto } from '../../../contracts/hub-contracts.generated';
 
 /** Overlay shown over the battlefield once the server broadcasts EncounterEnded. */
 @Component({
@@ -46,7 +48,14 @@ export class EncounterResultComponent {
       : `Encounter over after round ${outcome.finalRoundNumber}`;
   }
 
+  /** "Mira 12 / 14 HP", "Bram 1 / 21 HP — injured (−2 max HP)" (SPRINT_H2_1 R3). */
+  resultLine(r: CharacterResultDto): string {
+    const hp = `${r.name} ${r.hpAfter} / ${r.maxHp} HP`;
+    return r.injuriesGained > 0 ? `${hp} — injured (−${r.maxHpLost} max HP)` : hp;
+  }
+
   returnToLobby(): void {
+    this.store.dispatch(new ForgetSession());
     this.quickBattle.leave();
   }
 

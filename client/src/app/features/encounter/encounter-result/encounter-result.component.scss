@@ -32,6 +32,16 @@
   color: #555;
 }
 
+.results {
+  margin: -8px 0 20px;
+  padding: 0;
+  list-style: none;
+  color: #333;
+}
+
+.result + .result { margin-top: 4px; }
+.result.injured { color: #b71c1c; }
+
 .buttons {
   display: flex;
   justify-content: center;

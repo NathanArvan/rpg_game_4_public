@@ -2,6 +2,9 @@
   <div class="result-card" [ngClass]="tone(outcome)" role="dialog" aria-labelledby="result-headline">
     <h2 id="result-headline" class="headline">{{ headline(outcome) }}</h2>
     <p class="detail">{{ detail(outcome) }}</p>
+    <ul class="results" *ngIf="outcome.results?.length">
+      <li *ngFor="let r of outcome.results" class="result" [class.injured]="r.injuriesGained > 0">{{ resultLine(r) }}</li>
+    </ul>
     <div class="buttons">
       <button class="play-again-btn" *ngIf="quickBattlePresetId$ | async as presetId" (click)="playAgain(presetId)">
         Play again
