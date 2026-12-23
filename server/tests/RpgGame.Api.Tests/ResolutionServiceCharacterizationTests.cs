@@ -83,8 +83,7 @@ public partial class ResolutionServiceTests
             {
                 Db.Characters.Add(new Character
                 {
-                    Id = characterId, UserId = $"user-{name}", Name = name, Race = "Human", Class = "fighter",
-                    Level = 1, MaxHp = 20, CurrentHp = hp,
+                    Id = characterId, UserId = $"user-{name}", Name = name, ClassId = "vanguard", Level = 1, CurrentHp = hp,
                 });
             }
             _combatants.Add(new EncounterCombatant

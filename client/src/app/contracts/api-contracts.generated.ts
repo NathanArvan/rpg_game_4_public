@@ -14,35 +14,29 @@ export interface AuthResponse {
   token?: string | null;
 }
 
-export interface BaseStatsDto {
-  /** @format int32 */
-  str?: number;
-  /** @format int32 */
-  dex?: number;
-  /** @format int32 */
-  con?: number;
-  /** @format int32 */
-  int?: number;
-  /** @format int32 */
-  wis?: number;
-  /** @format int32 */
-  cha?: number;
-}
-
-export interface CharacterResponse {
+export interface CharacterDto {
   /** @format uuid */
   id?: string;
   name?: string | null;
-  race?: string | null;
-  class?: string | null;
+  classId?: string | null;
+  className?: string | null;
   /** @format int32 */
   level?: number;
-  baseStats?: BaseStatsDto;
+  /** @format int32 */
+  xp?: number;
+  choices?: Record<string, string>;
+  /** @format int32 */
+  injuries?: number;
   /** @format int32 */
   maxHp?: number;
   /** @format int32 */
+  uninjuredMaxHp?: number;
+  /** @format int32 */
   currentHp?: number;
-  combatProfile?: string | null;
+  profile?: CombatProfileDto;
+  traits?: ClassTraitDto[] | null;
+  /** @format uuid */
+  activeEncounterId?: string | null;
 }
 
 export interface ClassAffinityDto {
@@ -120,16 +114,7 @@ export interface CreateCampaignResponse {
 
 export interface CreateCharacterRequest {
   name?: string | null;
-  race?: string | null;
-  class?: string | null;
-  /** @format int32 */
-  level?: number;
-  baseStats?: BaseStatsDto;
-  /** @format int32 */
-  maxHp?: number;
-  /** @format int32 */
-  currentHp?: number;
-  combatProfile?: string | null;
+  classId?: string | null;
 }
 
 export interface MapSummaryDto {
@@ -140,6 +125,16 @@ export interface MapSummaryDto {
   width?: number;
   /** @format int32 */
   height?: number;
+}
+
+export interface ProblemDetails {
+  type?: string | null;
+  title?: string | null;
+  /** @format int32 */
+  status?: number | null;
+  detail?: string | null;
+  instance?: string | null;
+  [key: string]: any;
 }
 
 export interface RegisterRequest {
@@ -161,14 +156,4 @@ export interface TokenRequest {
 
 export interface UpdateCharacterRequest {
   name?: string | null;
-  race?: string | null;
-  class?: string | null;
-  /** @format int32 */
-  level?: number;
-  baseStats?: BaseStatsDto;
-  /** @format int32 */
-  maxHp?: number;
-  /** @format int32 */
-  currentHp?: number;
-  combatProfile?: string | null;
 }

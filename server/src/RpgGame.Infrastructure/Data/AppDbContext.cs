@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RpgGame.Domain.Entities;
 using RpgGame.Infrastructure.Identity;
+using System.Text.Json;
 
 namespace RpgGame.Infrastructure.Data;
 
@@ -46,8 +48,18 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             e.HasKey(c => c.Id);
             e.HasOne<AppUser>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
-            e.OwnsOne(c => c.BaseStats, b => b.ToJson());
-            e.Property(c => c.CombatProfile).HasDefaultValue("skirmisher");
+            e.Property(c => c.ClassId).HasDefaultValue("vanguard");
+            // Level → option id (H2.1, SPRINT_H2_1 P1), as a JSON object: owned JSON types can't hold a dictionary.
+            e.Property(c => c.Choices)
+             .HasColumnType("jsonb")
+             .HasDefaultValueSql("'{}'::jsonb")
+             .HasConversion(
+                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                 v => JsonSerializer.Deserialize<Dictionary<int, string>>(v, (JsonSerializerOptions?)null) ?? new Dictionary<int, string>(),
+                 new ValueComparer<Dictionary<int, string>>(
+                     (a, b) => a!.Count == b!.Count && !a.Except(b).Any(),
+                     v => v.Aggregate(0, (h, kv) => HashCode.Combine(h, kv.Key, kv.Value)),
+                     v => new Dictionary<int, string>(v)));
         });
 
         builder.Entity<Encounter>(e =>
@@ -64,7 +76,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasOne(c => c.Encounter).WithMany(enc => enc.Combatants)
              .HasForeignKey(c => c.EncounterId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<AppUser>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Restrict);
-            e.HasOne<Character>().WithMany().HasForeignKey(c => c.CharacterId).OnDelete(DeleteBehavior.Restrict);
+            // A deleted character leaves its past combatant rows behind, unlinked (H2.1 P2); an active one can't be deleted.
+            e.HasOne<Character>().WithMany().HasForeignKey(c => c.CharacterId).OnDelete(DeleteBehavior.SetNull);
             e.OwnsOne(c => c.Profile, p =>
             {
                 p.ToJson();

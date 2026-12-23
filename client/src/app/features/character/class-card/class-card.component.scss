@@ -1,0 +1,55 @@
+.class-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 2px solid #ccc;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover { border-color: #888; }
+  &.selected { border-color: #d97706; background: #fff8e6; }
+
+  p { margin: 0; }
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+
+  .name { font-size: 1.1em; }
+  .role { font-size: 0.85em; opacity: 0.75; }
+}
+
+.description { font-size: 0.9em; }
+.numbers { font-family: monospace; font-size: 0.85em; opacity: 0.9; }
+
+.abilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 1px 6px;
+    background: #eee;
+    border-radius: 3px;
+    font-size: 0.85em;
+    cursor: help;
+  }
+  .ap { opacity: 0.7; }
+}
+
+.trait, .affinity { font-size: 0.85em; cursor: help; }
+.proficiencies { font-size: 0.8em; opacity: 0.7; }
+.later { font-style: italic; }

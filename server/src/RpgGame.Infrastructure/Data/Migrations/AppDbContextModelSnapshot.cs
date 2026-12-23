@@ -204,36 +204,37 @@ namespace RpgGame.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Class")
+                    b.Property<string>("Choices")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
-                    b.Property<string>("CombatProfile")
+                    b.Property<string>("ClassId")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
-                        .HasDefaultValue("skirmisher");
+                        .HasDefaultValue("vanguard");
 
-                    b.Property<int>("CurrentHp")
+                    b.Property<int?>("CurrentHp")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Injuries")
                         .HasColumnType("integer");
 
                     b.Property<int>("Level")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("MaxHp")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("Race")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("Xp")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -520,37 +521,6 @@ namespace RpgGame.Infrastructure.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.OwnsOne("RpgGame.Domain.Entities.BaseStats", "BaseStats", b1 =>
-                        {
-                            b1.Property<Guid>("CharacterId");
-
-                            b1.Property<int>("Cha");
-
-                            b1.Property<int>("Con");
-
-                            b1.Property<int>("Dex");
-
-                            b1.Property<int>("Int");
-
-                            b1.Property<int>("Str");
-
-                            b1.Property<int>("Wis");
-
-                            b1.HasKey("CharacterId");
-
-                            b1.ToTable("Characters");
-
-                            b1
-                                .ToJson("BaseStats")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("CharacterId");
-                        });
-
-                    b.Navigation("BaseStats")
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("RpgGame.Domain.Entities.Encounter", b =>
@@ -569,7 +539,7 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.HasOne("RpgGame.Domain.Entities.Character", null)
                         .WithMany()
                         .HasForeignKey("CharacterId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("RpgGame.Domain.Entities.Encounter", "Encounter")
                         .WithMany("Combatants")

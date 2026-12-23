@@ -1,0 +1,15 @@
+<button type="button" class="class-card" [class.selected]="selected" [attr.aria-pressed]="selected"
+        [attr.data-class]="cls.id" (click)="pick()">
+  <div class="head">
+    <strong class="name">{{ cls.name }}</strong>
+    <span class="role">{{ cls.role }}</span>
+  </div>
+  <p class="description">{{ cls.description }}</p>
+  <p class="numbers">{{ numbers(cls.profile) }}</p>
+  <ul class="abilities">
+    <li *ngFor="let a of cls.profile?.abilities ?? []" [title]="abilityTooltip(a)">{{ a.name }} <span class="ap">{{ a.apCost }} AP</span></li>
+  </ul>
+  <p *ngFor="let t of cls.traits ?? []" class="trait" [title]="t.description ?? ''">✦ {{ traitLine(t, devBuild) }}</p>
+  <p *ngFor="let a of cls.leyAffinities ?? []" class="affinity" [title]="a.description ?? ''">⚡ {{ a.name }}</p>
+  <p class="proficiencies">Proficiencies: {{ proficiencies }} <span class="later">(from H2.3)</span></p>
+</button>

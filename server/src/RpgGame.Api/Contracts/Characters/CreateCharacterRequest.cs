@@ -1,3 +1,5 @@
 namespace RpgGame.Api.Contracts.Characters;
 
-public record CreateCharacterRequest(string Name, string Race, string Class, int Level, BaseStatsDto BaseStats, int MaxHp, int CurrentHp, string? CombatProfile = null);
+/// <summary>A new level-1 character of a class, at full HP (H2.1, SPRINT_H2_1 P2).</summary>
+/// <param name="ClassId">A class id from GET /api/classes.</param>
+public record CreateCharacterRequest(string Name, string ClassId);

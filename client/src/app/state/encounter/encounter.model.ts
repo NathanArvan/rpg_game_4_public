@@ -81,7 +81,7 @@ export function isControlledBy(c: Combatant, userId: string): boolean {
 }
 
 export interface EncounterOutcome {
-  /** 'party' | 'enemy' | 'draw' */
+  /** 'party' | 'enemy' | 'draw' | 'abandoned' (the GM ended it, H2.1 SPRINT_H2_1 P5) */
   winningSide: string;
   finalRoundNumber: number;
 }

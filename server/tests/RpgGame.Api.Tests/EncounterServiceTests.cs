@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using RpgGame.Api.Models;
+using RpgGame.Api.Progression;
 using RpgGame.Api.Services;
 using RpgGame.Domain.Entities;
 using RpgGame.Infrastructure.Data;
@@ -238,7 +239,7 @@ public class EncounterServiceTests
         await using var db = CreateDb();
         const string gmUserId = "gm-ai";
         var (sessionId, _) = await SetupGmSession(db, "AIFLAG", gmUserId);
-        var character = new Character { Id = Guid.NewGuid(), UserId = "player-1", Name = "Hero", MaxHp = 12, CurrentHp = 12, CombatProfile = "bruiser" };
+        var character = new Character { Id = Guid.NewGuid(), UserId = "player-1", Name = "Hero", ClassId = "reaver" };
         db.Characters.Add(character);
         await db.SaveChangesAsync();
 
@@ -279,15 +280,19 @@ public class EncounterServiceTests
     }
 
     [Fact]
-    public async Task StartEncounter_SnapshotsProfiles_AndEveryoneStartsAtProfileMaxHp()
+    public async Task StartEncounter_BuildsCharactersFromTheirClass_AndStartsThemAtTheirSavedHp()
     {
         await using var db = CreateDb();
         const string gmUserId = "gm-prof";
         var (sessionId, _) = await SetupGmSession(db, "PROF01", gmUserId);
-        // The character's own (D&D-era) HP fields are ignored: the bruiser profile has 24 HP.
-        var hero = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Hero", MaxHp = 99, CurrentHp = 3, CombatProfile = "bruiser" };
-        var lost = new Character { Id = Guid.NewGuid(), UserId = "p2", Name = "Lost", CombatProfile = "no-such-profile" };
-        db.Characters.AddRange(hero, lost);
+        // Reaver 3 with its level-2 choice made (Brace); hurt from the last battle and carrying one injury.
+        var hero = new Character
+        {
+            Id = Guid.NewGuid(), UserId = "p1", Name = "Hero", ClassId = "reaver", Level = 3,
+            Choices = new() { [2] = "brace" }, Injuries = 1, CurrentHp = 7,
+        };
+        var fresh = new Character { Id = Guid.NewGuid(), UserId = "p2", Name = "Fresh", ClassId = "ranger" }; // null HP: full
+        db.Characters.AddRange(hero, fresh);
         await db.SaveChangesAsync();
 
         var seeded = new Dictionary<string, (int Hp, string Profile)>();
@@ -295,7 +300,7 @@ public class EncounterServiceTests
         mockRedis.Setup(r => r.GetPlayersAsync(sessionId.ToString())).ReturnsAsync(new Dictionary<string, PlayerEntry>
         {
             ["p1"] = new PlayerEntry("Hero", hero.Id.ToString()),
-            ["p2"] = new PlayerEntry("Lost", lost.Id.ToString()),
+            ["p2"] = new PlayerEntry("Fresh", fresh.Id.ToString()),
         });
         mockRedis.Setup(r => r.GetPendingMonstersAsync(sessionId.ToString())).ReturnsAsync(
         [
@@ -309,19 +314,168 @@ public class EncounterServiceTests
         var service = new EncounterService(db, mockRedis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance);
         var result = await service.StartEncounterAsync("PROF01", gmUserId);
 
+        var expectedHero = CharacterBuild.Build(
+            BuildInput.Of("reaver", 3, new Dictionary<int, string> { [2] = "brace" }, injuries: 1), TestProfiles.Catalog.Classes);
+        var expectedFresh = CharacterBuild.Build(BuildInput.Of("ranger", 1), TestProfiles.Catalog.Classes);
         var rows = await db.EncounterCombatants.ToDictionaryAsync(c => c.CharacterName);
-        Assert.Equal(("bruiser", 24, 4), (rows["Hero"].Profile!.ProfileId, rows["Hero"].Profile!.MaxHp, rows["Hero"].Profile!.MovementRange));
-        Assert.Equal("skirmisher", rows["Lost"].Profile!.ProfileId); // unknown id → default party profile
+        Assert.Equal(("reaver", "Reaver 3", expectedHero.MaxHp), (rows["Hero"].Profile!.ProfileId, rows["Hero"].Profile!.ProfileName, rows["Hero"].Profile!.MaxHp));
+        Assert.Contains(rows["Hero"].Profile!.Abilities!, a => a.Id == "brace");
+        Assert.Equal("ranger", rows["Fresh"].Profile!.ProfileId);
         Assert.Equal("brute", rows["Ogre"].Profile!.ProfileId);
         Assert.Equal("grunt", rows["Old Goblin"].Profile!.ProfileId);
 
-        Assert.Equal((24, "bruiser"), seeded[hero.Id.ToString()]); // players keyed by character ID
+        Assert.Equal((7, "reaver"), seeded[hero.Id.ToString()]); // players keyed by character ID, at their saved HP
+        Assert.Equal((expectedFresh.MaxHp, "ranger"), seeded[fresh.Id.ToString()]);
         Assert.Equal((28, "brute"), seeded[rows["Ogre"].Id.ToString()]);
 
         var heroDto = result.Payload.Combatants.Single(c => c.CharacterName == "Hero");
-        Assert.Equal((24, 24, "Bruiser", 4), (heroDto.CurrentHp, heroDto.MaxHp, heroDto.ProfileName, heroDto.MovementRange));
-        var ogreDto = result.PlanningPayload.Combatants.Single(c => c.CharacterName == "Ogre");
-        Assert.Equal(("brute", 28, 4), (ogreDto.ProfileId, ogreDto.MaxHp, ogreDto.MovementRange));
+        Assert.Equal((7, expectedHero.MaxHp, "Reaver 3"), (heroDto.CurrentHp, heroDto.MaxHp, heroDto.ProfileName));
+        Assert.Equal(7, result.PlanningPayload.Combatants.Single(c => c.CharacterName == "Hero").CurrentHp);
+    }
+
+    [Theory]
+    [InlineData(500, 24)] // above the built max (Vanguard 1: 24): capped
+    [InlineData(0, 1)]    // at least 1: they come back up with 1 (CP14)
+    [InlineData(-3, 1)]
+    public async Task StartEncounter_SavedHpIsCappedAtTheBuiltMax_AndIsAtLeastOne(int saved, int expected)
+    {
+        await using var db = CreateDb();
+        var (sessionId, _) = await SetupGmSession(db, "HPCAP1", "gm");
+        var hero = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Hero", ClassId = "vanguard", CurrentHp = saved };
+        db.Characters.Add(hero);
+        await db.SaveChangesAsync();
+        var seeded = new Dictionary<string, int>();
+        var redis = new Mock<IRedisGameState>();
+        redis.Setup(r => r.GetPlayersAsync(sessionId.ToString())).ReturnsAsync(new Dictionary<string, PlayerEntry>
+        {
+            ["p1"] = new PlayerEntry("Hero", hero.Id.ToString()),
+        });
+        redis.Setup(r => r.GetPendingMonstersAsync(sessionId.ToString())).ReturnsAsync([]);
+        redis.Setup(r => r.SeedCharacterLiveStateAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string>()))
+            .Callback<string, int, string>((key, hp, _) => seeded[key] = hp).Returns(Task.CompletedTask);
+
+        await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .StartEncounterAsync("HPCAP1", "gm");
+
+        Assert.Equal(expected, seeded[hero.Id.ToString()]);
+    }
+
+    [Fact]
+    public async Task StartEncounter_RefusesACharacterStillInAnotherActiveEncounter()
+    {
+        await using var db = CreateDb();
+        var (sessionId, _) = await SetupGmSession(db, "BUSY01", "gm");
+        var hero = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Mira", ClassId = "ranger" };
+        db.Characters.Add(hero);
+        db.Encounters.Add(new Encounter
+        {
+            Id = Guid.NewGuid(), GameSessionId = Guid.NewGuid(), Status = EncounterStatus.Active, StartedAt = DateTimeOffset.UtcNow,
+            Combatants = [new EncounterCombatant { Id = Guid.NewGuid(), UserId = "p1", CharacterId = hero.Id, CharacterName = "Mira", CombatantType = "player" }],
+        });
+        await db.SaveChangesAsync();
+        var redis = new Mock<IRedisGameState>();
+        redis.Setup(r => r.GetPlayersAsync(sessionId.ToString())).ReturnsAsync(new Dictionary<string, PlayerEntry>
+        {
+            ["p1"] = new PlayerEntry("Mira", hero.Id.ToString()),
+        });
+
+        var ex = await Assert.ThrowsAsync<GameActionException>(() =>
+            new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+                .StartEncounterAsync("BUSY01", "gm"));
+        Assert.Equal("Mira is still in a battle in another session.", ex.Message);
+        Assert.Equal(1, await db.Encounters.CountAsync()); // nothing started
+    }
+
+    [Fact]
+    public async Task StartEncounter_ACharacterThatCantBeBuilt_FailsNamingIt()
+    {
+        await using var db = CreateDb();
+        var (sessionId, _) = await SetupGmSession(db, "BROKEN", "gm");
+        var hero = new Character
+        {
+            Id = Guid.NewGuid(), UserId = "p1", Name = "Odd", ClassId = "ranger", Level = 2, Choices = new() { [2] = "not_an_option" },
+        };
+        db.Characters.Add(hero);
+        await db.SaveChangesAsync();
+        var redis = new Mock<IRedisGameState>();
+        redis.Setup(r => r.GetPlayersAsync(sessionId.ToString())).ReturnsAsync(new Dictionary<string, PlayerEntry>
+        {
+            ["p1"] = new PlayerEntry("Odd", hero.Id.ToString()),
+        });
+
+        var ex = await Assert.ThrowsAsync<GameActionException>(() =>
+            new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+                .StartEncounterAsync("BROKEN", "gm"));
+        Assert.StartsWith("Odd can't fight: Ranger 2: level 2 doesn't offer 'not_an_option'", ex.Message);
+    }
+
+    // ----- Abandoning (SPRINT_H2_1 P5) -----
+
+    [Fact]
+    public async Task AbandonEncounter_EndsItAsAbandoned_WritesNothingBack_AndClearsRedis()
+    {
+        await using var db = CreateDb();
+        var (sessionId, _) = await SetupGmSession(db, "ABAND1", "gm");
+        var hero = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Mira", ClassId = "ranger", CurrentHp = 9, Injuries = 1 };
+        db.Characters.Add(hero);
+        var encounterId = Guid.NewGuid();
+        db.Encounters.Add(new Encounter
+        {
+            Id = encounterId, GameSessionId = sessionId, Status = EncounterStatus.Active, StartedAt = DateTimeOffset.UtcNow, RoundNumber = 4,
+            Combatants = [new EncounterCombatant { Id = Guid.NewGuid(), UserId = "p1", CharacterId = hero.Id, CharacterName = "Mira", CombatantType = "player" }],
+        });
+        await db.SaveChangesAsync();
+        var redis = new Mock<IRedisGameState>();
+
+        var result = await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .AbandonEncounterAsync("ABAND1", "gm");
+
+        Assert.Equal((sessionId, encounterId, 4), (result.SessionId, result.EncounterId, result.FinalRoundNumber));
+        var encounter = await db.Encounters.SingleAsync();
+        Assert.Equal(EncounterStatus.Ended, encounter.Status);
+        Assert.NotNull(encounter.EndedAt);
+        var ended = await db.GameEvents.SingleAsync(e => e.EventType == "encounter_ended");
+        Assert.Contains("\"winningSide\":\"abandoned\"", ended.Payload);
+        var after = await db.Characters.SingleAsync();
+        Assert.Equal((9, 1), (after.CurrentHp, after.Injuries)); // the battle didn't count
+        redis.Verify(r => r.DeleteActiveEncounterAsync(sessionId.ToString()), Times.Once);
+        redis.Verify(r => r.ClearPlannedActionsAsync(encounterId.ToString()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AbandonEncounter_GmOnly_AndNeedsAnActiveEncounter()
+    {
+        await using var db = CreateDb();
+        var (_, campaignId) = await SetupGmSession(db, "ABAND2", "gm");
+        db.CampaignMembers.Add(new CampaignMember { Id = Guid.NewGuid(), CampaignId = campaignId, UserId = "p1", Role = CampaignRole.Player });
+        await db.SaveChangesAsync();
+        var service = new EncounterService(db, new Mock<IRedisGameState>().Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance);
+
+        var notGm = await Assert.ThrowsAsync<GameActionException>(() => service.AbandonEncounterAsync("ABAND2", "p1"));
+        Assert.Equal("Only the GM can end the encounter.", notGm.Message);
+        var none = await Assert.ThrowsAsync<GameActionException>(() => service.AbandonEncounterAsync("ABAND2", "gm"));
+        Assert.Equal("There's no battle to end.", none.Message);
+        Assert.True(none.IsActionRejected);
+    }
+
+    [Fact]
+    public async Task EndEncounter_AfterAnAbandon_DoesNothing()
+    {
+        await using var db = CreateDb();
+        var (sessionId, _) = await SetupGmSession(db, "ABAND3", "gm");
+        var encounterId = Guid.NewGuid();
+        db.Encounters.Add(new Encounter
+        {
+            Id = encounterId, GameSessionId = sessionId, Status = EncounterStatus.Ended, StartedAt = DateTimeOffset.UtcNow, RoundNumber = 2,
+        });
+        await db.SaveChangesAsync();
+        var redis = new Mock<IRedisGameState>();
+
+        await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .EndEncounterAsync(encounterId, "party", 2);
+
+        Assert.Empty(db.GameEvents);
+        redis.Verify(r => r.DeleteActiveEncounterAsync(It.IsAny<string>()), Times.Never);
     }
 
     // ----- Maps (3M.2, SPRINT_3M M7) -----
@@ -343,7 +497,7 @@ public class EncounterServiceTests
         var entries = new Dictionary<string, PlayerEntry>();
         for (int i = 0; i < players; i++)
         {
-            var c = new Character { Id = Guid.NewGuid(), UserId = $"p{i}", Name = $"Hero {i}", CombatProfile = "bruiser" };
+            var c = new Character { Id = Guid.NewGuid(), UserId = $"p{i}", Name = $"Hero {i}", ClassId = "reaver" };
             db.Characters.Add(c);
             entries[$"p{i}"] = new PlayerEntry(c.Name, c.Id.ToString());
         }

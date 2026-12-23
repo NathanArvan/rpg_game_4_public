@@ -255,6 +255,10 @@
       <button *ngIf="armedConfirmLabel as label" class="armed-confirm" type="button"
               [disabled]="!canConfirmArmed" (click)="confirmArmed()">{{ label }}</button>
     </div>
-    <button class="force-btn" (click)="onForceResolve()">⚡ Force Resolve</button>
+    <div class="gm-buttons">
+      <button class="force-btn" (click)="onForceResolve()">⚡ Force Resolve</button>
+      <button class="end-btn" (click)="onAbandon()"
+              title="End the battle now. It doesn't count: nothing is written back to the characters.">⏹ End encounter</button>
+    </div>
   </div>
 </div>

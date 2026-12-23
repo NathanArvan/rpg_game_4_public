@@ -37,8 +37,8 @@ public class IntelHubTests(ApiFactory api) : IAsyncLifetime
     {
         using var http = player.Http(api);
         var character = await (await http.PostAsJsonAsync("/api/characters",
-                new CreateCharacterRequest(name, "Human", "Fighter", 1, new BaseStatsDto(10, 10, 10, 10, 10, 10), 10, 10, "skirmisher")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<CharacterResponse>();
+                new CreateCharacterRequest(name, "mystic")))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<CharacterDto>();
         await player.InvokeAsync(Methods.JoinSession, joinCode, $"{name}'s player", character!.Id.ToString());
         return character.Id.ToString();
     }

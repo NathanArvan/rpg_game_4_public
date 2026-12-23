@@ -133,9 +133,11 @@ export class GameHubService {
 
     this.on('EncounterEnded', (payload: EncounterEndedPayload) => {
       this.store.dispatch(new EncounterEnded(payload.winningSide, payload.finalRoundNumber));
-      this.store.dispatch(new AddFeedBatch([`— Encounter over after round ${payload.finalRoundNumber}: ${
-        payload.winningSide === 'party' ? 'the party wins' : payload.winningSide === 'enemy' ? 'the enemies win' : 'draw'
-      } —`]));
+      this.store.dispatch(new AddFeedBatch([payload.winningSide === 'abandoned' // the GM ended it (SPRINT_H2_1 P5)
+        ? `— Battle abandoned in round ${payload.finalRoundNumber} —`
+        : `— Encounter over after round ${payload.finalRoundNumber}: ${
+          payload.winningSide === 'party' ? 'the party wins' : payload.winningSide === 'enemy' ? 'the enemies win' : 'draw'
+        } —`]));
     });
 
     this.on('MonsterAdded', (payload: MonsterAddedPayload) => this.store.dispatch(new MonsterAdded(payload)));
@@ -223,4 +225,20 @@ export class GameHubService {
   async lockInEnemies(joinCode: string): Promise<void> {
     await this.connection.invoke(HubEvents.Methods.LockInEnemies, joinCode);
   }
+
+  /** ⏹ End encounter (GM only, H2.1 SPRINT_H2_1 P5): the battle is abandoned and nothing is written back. */
+  async abandonEncounter(joinCode: string): Promise<void> {
+    await this.connection.invoke(HubEvents.Methods.AbandonEncounter, joinCode);
+  }
+}
+
+/**
+ * The server's own words from a failed hub call. SignalR wraps a HubException's message as "An unexpected error occurred
+ * invoking 'X' on the server. HubException: <message>"; this keeps just the message.
+ */
+export function hubErrorMessage(e: unknown): string {
+  const raw = (e as { message?: string } | null)?.message ?? 'Unknown error';
+  const marker = 'HubException: ';
+  const at = raw.indexOf(marker);
+  return at >= 0 ? raw.slice(at + marker.length) : raw;
 }

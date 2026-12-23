@@ -93,6 +93,24 @@
   margin-top: 8px;
 }
 .gm-bottom-bar app-gm-enemy-planner { flex: 1; }
+.gm-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.end-btn {
+  background: #555;
+  color: white;
+  border: none;
+  padding: 6px 12px;
+  cursor: pointer;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.end-btn:hover { background: #333; }
+
 .gm-bottom-bar .force-btn {
   margin-top: 4px;
   white-space: nowrap;

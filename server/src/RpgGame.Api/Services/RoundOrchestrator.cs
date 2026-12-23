@@ -38,6 +38,14 @@ public class RoundOrchestrator(
         if (WaitForPlayback) // let clients play the round back before the next phase
             await Task.Delay(_pacing.Wait(PlaybackEstimate.For(resolution)));
 
+        // The GM ended the encounter while the round played back (SPRINT_H2_1 P5): it's over, and already announced.
+        var stillActive = await redisState.GetActiveEncounterAsync(sessionId.ToString());
+        if (stillActive?.EncounterId != encounterId.ToString())
+        {
+            logger.LogInformation("RoundOrchestrator: encounter={EncounterId} ended during playback; not advancing", encounterId);
+            return;
+        }
+
         var winningSide = EncounterEndCheck.Evaluate(resolution.UpdatedCombatants);
         if (winningSide is not null)
         {
@@ -51,7 +59,7 @@ public class RoundOrchestrator(
         }
 
         // Quick Battle turns the planning timer off; 0 seconds tells clients there's no countdown.
-        var activeEncounter = await redisState.GetActiveEncounterAsync(sessionId.ToString());
+        var activeEncounter = stillActive;
         var timerSeconds = activeEncounter?.PlanningTimerEnabled == false ? 0 : GameConstants.PlanningTimerSeconds;
 
         var nextTimerAt = DateTimeOffset.UtcNow.AddSeconds(timerSeconds);

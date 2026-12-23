@@ -28,14 +28,22 @@ export class EncounterResultComponent {
 
   /** GM sees the result from above; players see it from the party's side. */
   headline(outcome: EncounterOutcome): string {
+    if (outcome.winningSide === 'abandoned') return 'Battle abandoned'; // the GM ended it (SPRINT_H2_1 P5)
     if (outcome.winningSide === 'draw') return 'Draw';
     if (this.isGm) return outcome.winningSide === 'party' ? 'Party wins' : 'Enemies win';
     return outcome.winningSide === 'party' ? 'Victory' : 'Defeat';
   }
 
   tone(outcome: EncounterOutcome): 'win' | 'loss' | 'draw' {
-    if (outcome.winningSide === 'draw' || this.isGm) return 'draw';
+    if (outcome.winningSide === 'draw' || outcome.winningSide === 'abandoned' || this.isGm) return 'draw';
     return outcome.winningSide === 'party' ? 'win' : 'loss';
+  }
+
+  /** What the line under the headline says. */
+  detail(outcome: EncounterOutcome): string {
+    return outcome.winningSide === 'abandoned'
+      ? `The GM ended it in round ${outcome.finalRoundNumber}. It doesn't count: nothing carries over.`
+      : `Encounter over after round ${outcome.finalRoundNumber}`;
   }
 
   returnToLobby(): void {
