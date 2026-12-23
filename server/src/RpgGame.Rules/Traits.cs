@@ -5,11 +5,17 @@ namespace RpgGame.Rules;
 // ConditionMath as a derived, never-stored condition, and its share of each roll is reported on its own so the feed can
 // name it. The engine never learns what a class is: a trait is only a name and its modifiers on the profile.
 
-/// <summary>When an always-on modifier applies (SPRINT_H2_1 T3). Later hooks add gates here (Bloodlust: below half HP).</summary>
+/// <summary>When an always-on modifier applies (SPRINT_H2_1 T3). Later hooks add gates here (Executioner: the target below half).</summary>
 public enum TraitGate
 {
     /// <summary>All the time.</summary>
     Always,
+
+    /// <summary>
+    /// While its owner is below half its max HP: HP × 2 &lt; max HP (SPRINT_H2_1 T3, Bloodlust). Read from live HP when the
+    /// modifier is needed (an attack: before the tick's netting, the same moment hit chances are read).
+    /// </summary>
+    BelowHalfHp,
 }
 
 /// <summary>
@@ -51,6 +57,7 @@ public static class Traits
 
     private static bool IsOpen(TraitGate gate, CombatProfile profile, int hp) => gate switch
     {
+        TraitGate.BelowHalfHp => hp * 2 < profile.MaxHp,
         _ => true,
     };
 }

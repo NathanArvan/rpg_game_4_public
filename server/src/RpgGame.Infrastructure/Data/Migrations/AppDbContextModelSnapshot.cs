@@ -587,10 +587,16 @@ namespace RpgGame.Infrastructure.Data.Migrations
                         {
                             b1.Property<Guid>("EncounterCombatantId");
 
+                            b1.Property<int?>("AmbushAccuracyBonus");
+
+                            b1.Property<int?>("AmbushDamageBonus");
+
                             b1.Property<string>("BaseDamage")
                                 .IsRequired();
 
                             b1.Property<bool?>("CanBeDowned");
+
+                            b1.Property<int?>("ChannelingPowerBonus");
 
                             b1.Property<int?>("ConditionResist");
 
@@ -1330,6 +1336,26 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                         .IsRequired();
                                 });
 
+                            b1.OwnsMany("RpgGame.Domain.Entities.ApCostValues", "ApCosts", b2 =>
+                                {
+                                    b2.Property<Guid>("CombatProfileValuesEncounterCombatantId");
+
+                                    b2.Property<int>("__synthesizedOrdinal")
+                                        .ValueGeneratedOnAdd();
+
+                                    b2.Property<int>("Ap");
+
+                                    b2.Property<string>("Type")
+                                        .IsRequired();
+
+                                    b2.HasKey("CombatProfileValuesEncounterCombatantId", "__synthesizedOrdinal");
+
+                                    b2.ToTable("EncounterCombatants");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("CombatProfileValuesEncounterCombatantId");
+                                });
+
                             b1.OwnsMany("RpgGame.Domain.Entities.TraitValues", "Traits", b2 =>
                                 {
                                     b2.Property<Guid>("CombatProfileValuesEncounterCombatantId");
@@ -1437,6 +1463,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                 });
 
                             b1.Navigation("Abilities");
+
+                            b1.Navigation("ApCosts");
 
                             b1.Navigation("LeyAffinities");
 

@@ -259,6 +259,7 @@ public record MovementResult(
 /// <param name="TraitDamage">How much always-on traits changed <paramref name="Damage"/>, signed: the attacker's damage dealt plus the
 /// target's damage taken (H2.1, SPRINT_H2_1 T4). Not in <paramref name="ConditionDamage"/> or <paramref name="ChannelingDamage"/>.</param>
 /// <param name="TraitDamageName">Who <paramref name="TraitDamage"/> is credited to: the trait's name, or "traits" for several; null when 0.</param>
+/// <param name="AmbushDamage">Extra damage in <paramref name="Damage"/> for attacking from hiding (H2.1, SPRINT_H2_1 T8: Ambusher).</param>
 /// <remarks>
 /// In a fogged copy (3C PR 2) a side the viewer didn't see is null. An unseen attacker ("an unseen enemy") leaves its
 /// ability and bonuses out, and the roll keeps only the d20 and the total accuracy. An unseen target (a shot into the fog)
@@ -286,7 +287,8 @@ public record AttackResult(
     string? InterceptedFromId = null,
     int ChannelingDamage = 0,
     int TraitDamage = 0,
-    string? TraitDamageName = null);
+    string? TraitDamageName = null,
+    int AmbushDamage = 0);
 
 /// <summary>The hit check: hit when D20 + Accuracy ≥ TargetDodge. Null on a wasted attack.</summary>
 /// <param name="Accuracy">Everything added to the d20, conditions included.</param>

@@ -31,7 +31,8 @@ internal static class CharacterBuild
 
     /// <summary>
     /// The profile, in CP10's order: base → perLevel × (level − 1) → each level's gain → choices (abilities added, an upgrade
-    /// replacing its base in its slot, traits and a second affinity added) → kind-1 traits → (equipment, H2.3) → injuries.
+    /// replacing its base in its slot, traits and a second affinity added) → kind-1 traits (and kind-3 hooks) → (equipment,
+    /// H2.3) → injuries.
     /// </summary>
     /// <exception cref="CharacterBuildException">An unknown class, a level outside 1–10, too many injuries or a bad choice.</exception>
     public static CombatProfileValues Build(BuildInput input, ClassCatalog classes)
@@ -106,6 +107,19 @@ internal static class CharacterBuild
             foreach (var (field, amount) in t.ProfilePerLevel) ProfileFields.Add(v, field, amount * (entry.Level - 1));
         }
 
+        // (kind 3) rule hooks: typed values on the profile (SPRINT_H2_1 T5). Costs take the lowest, bonuses add up.
+        var apCosts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var hook in traitDefinitions.Select(t => t.Hook).OfType<TraitHook>())
+        {
+            foreach (var (type, ap) in hook.ApCosts)
+                apCosts[type] = apCosts.TryGetValue(type, out var had) ? Math.Min(had, ap) : ap;
+            v.ChannelingPowerBonus = Plus(v.ChannelingPowerBonus, hook.ChannelingPowerBonus);
+            v.AmbushAccuracyBonus = Plus(v.AmbushAccuracyBonus, hook.AmbushAccuracy);
+            v.AmbushDamageBonus = Plus(v.AmbushDamageBonus, hook.AmbushDamage);
+        }
+        v.ApCosts = apCosts.Count == 0 ? null
+            : apCosts.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => new ApCostValues { Type = c.Key, Ap = c.Value }).ToList();
+
         // 6. equipment (H2.3)
 
         // 7. injuries: −10% of the uninjured max HP each, rounded down, at least 1 (CP14)
@@ -119,6 +133,9 @@ internal static class CharacterBuild
         if (v.Perception == 0) v.Perception = null;
         return v;
     }
+
+    /// <summary>A stored hook bonus plus more: null stays null while nothing has been added (stored only when set).</summary>
+    private static int? Plus(int? have, int add) => add == 0 ? have : (have ?? 0) + add;
 
     /// <summary>Max HP one injury takes off (CP14): 10% of the uninjured value, rounded down, at least 1.</summary>
     public static int InjuryHp(int uninjuredMaxHp) => Math.Max(1, uninjuredMaxHp / 10);

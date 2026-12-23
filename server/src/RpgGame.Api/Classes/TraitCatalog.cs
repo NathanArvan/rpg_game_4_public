@@ -6,10 +6,10 @@ namespace RpgGame.Api.Classes;
 
 /// <summary>
 /// A class trait from <c>Classes/traits.json</c> (H2.1, SPRINT_H2_1 T1; CLASSES_AND_PROGRESSION.md CP7). Exactly one kind:
-/// a profile modifier (kind 1: <see cref="Profile"/> and / or <see cref="ProfilePerLevel"/>, folded into the build's numbers)
-/// or an always-on modifier (kind 2: <see cref="Modifiers"/>, applied by the rules engine as a derived condition). A
-/// <see cref="ComingSoon"/> trait has no kind yet (0): a signature rule hook with no stand-in, inert until PR 2b builds it
-/// (SPRINT_H2_1 K6).
+/// a profile modifier (kind 1: <see cref="Profile"/> and / or <see cref="ProfilePerLevel"/>, folded into the build's numbers),
+/// an always-on modifier (kind 2: <see cref="Modifiers"/>, applied by the rules engine as a derived condition, optionally
+/// behind a <see cref="Gate"/>) or a rule hook (kind 3: <see cref="Hook"/>, typed values on the combat profile, T5). A
+/// <see cref="ComingSoon"/> trait has no kind yet (0): a rule hook not built yet, with no stand-in (SPRINT_H2_1 K6).
 /// </summary>
 /// <param name="StandIn">A later-level rule hook shipped as its bracketed stand-in (T2): shown in dev builds only.</param>
 /// <param name="ComingSoon">A rule hook not built yet and with no stand-in: listed on the profile, does nothing.</param>
@@ -24,15 +24,46 @@ public sealed record TraitDefinition(string Id, string Name, string Description,
     /// <summary>Kind 2: always-on modifiers (accuracy, dodge, damage dealt, damage taken); null for kind 1.</summary>
     public ModifierValues? Modifiers { get; init; }
 
-    /// <summary>1 (profile modifier), 2 (always-on modifier) or 0 (<see cref="ComingSoon"/>: no effect yet).</summary>
-    public int Kind => ComingSoon ? 0 : Modifiers is null ? 1 : 2;
+    /// <summary>Kind 2: when the modifiers apply, <see cref="TraitGates.Always"/> or <see cref="TraitGates.BelowHalfHp"/> (T3).</summary>
+    public string Gate { get; init; } = TraitGates.Always;
 
-    /// <summary>The stored copy for a combatant's profile (T4): always-on traits carry their modifiers.</summary>
+    /// <summary>Kind 3: the profile hook values it sets (T5); null otherwise.</summary>
+    public TraitHook? Hook { get; init; }
+
+    /// <summary>1 (profile modifier), 2 (always-on modifier), 3 (rule hook) or 0 (<see cref="ComingSoon"/>: no effect yet).</summary>
+    public int Kind => ComingSoon ? 0 : Hook is not null ? 3 : Modifiers is null ? 1 : 2;
+
+    /// <summary>
+    /// The stored copy for a combatant's profile (T4): always-on traits carry their modifiers and gate. A hook's values go on
+    /// the profile itself (<see cref="TraitHook"/>), so its copy here is only for tooltips.
+    /// </summary>
     public TraitValues ToValues() => new()
     {
-        Id = Id, Name = Name, Description = Description, Modifiers = Modifiers?.Copy(),
+        Id = Id, Name = Name, Description = Description, Modifiers = Modifiers?.Copy(), Gate = Gate,
     };
 }
+
+/// <summary>When an always-on trait's modifiers apply (SPRINT_H2_1 T3), as written in traits.json and stored.</summary>
+public static class TraitGates
+{
+    public const string Always = "always";
+
+    /// <summary>While its owner is below half its max HP (Bloodlust).</summary>
+    public const string BelowHalfHp = "below_half_hp";
+
+    public static readonly IReadOnlyList<string> All = [Always, BelowHalfHp];
+}
+
+/// <summary>
+/// What a rule-hook trait sets on the combat profile (H2.1, SPRINT_H2_1 T5): typed values the rules engine reads in one place
+/// each, never a trait name. Several traits combine: costs take the lowest, bonuses add up.
+/// </summary>
+/// <param name="ApCosts">Basic actions' AP cost by wire type (T6: Field Medic <c>stabilize</c> 1; Relentless, Slippery
+/// <c>disengage</c> 1).</param>
+/// <param name="ChannelingPowerBonus">Added to a ley cell's power while Channeling, max 4 (T7: Ley-Touched).</param>
+/// <param name="AmbushAccuracy">Extra accuracy attacking from hiding (T8: Ambusher).</param>
+/// <param name="AmbushDamage">Extra damage attacking from hiding (T8: Ambusher).</param>
+public sealed record TraitHook(IReadOnlyDictionary<string, int> ApCosts, int ChannelingPowerBonus, int AmbushAccuracy, int AmbushDamage);
 
 /// <summary>
 /// Loads and validates the class traits in <c>Classes/traits.json</c> once (H2.1, SPRINT_H2_1 T1). A broken file stops
@@ -102,19 +133,19 @@ public sealed class TraitCatalog
         if (string.IsNullOrWhiteSpace(t.Name)) Fail("'name' is required");
         if (string.IsNullOrWhiteSpace(t.Description)) Fail("'description' is required (the class picker and tooltips show it)");
         if (t.World is not null) Fail("world traits (kind 4) come with the world map (H2.4); list them in a class's 'worldTraits'");
-        if (t.Hook is not null) Fail("rule hooks (kind 3) aren't built yet (SPRINT_H2_1 PR 2b); ship a stand-in with \"standIn\": true");
 
         bool profileKind = t.Profile is not null || t.ProfilePerLevel is not null;
+        int kinds = (profileKind ? 1 : 0) + (t.Modifiers is not null ? 1 : 0) + (t.Hook is not null ? 1 : 0);
+        if (t.Gate is not null && t.Modifiers is null) Fail("'gate' is only for always-on 'modifiers'");
         if (t.ComingSoon == true)
         {
-            // A signature hook waiting for PR 2b (SPRINT_H2_1 K6): no effect, and no stand-in to give it one.
-            if (profileKind || t.Modifiers is not null)
-                Fail("a 'comingSoon' trait has no effect yet; drop 'comingSoon' to give it one");
+            // A rule hook not built yet (SPRINT_H2_1 K6): no effect, and no stand-in to give it one.
+            if (kinds > 0) Fail("a 'comingSoon' trait has no effect yet; drop 'comingSoon' to give it one");
             if (t.StandIn == true) Fail("a trait is either 'comingSoon' (no effect yet) or a 'standIn', not both");
             return new TraitDefinition(t.Id!.Trim(), t.Name!.Trim(), t.Description!.Trim(), ComingSoon: true);
         }
-        if (profileKind == (t.Modifiers is not null))
-            Fail("give exactly one kind: 'profile' / 'profilePerLevel' (a profile modifier) or 'modifiers' (always on)");
+        if (kinds != 1)
+            Fail("give exactly one kind: 'profile' / 'profilePerLevel' (a profile modifier), 'modifiers' (always on) or 'hook' (a rule hook)");
 
         if (profileKind)
         {
@@ -127,6 +158,12 @@ public sealed class TraitCatalog
             };
         }
 
+        if (t.Hook is { } h)
+        {
+            if (t.StandIn == true) Fail("a 'hook' is the real thing: drop 'standIn'");
+            return new TraitDefinition(t.Id!.Trim(), t.Name!.Trim(), t.Description!.Trim()) { Hook = ValidateHook(h, Fail) };
+        }
+
         // Always on (T3): only what an attack reads. Budgets belong in 'profile'; a permanent block or periodic isn't a trait.
         var m = t.Modifiers!;
         if (m.Movement is not (null or 0) || m.Ap is not (null or 0))
@@ -137,7 +174,36 @@ public sealed class TraitCatalog
             Fail("'cooldownReduction' and 'healingDone' are only for ley affinities");
         var values = ConditionCatalog.ValidateModifiers(m, Fail, "modifier");
         if (values is { Accuracy: 0, Dodge: 0, DamageDealt: 0, DamageTaken: null }) Fail("'modifiers' must change something");
-        return new TraitDefinition(t.Id!.Trim(), t.Name!.Trim(), t.Description!.Trim(), t.StandIn ?? false) { Modifiers = values };
+        var gate = t.Gate?.Trim().ToLowerInvariant() ?? TraitGates.Always;
+        if (!TraitGates.All.Contains(gate)) Fail($"'gate' must be one of {string.Join(", ", TraitGates.All)}");
+        return new TraitDefinition(t.Id!.Trim(), t.Name!.Trim(), t.Description!.Trim(), t.StandIn ?? false) { Modifiers = values, Gate = gate };
+    }
+
+    /// <summary>Most a hook may add to ambush accuracy or damage.</summary>
+    public const int MaxAmbushBonus = 10;
+
+    /// <summary>The basic actions a hook may re-price (wire types; never "ability", which carries its own cost).</summary>
+    public static readonly IReadOnlyList<string> HookActionTypes =
+        ["move", "disengage", "melee_attack", "ranged_attack", "defend", "stabilize", "call_out"];
+
+    private static TraitHook ValidateHook(HookDto h, Func<string, string> fail)
+    {
+        var costs = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (type, ap) in h.ApCosts ?? [])
+        {
+            if (!HookActionTypes.Contains(type))
+                fail($"'hook.apCosts': '{type}' isn't a basic action ({string.Join(", ", HookActionTypes)})");
+            if (ap is < 0 or > CombatProfiles.CombatProfileCatalog.MaxApLimit)
+                fail($"'hook.apCosts': '{type}' must be between 0 and {CombatProfiles.CombatProfileCatalog.MaxApLimit}");
+            costs[type] = ap;
+        }
+        int power = h.ChannelingPowerBonus ?? 0, accuracy = h.AmbushAccuracy ?? 0, damage = h.AmbushDamage ?? 0;
+        if (power is < 0 or > Rules.RulesConfig.MaxLeyPower)
+            fail($"'hook.channelingPowerBonus' must be between 0 and {Rules.RulesConfig.MaxLeyPower}");
+        if (accuracy is < 0 or > MaxAmbushBonus) fail($"'hook.ambushAccuracy' must be between 0 and {MaxAmbushBonus}");
+        if (damage is < 0 or > MaxAmbushBonus) fail($"'hook.ambushDamage' must be between 0 and {MaxAmbushBonus}");
+        if (costs.Count == 0 && power == 0 && accuracy == 0 && damage == 0) fail("'hook' must set something");
+        return new TraitHook(costs, power, accuracy, damage);
     }
 
     private static Dictionary<string, int> ValidateProfile(Dictionary<string, int>? fields, string what, Func<string, string> fail)
@@ -159,6 +225,14 @@ public sealed class TraitCatalog
         public List<TraitDto>? Traits { get; set; }
     }
 
+    private sealed class HookDto
+    {
+        public Dictionary<string, int>? ApCosts { get; set; }
+        public int? ChannelingPowerBonus { get; set; }
+        public int? AmbushAccuracy { get; set; }
+        public int? AmbushDamage { get; set; }
+    }
+
     private sealed class TraitDto
     {
         public string? Id { get; set; }
@@ -169,8 +243,10 @@ public sealed class TraitCatalog
         public Dictionary<string, int>? Profile { get; set; }
         public Dictionary<string, int>? ProfilePerLevel { get; set; }
         public ConditionCatalog.ModifiersDto? Modifiers { get; set; }
-        /// <summary>Kind 3 (PR 2b); read only to refuse it.</summary>
-        public JsonElement? Hook { get; set; }
+        /// <summary>Kind 3 (SPRINT_H2_1 T5).</summary>
+        public HookDto? Hook { get; set; }
+        /// <summary>Kind 2's gate: "always" (default) or "below_half_hp".</summary>
+        public string? Gate { get; set; }
         /// <summary>Kind 4 (H2.4); read only to refuse it.</summary>
         public JsonElement? World { get; set; }
     }

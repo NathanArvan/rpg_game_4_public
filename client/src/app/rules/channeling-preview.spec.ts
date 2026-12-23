@@ -1,7 +1,7 @@
 import { makeAbility, makeLeyAffinity, makeLeyPoint } from '../testing/builders';
 import {
   CHANNELING_ID, abilityChannelingNotes, channeledTriggers, channelingBudgetNote, channelingChip, channelingLine,
-  describeAffinityBonus, leyCellDescription, leyCellName, powerFor,
+  describeAffinityBonus, leyCellDescription, leyCellName, powerFor, withBonus,
 } from './channeling-preview';
 import { LeyCell } from './ley-field';
 
@@ -27,6 +27,17 @@ describe('channeling preview (3M.5, SPRINT_3M M16–M18)', () => {
     expect(powerFor(forge, firebolt)).toBe(3);
     expect(powerFor({ ...forge, power: 3, aspects: [{ name: 'flame', power: 3 }] }, firebolt)).toBe(4);
     expect(powerFor(heart, firebolt)).toBe(3); // raw: no aspect to match
+  });
+
+  it('adds a combatant\'s power bonus only while Channeling, up to 4 (H2.1, SPRINT_H2_1 T7: Ley-Touched)', () => {
+    expect(withBonus(0, 1)).toBe(0);
+    expect(withBonus(2, 1)).toBe(3);
+    expect(withBonus(4, 1)).toBe(4);
+    expect(powerFor(forge, firebolt, 1)).toBe(4); // flame 2 → 3 for Firebolt → 4 Ley-Touched
+    expect(channeledTriggers(firebolt, { ...forge, power: 1, aspects: [{ name: 'flame', power: 1 }] }, 1)).toBeTrue(); // 1 → 2 → 3
+    expect(channelingLine(heart, [ravager], 1)).toBe('⚡ Channeling Heart (Ravager): +4 melee damage');
+    expect(channelingBudgetNote(heart, [strider], 'movement', 1)).toBe('+4 Channeling');
+    expect(channelingChip(heart, [ravager], 1)!.condition.description).toContain('+4 melee damage');
   });
 
   it('triggers channeled effects only at the power and aspect they need', () => {

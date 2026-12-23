@@ -41,6 +41,14 @@ describe('announcement (the centre card)', () => {
     expect(card.detail).toBe('4 damage (5 roll − 1 Last Stand)');
   });
 
+  it('names the Ambusher\'s extra damage from hiding (H2.1, SPRINT_H2_1 T8)', () => {
+    const card = announceAttack(hit({
+      roll: makeRoll({ d20: 4, accuracy: 6, targetDodge: 10, ambushAccuracy: 4 }), damage: 5, ambushDamage: 2,
+    }));
+    expect(card.roll).toBe('d20 4 + 2 accuracy + 4 ambush = 10');
+    expect(card.detail).toBe('5 damage (3 roll + 2 ambush)');
+  });
+
   it('agrees with rollParts, which the round timeline uses too', () => {
     const parts = rollParts(makeRoll({ accuracy: 5, heightAccuracy: 2, targetDodge: 14, reactionDodge: 4 }));
     expect(parts.accuracy).toEqual([{ label: 'accuracy', value: 3 }, { label: 'high ground', value: 2 }]);

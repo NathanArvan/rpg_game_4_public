@@ -53,6 +53,8 @@ export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
     perception: c.perception ?? 0,
     isHidden: c.isHidden ?? false,
     traits: c.traits ?? [],
+    apCosts: c.apCosts ?? {},
+    channelingPowerBonus: c.channelingPowerBonus ?? 0,
   };
 }
 
@@ -200,6 +202,8 @@ export class EncounterState {
       perception: c.perception ?? 0,
       isHidden: c.isHidden ?? false,
       traits: c.traits ?? [],
+      apCosts: {},
+      channelingPowerBonus: 0,
     }));
     ctx.patchState({ encounterId, combatants: mapped, active: true });
   }
@@ -353,6 +357,8 @@ export class EncounterState {
       perception: payload.monster.perception ?? 0,
       isHidden: payload.monster.isHidden ?? false,
       traits: payload.monster.traits ?? [],
+      apCosts: payload.monster.apCosts ?? {},
+      channelingPowerBonus: payload.monster.channelingPowerBonus ?? 0,
     };
     ctx.patchState({ combatants: [...state.combatants, monster] });
   }

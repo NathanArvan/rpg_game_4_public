@@ -134,4 +134,26 @@ public class TraitTests
         Assert.Equal(2, outcome.PeriodicEffects.Single().Amount);
         Assert.Equal(18, outcome.Next.Combatants.Single().Hp);
     }
+
+    [Fact]
+    public void BelowHalfHpGate_OpensBelowHalf_NotAtHalf() // SPRINT_H2_1 T3 (Bloodlust)
+    {
+        var bloodlust = new TraitModifier("bloodlust", "Bloodlust", new Modifiers(DamageDealt: 2, AttackKind: AttackKindFilter.Melee),
+            TraitGate.BelowHalfHp);
+        var profile = CombatProfile.Default with { AlwaysOn = [bloodlust] }; // 20 max HP
+        Assert.Empty(Traits.Conditions(profile, 10));
+        Assert.Single(Traits.Conditions(profile, 9));
+        Assert.Single(Traits.Conditions(profile, 0));
+    }
+
+    [Fact]
+    public void ApCostOverride_ChangesOnlyItsActionType() // SPRINT_H2_1 T6 (Field Medic)
+    {
+        var config = RulesConfig.Default;
+        var medic = CombatProfile.Default with { ApCostOverrides = new Dictionary<ActionType, int> { [ActionType.Stabilize] = 1 } };
+        Assert.Equal(1, config.ApCost(PlannedAction.Stabilize("x"), medic));
+        Assert.Equal(2, config.ApCost(PlannedAction.Stabilize("x"), CombatProfile.Default));
+        Assert.Equal(config.MeleeApCost, config.ApCost(PlannedAction.Melee("x"), medic));
+        Assert.NotEqual(medic, CombatProfile.Default); // the overrides are part of the profile's value
+    }
 }

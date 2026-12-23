@@ -54,4 +54,21 @@ public partial class ResolutionServiceTests
         Assert.Equal("Kestrel shoots at Goblin for 4 damage (HP: 20 → 16)", attack.FeedText);
         Assert.Equal((0, (string?)null), (attack.TraitDamage, attack.TraitDamageName));
     }
+
+    [Fact]
+    public async Task Trait_Ambusher_FromHiding_FeedShowsBothBonuses() // SPRINT_H2_1 T8
+    {
+        await using var s = new Scene();
+        var rogue1 = CharacterBuild.Build(BuildInput.Of("rogue", 1), TestProfiles.Catalog.Classes); // melee +2, d4, Ambusher
+        var wren = s.Player("Wren", (5, 5), rogue1, hp: rogue1.MaxHp);
+        var goblin = s.Monster("Goblin", (6, 5));
+        s.Hidden.Add(wren);
+        s.Melee(wren, goblin);
+
+        var result = await s.Run(new ScriptedDice(4, 3)); // 4 + 2 + 2 ambush + 2 Ambusher = 10 vs Dodge 10; d4 3 + 2
+
+        var attack = Assert.Single(Assert.Single(result.Ticks).Attacks);
+        Assert.Equal("Wren strikes Goblin (+4 ambush) for 5 damage (+2 ambush) (HP: 20 → 15)", attack.FeedText);
+        Assert.Equal((5, 2, 4), (attack.Damage, attack.AmbushDamage, attack.Roll!.AmbushAccuracy));
+    }
 }

@@ -48,17 +48,30 @@ public class TraitCatalogTests : IDisposable
     }
 
     [Fact]
-    public void ComingSoonTraits_AreListedButDoNothing()
+    public void ShippedHookTraits_SetTheirProfileValues() // SPRINT_H2_1 T5–T8
     {
-        // The four signature hooks wait for SPRINT_H2_1 PR 2b with no stand-in (K6).
-        foreach (var id in new[] { "bloodlust", "ambusher", "field_medic", "ley_touched" })
-        {
-            var t = TestProfiles.Catalog.Classes.Traits.Find(id)!;
-            Assert.Equal((0, true, false), (t.Kind, t.ComingSoon, t.StandIn));
-            Assert.Empty(t.Profile);
-            Assert.EndsWith("(Coming soon.)", t.Description);
-            Assert.Empty(CombatProfileMapping.ToRules(new() { MaxHp = 20, BaseDamage = "d6", Traits = [t.ToValues()] }).AlwaysOn);
-        }
+        var traits = TestProfiles.Catalog.Classes.Traits;
+        Assert.DoesNotContain(traits.All, t => t.ComingSoon); // all four signature hooks are built
+        Assert.Equal(new Dictionary<string, int> { ["stabilize"] = 1 }, traits.Find("field_medic")!.Hook!.ApCosts);
+        Assert.Equal(new Dictionary<string, int> { ["disengage"] = 1 }, traits.Find("relentless")!.Hook!.ApCosts);
+        Assert.Equal(new Dictionary<string, int> { ["disengage"] = 1 }, traits.Find("slippery")!.Hook!.ApCosts);
+        Assert.Equal(1, traits.Find("ley_touched")!.Hook!.ChannelingPowerBonus);
+        Assert.Equal((2, 2), (traits.Find("ambusher")!.Hook!.AmbushAccuracy, traits.Find("ambusher")!.Hook!.AmbushDamage));
+        Assert.All(new[] { "field_medic", "relentless", "slippery", "ley_touched", "ambusher" },
+            id => Assert.Equal((3, false), (traits.Find(id)!.Kind, traits.Find(id)!.StandIn)));
+
+        // Bloodlust: always on, behind its gate, mapped to the rules engine.
+        var bloodlust = traits.Find("bloodlust")!;
+        Assert.Equal((2, TraitGates.BelowHalfHp), (bloodlust.Kind, bloodlust.Gate));
+        var trait = Assert.Single(CombatProfileMapping.ToRules(new() { MaxHp = 20, BaseDamage = "d6", Traits = [bloodlust.ToValues()] }).AlwaysOn);
+        Assert.Equal(TraitGate.BelowHalfHp, trait.Gate);
+    }
+
+    [Fact]
+    public void ComingSoonTrait_LoadsWithNoEffect()
+    {
+        var t = Assert.Single(TraitCatalog.Load(Write("""{ "traits": [ { "id": "x", "name": "X", "description": "Later. (Coming soon.)", "comingSoon": true } ] }""")));
+        Assert.Equal((0, true), (t.Kind, t.ComingSoon));
     }
 
     [Fact]
@@ -86,7 +99,16 @@ public class TraitCatalogTests : IDisposable
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "modifiers": { "healingDone": 1 } }""", "only for ley affinities")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "modifiers": {} }""", "must change something")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "modifiers": { "dodge": 1, "attackKind": "thrown" } }""", "'attackKind' must be")]
-    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "apCosts": { "stabilize": 1 } } }""", "rule hooks (kind 3)")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": {} }""", "'hook' must set something")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "apCosts": { "ability": 1 } } }""", "'hook.apCosts': 'ability' isn't a basic action")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "apCosts": { "stabilize": 11 } } }""", "'hook.apCosts': 'stabilize' must be between 0 and 10")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "channelingPowerBonus": 5 } }""", "'hook.channelingPowerBonus' must be between 0 and 4")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "ambushDamage": -1 } }""", "'hook.ambushDamage' must be between 0 and 10")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "ambushAccuracy": 2 }, "standIn": true }""", "drop 'standIn'")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "ambushAccuracy": 2 }, "profile": { "hp": 1 } }""", "give exactly one kind")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "comingSoon": true, "hook": { "ambushAccuracy": 2 } }""", "a 'comingSoon' trait has no effect yet")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "profile": { "hp": 1 }, "gate": "below_half_hp" }""", "'gate' is only for always-on 'modifiers'")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "modifiers": { "dodge": 1 }, "gate": "bloodied" }""", "'gate' must be one of always, below_half_hp")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "world": {} }""", "world traits (kind 4)")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "comingSoon": true, "profile": { "hp": 1 } }""", "a 'comingSoon' trait has no effect yet")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "comingSoon": true, "modifiers": { "dodge": 1 } }""", "a 'comingSoon' trait has no effect yet")]

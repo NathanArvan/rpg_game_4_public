@@ -141,6 +141,17 @@ describe('EncounterState', () => {
       store.dispatch(new PlanningPhaseStarted(2, 30, [makePlanningCombatantDto({ id: 'c1', traits: null })]));
       expect(store.snapshot().encounter.combatants[0].traits).toEqual([]);
     });
+
+    it('keep a trait hook\'s own AP costs and Channeling power bonus from PlanningPhaseStarted (PR 2b)', () => {
+      store.dispatch(new PlanningPhaseStarted(2, 30, [
+        makePlanningCombatantDto({ id: 'medic', apCosts: { stabilize: 1 } }),
+        makePlanningCombatantDto({ id: 'arcanist', channelingPowerBonus: 1 }),
+      ]));
+      const [medic, arcanist] = store.snapshot().encounter.combatants;
+      expect(medic.apCosts).toEqual({ stabilize: 1 });
+      expect(arcanist.apCosts).toEqual({});
+      expect(arcanist.channelingPowerBonus).toBe(1);
+    });
   });
 
   describe('PlanningPhaseStarted', () => {

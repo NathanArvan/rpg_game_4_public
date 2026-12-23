@@ -310,7 +310,8 @@ internal sealed class ResolutionPayloadBuilder(
         a.InterceptedFromId,
         a.ChannelingDamage,
         a.TraitDamage,
-        a.TraitDamageName);
+        a.TraitDamageName,
+        a.AmbushDamage);
 
     /// <summary>
     /// An attack, as the viewer saw it at <paramref name="moment"/> (V7): both sides seen → whole; neither → dropped; an
@@ -334,7 +335,7 @@ internal sealed class ResolutionPayloadBuilder(
             return FullAttack(a, ResolutionFeedFormatter.UnseenAttack(a, NameOf(a.TargetId))) with
             {
                 AttackerId = null, AttackerName = null, AbilityId = null, MoveBonus = 0, ConditionDamage = 0, ChannelingDamage = 0,
-                TraitDamage = 0, TraitDamageName = null,
+                TraitDamage = 0, TraitDamageName = null, AmbushDamage = 0,
                 InterceptedFromId = interceptedFrom,
                 Roll = a.Roll is { } hidden
                     ? new AttackRollDto(hidden.D20, hidden.Accuracy, hidden.TargetDodge, ConditionDodge: hidden.ConditionDodge,
@@ -349,7 +350,7 @@ internal sealed class ResolutionPayloadBuilder(
             TargetId = null, TargetName = null, Damage = 0, TargetNewHp = 0, TargetDefeated = false,
             TargetStatus = RulesWireMapping.ToWire(CombatantStatus.Standing), FinishingBlow = false,
             MoveBonus = 0, ConditionDamage = 0, ChannelingDamage = 0, InterceptedFromId = interceptedFrom,
-            TraitDamage = 0, TraitDamageName = null,
+            TraitDamage = 0, TraitDamageName = null, AmbushDamage = 0,
             Roll = a.Roll is { } own
                 ? new AttackRollDto(own.D20, own.Accuracy, 0, ConditionAccuracy: own.ConditionAccuracy,
                     ChannelingAccuracy: own.ChannelingAccuracy, HeightAccuracy: own.HeightAccuracy,

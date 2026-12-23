@@ -38,6 +38,7 @@ public partial class PlanValidatorTests
             Abilities = abilities,
             Affinities = (c.Affinities ?? []).Select(a => new AffinityDefinition(
                 a.Name.ToLowerInvariant(), a.Name, "", new Modifiers(Movement: a.Movement, Ap: a.Ap))).ToList(),
+            ApCostOverrides = (c.ApCosts ?? []).ToDictionary(kv => WireType(kv.Key, name), kv => kv.Value), // SPRINT_H2_1 T6
         };
         // "start": absent → the default; null → no position.
         var startCell = c.HasStart ? c.Start : d.Start;
@@ -137,6 +138,19 @@ public partial class PlanValidatorTests
 
     private sealed record CaseFile(GridSize Grid, Defaults Defaults, Dictionary<string, AbilityDto> Abilities, List<Case> Cases);
     private sealed record GridSize(int Width, int Height);
+    /// <summary>A basic action's wire type ("stabilize", "melee_attack", …), for a case's 'apCosts'.</summary>
+    private static ActionType WireType(string type, string name) => type switch
+    {
+        "move" => ActionType.Move,
+        "disengage" => ActionType.Disengage,
+        "melee_attack" => ActionType.MeleeAttack,
+        "ranged_attack" => ActionType.RangedAttack,
+        "defend" => ActionType.Defend,
+        "stabilize" => ActionType.Stabilize,
+        "call_out" => ActionType.CallOut,
+        _ => throw new InvalidDataException($"case '{name}': 'apCosts' key '{type}' isn't a basic action's wire type"),
+    };
+
     private sealed record Defaults(int MaxAp, int MovementRange, int[] Start);
     private sealed record AbilityDto(string Name, int ApCost, int Cooldown, TargetingDto Targeting, MoveDto? Move, string? Activation = null, bool RequiresChanneling = false);
     private sealed record TargetingDto(string Kind, int? Count);
@@ -159,6 +173,7 @@ public partial class PlanValidatorTests
         public List<LeyFieldTests.LeyPointCase>? LeyPoints { get; init; }
         public List<AffinityCase>? Affinities { get; init; }
         public bool CallOutAllowed { get; init; }
+        public Dictionary<string, int>? ApCosts { get; init; }
         public List<string> Queue { get; init; } = [];
         public Expectation Expect { get; init; } = new(null, null, null);
 

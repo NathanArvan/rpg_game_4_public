@@ -677,6 +677,7 @@ public static class RoundResolver
             ChannelingDamage = a.ChannelingDamage,
             TraitDamage = a.TraitDamage,
             TraitDamageName = a.TraitDamageName,
+            AmbushDamage = a.AmbushDamage,
         };
 
     /// <summary>
@@ -799,6 +800,9 @@ public static class RoundResolver
         /// <summary>How much always-on traits changed the damage, and who to credit (SPRINT_H2_1 T4).</summary>
         public int TraitDamage { get; init; }
         public string? TraitDamageName { get; init; }
+
+        /// <summary>Extra damage for attacking from hiding (SPRINT_H2_1 T8: Ambusher).</summary>
+        public int AmbushDamage { get; init; }
     }
 
     private sealed record PendingHeal(
@@ -1196,7 +1200,7 @@ public static class RoundResolver
         IReadOnlyCollection<string>? tags = null, int reactionDodge = 0)
     {
         bool hit = false, isCrit = false, finishing = false;
-        int amount = 0, moveBonus = 0, conditionDamage = 0, channelingDamage = 0;
+        int amount = 0, moveBonus = 0, conditionDamage = 0, channelingDamage = 0, ambushDamage = 0;
         AttackRoll? roll = null;
         DamageShares traits = default;
         if (wasted == WastedReason.None)
@@ -1215,11 +1219,15 @@ public static class RoundResolver
                 AttackerTraits = round.TraitsFor(attackerId),
                 TargetTraits = round.TraitsFor(targetId),
             };
-            (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage, traits) = ComputeAttack(
-                round.Combatants[attackerId], round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
+            // From hiding (SPRINT_3C H6): +2 to hit, plus the attacker's ambush hooks (SPRINT_H2_1 T8: Ambusher).
+            var attacker = round.Combatants[attackerId];
+            bool ambush = round.HiddenFrom(targetId, attackerId);
+            (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage, traits, ambushDamage) = ComputeAttack(
+                attacker, round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
                 mods, rollDamage: !finishing, cellsMoved, reactionDodge,
                 heightAccuracy: round.HeightAccuracy(attackerId, targetId), // where each stands now (M21 #6)
-                ambushAccuracy: round.HiddenFrom(targetId, attackerId) ? RulesConfig.AmbushAccuracy : 0); // from hiding (H6)
+                ambushAccuracy: ambush ? RulesConfig.AmbushAccuracy + attacker.Profile.AmbushAccuracyBonus : 0,
+                ambushDamage: ambush ? attacker.Profile.AmbushDamageBonus : 0);
             if (hit && !finishing)
                 hpDeltas[targetId] = hpDeltas.GetValueOrDefault(targetId, 0) - amount;
         }
@@ -1228,6 +1236,7 @@ public static class RoundResolver
             ChannelingDamage = channelingDamage,
             TraitDamage = traits.Amount,
             TraitDamageName = traits.Name,
+            AmbushDamage = ambushDamage,
         };
     }
 
@@ -1257,11 +1266,12 @@ public static class RoundResolver
     /// <returns>Roll is null for an attack that can't miss (<see cref="AttackKind.None"/>). MoveBonus is
     /// the part of the damage from <see cref="DamageSpec.BonusIfMoved"/>, before the multiplier.
     /// ConditionDamage is how much conditions changed the damage, signed (SPRINT_3B4 C4); ChannelingDamage how much
-    /// Channeling did (the attacker's damage dealt and the target's damage taken).</returns>
-    private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage, DamageShares Traits) ComputeAttack(
+    /// Channeling did (the attacker's damage dealt and the target's damage taken). AmbushDamage is the extra damage for
+    /// attacking from hiding (SPRINT_H2_1 T8), times the multiplier.</returns>
+    private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage, DamageShares Traits, int AmbushDamage) ComputeAttack(
         CombatantState attacker, CombatantState target, AttackKind kind, DamageSpec spec, int accuracyBonus,
         IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0,
-        int heightAccuracy = 0, int ambushAccuracy = 0)
+        int heightAccuracy = 0, int ambushAccuracy = 0, int ambushDamage = 0)
     {
         AttackRoll? roll = null;
         if (kind != AttackKind.None)
@@ -1292,10 +1302,10 @@ public static class RoundResolver
                 AmbushAccuracy = ambushAccuracy,
             };
             if (roll.Total < roll.TargetDodge)
-                return (false, 0, false, roll, 0, 0, 0, default);
+                return (false, 0, false, roll, 0, 0, 0, default, 0);
         }
         if (!rollDamage)
-            return (true, 0, false, roll, 0, 0, 0, default); // a finishing blow: the hit is what counts, conditions don't matter
+            return (true, 0, false, roll, 0, 0, 0, default, 0); // a finishing blow: the hit is what counts, conditions don't matter
 
         int baseDamage = dice.Roll((spec.Die ?? attacker.Profile.BaseDamage).Sides);
         int statModifier = 0;                                // stats (deferred)
@@ -1305,8 +1315,9 @@ public static class RoundResolver
         int conditionModifier = ConditionMath.DamageDealtBonus(conditions.Attacker, kind);            // attacker's conditions (3B.4)
         int channelingModifier = ConditionMath.DamageDealtBonus(conditions.AttackerChanneling, kind); // attacker Channeling (3M.5)
         int traitModifier = ConditionMath.DamageDealtBonus(conditions.AttackerTraits, kind);           // attacker's traits (H2.1)
+        int ambushModifier = ambushDamage;                                                            // from hiding (H2.1 T8)
         int totalDamage = (baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier + channelingModifier
-                           + traitModifier) * spec.Multiplier;
+                           + traitModifier + ambushModifier) * spec.Multiplier;
 
         bool isCrit = false;                                 // crit system (3B+)
         if (isCrit) totalDamage *= 2;
@@ -1330,7 +1341,8 @@ public static class RoundResolver
             conditions.AttackerTraits.Where(c => ConditionMath.DamageDealtBonus([c], kind) != 0)
                 .Concat(conditions.TargetTraits.Where(c => c.Definition.Modifiers.DamageTaken is { } t && t.AppliesTo(conditions.SourceTags)))));
 
-        return (true, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage - traitDamage, channelingDamage, traits);
+        return (true, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage - traitDamage, channelingDamage, traits,
+            ambushModifier * spec.Multiplier);
     }
 
     // ----- Phase 3: Effects -----
@@ -1705,7 +1717,7 @@ public static class RoundResolver
     {
         if (ability.Channeled is not { } block || round.ChannelingCell(casterId) is not { } cell) return false;
         if (block.Aspect is { } aspect && cell.AspectPower(aspect) is null) return false;
-        return Channeling.PowerFor(cell, ability) >= block.MinPower;
+        return Channeling.PowerFor(cell, ability, round.Combatants[casterId].Profile) >= block.MinPower;
     }
 
     private static PlannedAction? ActionAt(IReadOnlyList<PlannedAction> queue, int tick) =>
@@ -1907,7 +1919,7 @@ public static class RoundResolver
 
         /// <summary>The power Channeling gives this combatant's action right now (0 off a ley cell), for <paramref name="ability"/> (aspects).</summary>
         public int ActionPower(string id, AbilityDefinition? ability) =>
-            ChannelingCell(id) is { } cell ? Channeling.PowerFor(cell, ability) : 0;
+            ChannelingCell(id) is { } cell ? Channeling.PowerFor(cell, ability, Combatants[id].Profile) : 0;
 
         /// <summary>
         /// The derived Channeling condition on a combatant right now (empty off a ley cell or without affinities): at the

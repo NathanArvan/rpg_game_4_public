@@ -1,0 +1,21 @@
+{
+  // H2.1 PR 2b (SPRINT_H2_1 T6): Field Medic makes Stabilize cost 1 AP (an "apCosts" override). With 4 AP, three Defends and a
+  // Stabilize fit for the Medic (3 + 1); the Knight's 2-AP Stabilize doesn't (3 + 2), so the resolver cuts it and its Archer
+  // keeps bleeding out.
+  "description": "Traits: Field Medic's 1-AP Stabilize fits a full queue; a 2-AP one is cut",
+  "combatants": [
+    { "id": "Archer1", "side": "party", "hp": 0, "downs": true, "status": "downed", "bleedout": 2, "at": [2, 5] },
+    { "id": "Medic",   "side": "party", "downs": true, "at": [2, 6], "apCosts": { "stabilize": 1 } },
+    { "id": "Archer2", "side": "party", "hp": 0, "downs": true, "status": "downed", "bleedout": 2, "at": [8, 5] },
+    { "id": "Knight",  "side": "party", "downs": true, "at": [8, 6] }
+  ],
+  "plans": {
+    "Medic":  ["defend", "defend", "defend", "stabilize Archer1"],
+    "Knight": ["defend", "defend", "defend", "stabilize Archer2"]
+  },
+  "expect": {
+    "ticks": 4,
+    "status": { "Archer1": "stable", "Archer2": "downed" },
+    "bleedout": { "Archer1": 0, "Archer2": 1 }
+  }
+}

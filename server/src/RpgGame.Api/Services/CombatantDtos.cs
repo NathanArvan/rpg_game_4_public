@@ -77,8 +77,14 @@ internal static class CombatantDtos
         CombatProfileMapping.Perception(c.Profile),
         Position: position is { } p ? new PositionDto(p.X, p.Y) : null,
         IsHidden: hidden,
-        Traits: Traits(c.Profile));
+        Traits: Traits(c.Profile),
+        ApCosts: ApCosts(c.Profile),
+        ChannelingPowerBonus: c.Profile?.ChannelingPowerBonus ?? 0);
     }
+
+    /// <summary>The trait hook's AP costs by wire type (SPRINT_H2_1 T6), or null when it has none.</summary>
+    public static Dictionary<string, int>? ApCosts(CombatProfileValues? profile) =>
+        profile?.ApCosts is { Count: > 0 } costs ? costs.ToDictionary(c => c.Type, c => c.Ap) : null;
 
     /// <summary>The combatant's class traits (H2.1, SPRINT_H2_1 T4), for tooltips; none on profile combatants and older rows.</summary>
     public static List<TraitDto> Traits(CombatProfileValues? profile) =>

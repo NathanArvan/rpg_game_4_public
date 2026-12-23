@@ -272,7 +272,24 @@ internal static class CombatProfileMapping
             Perception = Perception(v),
             Affinities = v?.LeyAffinities?.Select(AffinityMapping.ToRules).ToList() ?? [],
             AlwaysOn = AlwaysOn(v),
+            ApCostOverrides = ApCostOverrides(v),
+            ChannelingPowerBonus = v?.ChannelingPowerBonus ?? 0,
+            AmbushAccuracyBonus = v?.AmbushAccuracyBonus ?? 0,
+            AmbushDamageBonus = v?.AmbushDamageBonus ?? 0,
         };
+
+    /// <summary>
+    /// The trait hook's AP costs (SPRINT_H2_1 T6), by rules action type. A stored type the engine doesn't know (or
+    /// "ability") is skipped: the catalog refuses them, so only a hand-edited row could hold one.
+    /// </summary>
+    public static IReadOnlyDictionary<ActionType, int> ApCostOverrides(CombatProfileValues? v)
+    {
+        var result = new Dictionary<ActionType, int>();
+        foreach (var c in v?.ApCosts ?? [])
+            if (Services.RulesWireMapping.ParseActionType(c.Type) is { } type && type != ActionType.Ability)
+                result[type] = c.Ap;
+        return result;
+    }
 
     /// <summary>
     /// The always-on traits (H2.1, SPRINT_H2_1 T3): stored traits with modifiers (profile-modifier traits are already in the
@@ -280,7 +297,10 @@ internal static class CombatProfileMapping
     /// </summary>
     public static IReadOnlyList<TraitModifier> AlwaysOn(CombatProfileValues? v) =>
         v?.Traits?.Where(t => t.Modifiers is not null)
-            .Select(t => new TraitModifier(t.Id, t.Name, ConditionMapping.ToRules(t.Modifiers!))).ToList() ?? [];
+            .Select(t => new TraitModifier(t.Id, t.Name, ConditionMapping.ToRules(t.Modifiers!), Gate(t.Gate))).ToList() ?? [];
+
+    /// <summary>A stored trait gate (SPRINT_H2_1 T3): "below_half_hp", else always.</summary>
+    public static TraitGate Gate(string? gate) => gate == TraitGates.BelowHalfHp ? TraitGate.BelowHalfHp : TraitGate.Always;
 
     /// <summary>Rows from before 3B.6 have no OpportunityAttacks: they make them.</summary>
     public static bool OpportunityAttacks(CombatProfileValues? v) => v?.OpportunityAttacks ?? true;

@@ -10,6 +10,7 @@ import { GameHubService } from '../../../core/services/game-hub.service';
 import { PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import {
   DEFAULT_AP_COSTS, apSpent, canAfford, canAffordEntry, entry, isPrepared, queuedPrepared, skipsRoundReason,
+  costsFor,
 } from '../../../state/encounter/plan-queue';
 import { AbilityBarComponent } from '../ability-bar/ability-bar.component';
 
@@ -66,7 +67,7 @@ export class GmEnemyPlannerComponent {
   }
 
   apLabel(enemy: Combatant): string {
-    return `${apSpent(this.getPlan(enemy.id) ?? [], this.apCosts, enemy.abilities)}/${enemy.maxAp} AP`;
+    return `${apSpent(this.getPlan(enemy.id) ?? [], costsFor(enemy, this.apCosts), enemy.abilities)}/${enemy.maxAp} AP`;
   }
 
   planSummary(action: PlannedActionEntry): string {
@@ -102,7 +103,7 @@ export class GmEnemyPlannerComponent {
       const queue = this.getPlan(enemy.id) ?? [];
       const action = entry('ability', { abilityId });
       if (skipsRoundReason(enemy) || queuedPrepared(queue, enemy.abilities)) return;
-      if (!canAffordEntry(queue, action, enemy.maxAp, this.apCosts, enemy.abilities)) return;
+      if (!canAffordEntry(queue, action, enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities)) return;
       const next = [...queue, action];
       this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
       this.hub.planEnemyAction(this.joinCode, enemy.id, { actions: next });
@@ -122,7 +123,7 @@ export class GmEnemyPlannerComponent {
   onDefend(enemy: Combatant): void {
     const queue = this.getPlan(enemy.id) ?? [];
     if (skipsRoundReason(enemy) || queuedPrepared(queue, enemy.abilities)) return;
-    if (!canAfford(queue, 'defend', enemy.maxAp, this.apCosts, enemy.abilities)) return;
+    if (!canAfford(queue, 'defend', enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities)) return;
     const next = [...queue, entry('defend')];
     this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
     this.hub.planEnemyAction(this.joinCode, enemy.id, { actions: next });

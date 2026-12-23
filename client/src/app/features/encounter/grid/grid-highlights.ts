@@ -3,6 +3,7 @@ import { Combatant } from '../../../state/encounter/encounter.model';
 import {
   abilityCellError, abilityTakesCell, abilityTakesTargets, blockOf, canAfford, canTargetWithAbility, chebyshev,
   estimateMoveToTarget, isMoveType, MELEE_REACH, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
+  costsFor,
 } from '../../../state/encounter/plan-queue';
 import { Position } from '../../../state/map/map.state.model';
 import { BattleGrid, gridFor, hasHeights, hasSightBlockers, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
@@ -281,7 +282,7 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
     const blocked = skipsRoundReason(combatant) || blockOf(combatant.blocks, 'move') // Stunned / Rooted (3B.4)
       || queuedPrepared(queue, combatant.abilities); // nothing follows a prepared reaction (3B.6)
     if (!blocked && positions[combatant.id]
-        && canAfford(queue, moveType, combatant.maxAp, input.apCosts, combatant.abilities)) {
+        && canAfford(queue, moveType, combatant.maxAp, costsFor(combatant, input.apCosts), combatant.abilities)) {
       const { position, cells } = walk(combatant, queue);
       const from = position!;
       // Reachable cells within the movement left, by path (SPRINT_3M M10), routed from planning positions (M8).

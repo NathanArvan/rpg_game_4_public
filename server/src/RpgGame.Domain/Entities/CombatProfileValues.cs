@@ -62,6 +62,21 @@ public class CombatProfileValues
     /// </summary>
     public List<TraitValues>? Traits { get; set; }
 
+    // Trait hooks (H2.1, SPRINT_H2_1 T5): set by class traits (Field Medic, Ley-Touched, Ambusher), null when unused, like
+    // OpportunityAttacks. A monster profile or an item could set them too.
+
+    /// <summary>Basic actions that cost this combatant a different AP (T6: Field Medic's Stabilize, Relentless' Disengage). Null = none.</summary>
+    public List<ApCostValues>? ApCosts { get; set; }
+
+    /// <summary>Added to the power of a ley cell it Channels, at most 4 (T7: Ley-Touched). Null = 0.</summary>
+    public int? ChannelingPowerBonus { get; set; }
+
+    /// <summary>Extra accuracy attacking from hiding, on top of the ambush's own +2 (T8: Ambusher). Null = 0.</summary>
+    public int? AmbushAccuracyBonus { get; set; }
+
+    /// <summary>Extra damage attacking from hiding (T8: Ambusher). Null = 0.</summary>
+    public int? AmbushDamageBonus { get; set; }
+
     /// <summary>A deep copy (each combatant row needs its own instance). Copies every field, so keep it in step with them.</summary>
     public CombatProfileValues Copy() => new()
     {
@@ -83,5 +98,9 @@ public class CombatProfileValues
         VisionRange = VisionRange,
         Perception = Perception,
         Traits = Traits?.Select(t => t.Copy()).ToList(),
+        ApCosts = ApCosts?.Select(c => c.Copy()).ToList(),
+        ChannelingPowerBonus = ChannelingPowerBonus,
+        AmbushAccuracyBonus = AmbushAccuracyBonus,
+        AmbushDamageBonus = AmbushDamageBonus,
     };
 }

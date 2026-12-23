@@ -49,6 +49,9 @@ public record IntelDto(
 /// off the map.</param>
 /// <param name="IsHidden">Hidden from its enemies (3C PR 4). Only its own side and the GM are ever sent a Hidden combatant.</param>
 /// <param name="Traits">Class traits (H2.1, SPRINT_H2_1 T4); empty for profile combatants.</param>
+/// <param name="ApCosts">This combatant's own AP costs, by wire type, only where they differ from the phase's
+/// <c>apCosts</c> (a trait hook, SPRINT_H2_1 T6: Field Medic's <c>stabilize</c> 1); the client merges them over it. Null = none.</param>
+/// <param name="ChannelingPowerBonus">Added to a ley cell's power while it Channels, at most 4 (SPRINT_H2_1 T7: Ley-Touched).</param>
 public record PlanningCombatantDto(
     string Id,
     string UserId,
@@ -76,4 +79,6 @@ public record PlanningCombatantDto(
     int Perception = 0,
     PositionDto? Position = null,
     bool IsHidden = false,
-    IReadOnlyList<TraitDto>? Traits = null);
+    IReadOnlyList<TraitDto>? Traits = null,
+    Dictionary<string, int>? ApCosts = null,
+    int ChannelingPowerBonus = 0);

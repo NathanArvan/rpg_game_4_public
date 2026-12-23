@@ -2,6 +2,7 @@ using RpgGame.Api.Classes;
 using RpgGame.Api.CombatProfiles;
 using RpgGame.Api.Progression;
 using RpgGame.Domain.Entities;
+using RpgGame.Rules;
 
 namespace RpgGame.Api.Tests;
 
@@ -88,8 +89,10 @@ public class CharacterBuildTests
         Assert.Equal("58 5 9 5/-2 10 d8 5 6/0 resist 0", Row(v));
         Assert.Equal(["power_strike_2", "charge", "brace", "cleave_2", "sunder", "rampage"], v.Abilities!.Select(a => a.Id));
         Assert.Equal(["bloodlust", "executioner"], v.Traits!.Select(t => t.Id));
-        // Bloodlust waits for its hook (PR 2b): listed, but only Executioner's stand-in is always on.
-        Assert.Equal(["executioner"], CombatProfileMapping.ToRules(v, "player").AlwaysOn.Select(t => t.Id));
+        // Bloodlust is always on behind its below-half-HP gate (PR 2b); Executioner's stand-in always.
+        var alwaysOn = CombatProfileMapping.ToRules(v, "player").AlwaysOn;
+        Assert.Equal([("bloodlust", TraitGate.BelowHalfHp), ("executioner", TraitGate.Always)], alwaysOn.Select(t => (t.Id, t.Gate)));
+        Assert.Null(v.ApCosts); // Relentless (the level-8 alternative) wasn't picked
     }
 
     [Fact]
@@ -100,12 +103,17 @@ public class CharacterBuildTests
             [2] = "parry", [4] = "trait:light_footed", [6] = "trait:slippery", [8] = "shadowstep", [10] = "vanish_2",
         });
 
-        // HP 14 + 2 × 9; +1 move, +1 dodge at 5, Light-Footed +1 move; +1 dodge at 8, Slippery +1 dodge.
-        Assert.Equal("32 9 14 5/1 16 d4 5 8/3 resist 0", Row(v));
+        // HP 14 + 2 × 9; +1 move, +1 dodge at 5, Light-Footed +1 move; +1 dodge at 8. Slippery is a hook: Disengage 1 AP.
+        Assert.Equal("32 9 14 5/1 15 d4 5 8/3 resist 0", Row(v));
         // Shadowstep takes Dash's slot (gained at 3), Vanish II takes Vanish's.
         Assert.Equal(["hide", "envenom", "parry", "shadowstep", "vanish_2"], v.Abilities!.Select(a => a.Id));
         Assert.Equal(["ambusher", "light_footed", "slippery"], v.Traits!.Select(t => t.Id));
-        Assert.Empty(CombatProfileMapping.ToRules(v, "player").AlwaysOn);
+        var rules = CombatProfileMapping.ToRules(v, "player");
+        Assert.Empty(rules.AlwaysOn);
+        // Hooks (SPRINT_H2_1 T5): Ambusher's +2 / +2 from hiding, Slippery's 1-AP Disengage.
+        Assert.Equal((2, 2), (rules.AmbushAccuracyBonus, rules.AmbushDamageBonus));
+        Assert.Equal(1, RulesConfig.Default.ApCost(ActionType.Disengage, rules));
+        Assert.Equal(["disengage:1"], v.ApCosts!.Select(c => $"{c.Type}:{c.Ap}"));
     }
 
     [Fact]
@@ -120,6 +128,7 @@ public class CharacterBuildTests
         Assert.Equal("43 5 10 3/0 13 d4 5 8/1 resist 0", Row(v));
         Assert.Equal(["mend_2", "haste", "entangle", "ward", "mass_mend", "miracle"], v.Abilities!.Select(a => a.Id));
         Assert.Equal(["field_medic", "lifeline"], v.Traits!.Select(t => t.Id));
+        Assert.Equal(1, RulesConfig.Default.ApCost(ActionType.Stabilize, CombatProfileMapping.ToRules(v, "player"))); // Field Medic
         Assert.Equal(["mender", "warden"], v.LeyAffinities!.Select(a => a.Id));
     }
 
@@ -135,6 +144,8 @@ public class CharacterBuildTests
         Assert.Equal("30 5 10 -1/5 12 d4 5 8/0 resist 0", Row(v));
         Assert.Equal(["firebolt", "sap", "stoneskin", "ley_burst", "arc_2", "hex_2"], v.Abilities!.Select(a => a.Id));
         Assert.Equal(["ley_touched", "focus"], v.Traits!.Select(t => t.Id));
+        Assert.Equal(1, v.ChannelingPowerBonus); // Ley-Touched
+        Assert.Equal(1, CombatProfileMapping.ToRules(v, "player").ChannelingPowerBonus);
     }
 
     [Fact]
@@ -281,5 +292,16 @@ public class CharacterBuildTests
                         Assert.InRange(v.VisionRange ?? 0, CombatProfileCatalog.MinVision, RpgGame.Rules.RulesConfig.MaxVisionRange);
                     }
             }
+    }
+
+    [Fact]
+    public void Hooks_FromSeveralTraits_TakeTheLowestCost_AndAddBonuses()
+    {
+        // Level-1 hooks alone: none of the four signature classes sets a value it doesn't own.
+        Assert.Null(Build("vanguard", 1).ApCosts);
+        Assert.Equal(["stabilize:1"], Build("mystic", 1).ApCosts!.Select(c => $"{c.Type}:{c.Ap}"));
+        Assert.Equal((2, 2, null), (Build("rogue", 1).AmbushAccuracyBonus, Build("rogue", 1).AmbushDamageBonus, Build("rogue", 1).ChannelingPowerBonus));
+        Assert.Equal(1, Build("arcanist", 1).ChannelingPowerBonus);
+        Assert.Null(Build("arcanist", 1).AmbushAccuracyBonus);
     }
 }

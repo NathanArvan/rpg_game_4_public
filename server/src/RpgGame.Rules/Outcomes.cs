@@ -415,6 +415,12 @@ public sealed record AttackOutcome(
 
     /// <summary>Who to credit <see cref="TraitDamage"/> to: the trait's name, or "traits" for several. Null when it's 0.</summary>
     public string? TraitDamageName { get; init; }
+
+    /// <summary>
+    /// Extra damage for attacking from hiding (SPRINT_H2_1 T8: the attacker's <see cref="CombatProfile.AmbushDamageBonus"/>),
+    /// part of <see cref="Damage"/> before the target's damage taken. 0 when not from hiding.
+    /// </summary>
+    public int AmbushDamage { get; init; }
 }
 
 /// <summary>One heal on one target (3B.3), resolved in the Attacks phase with the tick's damage.</summary>

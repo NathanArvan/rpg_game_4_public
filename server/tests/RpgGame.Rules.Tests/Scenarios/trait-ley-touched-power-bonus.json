@@ -1,0 +1,18 @@
+{
+  // H2.1 PR 2b (SPRINT_H2_1 T7): Ley-Touched adds +1 to the power of a ley cell its owner Channels. On the power-3 heart a
+  // Ravager hits for +4 (power 4, the max); off a ley cell the bonus does nothing.
+  "description": "Traits: Ley-Touched, power 3 → 4 on a ley point, nothing off one",
+  "leyPoints": [ { "id": "heart", "shape": "point", "at": [5, 5], "power": 3 } ],
+  "combatants": [
+    { "id": "OnHeart",  "side": "party", "at": [5, 5], "leyAffinities": ["ravager"], "channelingPowerBonus": 1 },
+    { "id": "OffHeart", "side": "party", "at": [9, 9], "leyAffinities": ["ravager"], "channelingPowerBonus": 1 },
+    { "id": "G1", "side": "enemy", "at": [6, 5] },
+    { "id": "G2", "side": "enemy", "at": [10, 9] }
+  ],
+  "plans": { "OnHeart": ["melee G1"], "OffHeart": ["melee G2"] },
+  "dice": [14, 5, 14, 5],
+  "expect": {
+    "hp": { "G1": 11, "G2": 15 },
+    "events": [ "t1 OnHeart melee G1: hit 9 (+4 channeling)", "t1 OffHeart melee G2: hit 5" ]
+  }
+}

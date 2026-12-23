@@ -2,7 +2,7 @@
 
 > **Purpose:** Implementation guide for slice H2.1. Hand this to Claude Code alongside `CLAUDE.md`. The design is locked in `docs/design/CLASSES_AND_PROGRESSION.md` (CP1–CP17); this doc turns it into PRs, settles the implementation details the design left open, and lists contracts and tests. For the high-level plan see `ROADMAP_STRATEGIC.md` (Slice H2.1, Horizon 2 decisions Q1–Q27). Related: `ITEMS.md` (H2.3 re-splits class bases around kits, IT10), `WORLD_MAP.md` (party, rest and wipe rules this slice prepares for), `ENEMY_AI.md` (how class content reaches the AI, CP17 / EA table).
 >
-> **Status:** ✅ **Locked 2026-12-23**, ready for PR 1. Drafted 2026-12-22; the eight decisions with a real alternative (K6 content split, Mass Mend II, T6's Disengage traits, P1 HP storage, P5 abandon, P6 stopgap rest, PR 4 grouping, H2.2 ordering) were chosen explicitly, each as recommended ([Resolved questions](#resolved-questions-2026-12-23)); the rest were accepted as written. Note any change made during implementation here, as the earlier sprint docs did.
+> **Status:** ✅ **Locked 2026-12-23**; PRs 1, 2 and 2b done. Drafted 2026-12-22; the eight decisions with a real alternative (K6 content split, Mass Mend II, T6's Disengage traits, P1 HP storage, P5 abandon, P6 stopgap rest, PR 4 grouping, H2.2 ordering) were chosen explicitly, each as recommended ([Resolved questions](#resolved-questions-2026-12-23)); the rest were accepted as written. Note any change made during implementation here, as the earlier sprint docs did.
 >
 > **Goal:** A character is a **class at a level** instead of a combat profile preset. Six classes, each different from its first battle, can be tried in one click from Quick Battle. Characters created in the character screen are built from their class, carry their HP and injuries from one battle to the next, and their battle result is written **exactly once**, whatever races between the timer, lock-ins and retries. A player who refreshes the page or drops their connection gets back into the battle at planning. Production Redis survives a restart.
 
@@ -414,3 +414,54 @@ Branch `feat/h2.1-class-content`: the Reaver, Rogue, Mystic and Arcanist, their 
   - **Class: Vanguard** replaces the Classes test.
   - **Class: Rogue:** "Rogue 1" starts Hidden, and Ambusher's tooltip says "(Coming soon.)".
 - Balance (A3): each preset was started and played for one round. Tuning by hand in Quick Battle is still to do.
+
+## What changed in PR 2b
+
+Branch `feat/h2.1-trait-hooks`: the four signature trait hooks (T5–T8), plus Relentless and Slippery's real effect (T6).
+
+**Built as planned**
+- **Hooks are profile values (T5).** `CombatProfile` gains `ApCostOverrides` (action type → AP), `ChannelingPowerBonus`, `AmbushAccuracyBonus` and `AmbushDamageBonus`. Each defaults to a value that changes nothing, and the engine never sees a trait name.
+  - `RulesConfig.ApCost(type, profile)` is the only place the overrides are read. `PlanValidator`, the resolver's AP cut and `EnemyAi` (Disengage and the walk's AP) all go through it.
+  - `Channeling.PowerFor(cell, ability, profile)` / `WithBonus` add the bonus only while Channeling (power 1+), capped at 4. It covers affinities, aspect-tagged abilities, `channeled` effects, cooldown cuts and budgets (`WithBudget`).
+  - The ambush adds `AmbushAccuracyBonus` to `AttackRoll.AmbushAccuracy` ("(+4 ambush)"). The new `AttackOutcome.AmbushDamage` goes into the damage before the multiplier and damage taken, and the feed shows it after the damage: "(+2 ambush)".
+  - `TraitGate.BelowHalfHp` (HP × 2 < max HP) is read by `Traits.Conditions`.
+- **Traits:** `traits.json` gains `gate` (with `modifiers`) and `hook` (kind 3: `apCosts`, `channelingPowerBonus`, `ambushAccuracy`, `ambushDamage`). `TraitCatalog` validates both:
+  - `apCosts` keys must be basic wire types, never `ability`, from 0 to 10 AP.
+  - The bonuses have ranges, and a hook must set something.
+  - A hook can't be a `standIn`, and `gate` is only allowed with `modifiers`.
+- **The six traits:**
+  - Bloodlust: kind 2, +2 melee damage, gate `below_half_hp`.
+  - Ambusher: hook, +2 / +2.
+  - Field Medic: hook, `stabilize` 1.
+  - Ley-Touched: hook, +1.
+  - Relentless and Slippery: hook, `disengage` 1. Their stand-ins (+1 move, +1 Dodge) are gone.
+  - No shipped trait is `comingSoon` any more. The shape stays for later hooks.
+- **`CharacterBuild`** folds hooks into the snapshot: AP costs take the lowest per type, bonuses add up, and nothing is stored when unused. `CombatProfileValues` gains `ApCosts` (a list of `{ type, ap }`, since EF's owned JSON has no dictionary), `ChannelingPowerBonus`, `AmbushAccuracyBonus` and `AmbushDamageBonus`. Migration `AddTraitHooks` changes the model snapshot only.
+- **Wire:**
+  - `PlanningCombatantDto.apCosts` holds only the overrides; the client merges it over the phase's table with `plan-queue.ts` `costsFor`, everywhere a combatant's AP is checked (grid, action bar, ability bar, GM planner, highlights).
+  - `PlanningCombatantDto.channelingPowerBonus` goes into every `rules/channeling-preview.ts` function: `powerFor`, `withBonus`, the action bar line, budget notes, the playback chip and cell tooltips.
+  - `AttackResult.ambushDamage` is named on the centre card ("+ 2 ambush") and in the round timeline's details.
+  - The Disengage toggle and the Stabilize hint show the character's own cost.
+
+**Different from the plan**
+- **The fog filter** blanks `ambushDamage` along with the other bonuses when the attacker is unseen or the target is in the fog, as it does `traitDamage`.
+- **E2E:** the Class: Rogue test now checks Ambusher's real description (no "(Coming soon.)"). There's no "(+2 ambush)" check in the browser. It's pinned by the scenarios and by a `ResolutionServiceTests` feed-line test ("Wren strikes Goblin (+4 ambush) for 5 damage (+2 ambush) (HP: 20 → 15)"). A seeded-dice ambush would need a preset whose first round reliably opens with an adjacent Hidden attacker.
+- **Goldens:** Rogue 10's Dodge is 15 (Slippery no longer adds +1). Reaver 10's always-on traits are Bloodlust (gated) and Executioner.
+
+**Tests**
+- Rules scenarios:
+  - `trait-bloodlust-below-half-hp`: 9/20 HP gets +2, 10/20 gets nothing.
+  - `trait-ambusher-from-hiding` / `-not-hidden`.
+  - `trait-field-medic-stabilize-1-ap`.
+  - `trait-relentless-disengage-1-ap`.
+  - `trait-ley-touched-power-bonus`: +4 on the heart, nothing off it.
+- Rules unit tests:
+  - `LeyFieldTests`: the bonus is capped at 4 and raises the budgets.
+  - `TraitTests`: the gate, and an override changes only its own action type.
+- Shared `contracts/plan-validation-cases.json`: three rows (a case's `apCosts`) for a 1-AP Stabilize, a 1-AP Disengage, and an override that leaves other actions alone.
+- Api tests:
+  - `TraitCatalogTests`: the hook and gate validation messages, and the shipped hooks.
+  - `CharacterBuildTests`: the goldens, plus hook values per class.
+  - `CombatantDtosTests`: planning rows.
+  - The Ambusher feed line.
+- Client specs: `costsFor`, `withBonus` and the previews, the ambush damage part, and planning rows in `EncounterState`.

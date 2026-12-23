@@ -181,7 +181,14 @@ public partial class ScenarioTests
                     : throw new InvalidDataException($"{file}: combatant {c.Id} lists ley affinity '{id}', which is neither in 'affinities' nor in Scenarios/library/affinities.json")).ToList(),
                 AlwaysOn = (c.Traits ?? []).Select((t, i) => new TraitModifier(
                     t.Id ?? $"trait{i + 1}", t.Name ?? t.Id ?? $"Trait {i + 1}",
-                    ToModifiers(t.Modifiers ?? new ModifiersDto(), $"{file}: combatant {c.Id} trait {i + 1}"))).ToList(),
+                    ToModifiers(t.Modifiers ?? new ModifiersDto(), $"{file}: combatant {c.Id} trait {i + 1}"),
+                    ParseGate(t.Gate, $"{file}: combatant {c.Id} trait {i + 1} 'gate'"))).ToList(),
+                // Trait hooks (SPRINT_H2_1 T5)
+                ApCostOverrides = (c.ApCosts ?? []).ToDictionary(
+                    kv => ParseActionType(kv.Key, $"{file}: combatant {c.Id} 'apCosts'"), kv => kv.Value),
+                ChannelingPowerBonus = c.ChannelingPowerBonus ?? 0,
+                AmbushAccuracyBonus = c.AmbushAccuracyBonus ?? 0,
+                AmbushDamageBonus = c.AmbushDamageBonus ?? 0,
             };
             // "status" sets a starting status (3B.5); the older "defeated": true means dead.
             var status = c.Status is { } st ? ParseStatus(st, $"{file}: combatant {c.Id} 'status'")
@@ -721,6 +728,26 @@ public partial class ScenarioTests
         return log;
     }
 
+    private static TraitGate ParseGate(string? gate, string where) => gate switch
+    {
+        null or "always" => TraitGate.Always,
+        "below_half_hp" => TraitGate.BelowHalfHp,
+        _ => throw new InvalidDataException($"{where}: '{gate}' isn't a gate (always, below_half_hp)"),
+    };
+
+    /// <summary>A basic action type by its plan word ("stabilize", "disengage", …), for 'apCosts'.</summary>
+    private static ActionType ParseActionType(string type, string where) => type switch
+    {
+        "move" => ActionType.Move,
+        "disengage" => ActionType.Disengage,
+        "melee" => ActionType.MeleeAttack,
+        "ranged" => ActionType.RangedAttack,
+        "defend" => ActionType.Defend,
+        "stabilize" => ActionType.Stabilize,
+        "call_out" => ActionType.CallOut,
+        _ => throw new InvalidDataException($"{where}: '{type}' isn't a basic action (move, disengage, melee, ranged, defend, stabilize, call_out)"),
+    };
+
     private static string AttackResult(AttackOutcome a)
     {
         var result = a.Wasted ? $"wasted {Snake(a.WastedReason)}"
@@ -742,6 +769,8 @@ public partial class ScenarioTests
             result += $" (+{roll.HeightAccuracy} high ground)"; // on a hit or a miss: it's part of the roll (SPRINT_3M M22)
         if (a.Roll is { AmbushAccuracy: > 0 } ambush)
             result += $" (+{ambush.AmbushAccuracy} ambush)"; // SPRINT_3C H6
+        if (a.Hit && a.AmbushDamage != 0)
+            result += $" (+{a.AmbushDamage} ambush damage)"; // SPRINT_H2_1 T8
         return result;
     }
 
@@ -1003,6 +1032,14 @@ public partial class ScenarioTests
         public List<string>? LeyAffinities { get; set; }
         /// <summary>Always-on trait modifiers (H2.1, SPRINT_H2_1 T3): <c>{ "name": "Last Stand", "modifiers": { … } }</c>.</summary>
         public List<TraitDto>? Traits { get; set; }
+        /// <summary>Trait hook (SPRINT_H2_1 T6): AP costs of basic actions for this combatant, <c>{ "stabilize": 1 }</c>.</summary>
+        public Dictionary<string, int>? ApCosts { get; set; }
+        /// <summary>Trait hook (T7): added to the power of a ley cell it Channels, at most 4.</summary>
+        public int? ChannelingPowerBonus { get; set; }
+        /// <summary>Trait hook (T8): extra accuracy attacking from hiding.</summary>
+        public int? AmbushAccuracyBonus { get; set; }
+        /// <summary>Trait hook (T8): extra damage attacking from hiding.</summary>
+        public int? AmbushDamageBonus { get; set; }
     }
 
     private sealed class TraitDto
@@ -1010,6 +1047,8 @@ public partial class ScenarioTests
         public string? Id { get; set; }
         public string? Name { get; set; }
         public ModifiersDto? Modifiers { get; set; }
+        /// <summary>"always" (default) or "below_half_hp" (SPRINT_H2_1 T3, Bloodlust).</summary>
+        public string? Gate { get; set; }
     }
 
     private sealed class ConfigDto
