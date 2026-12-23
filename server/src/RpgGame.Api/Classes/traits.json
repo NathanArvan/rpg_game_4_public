@@ -1,0 +1,60 @@
+{
+  // Class traits (H2.1, docs/roadmap/SPRINT_H2_1.md T1; docs/design/CLASSES_AND_PROGRESSION.md CP7). Classes list them by id,
+  // as level-1 traits, level gains or choice options ("trait:<id>"); a combatant's profile stores full copies.
+  //
+  //   id, name, description   description: the words the class picker and tooltips show
+  //   standIn          optional (default false): a later-level rule hook shipped as its bracketed stand-in (T2). Keep the
+  //                    real id and name; the description says what it does now and what it will do. Shown in dev builds only
+  //   Exactly one kind:
+  //   profile          kind 1, a profile modifier: added to the build's numbers once. Fields as in profiles.json: hp, move,
+  //                    speed, meleeAccuracy, rangedAccuracy, dodge, ap, visionRange, perception, conditionResist
+  //   profilePerLevel  kind 1, the same fields, added once per level gained (level − 1)
+  //   modifiers        kind 2, always on: the condition modifier vocabulary (conditions.json) limited to what an attack reads:
+  //                    accuracy, dodge, attackKind, damageDealt, damageTaken. Applied by the rules engine as a derived
+  //                    condition and named in the feed ("(-1 Last Stand)")
+  //   Rule hooks (kind 3, "hook") come in SPRINT_H2_1 PR 2b; world traits (kind 4) with the world map (H2.4).
+  "traits": [
+    // ----- Vanguard -----
+    {
+      "id": "steadfast", "name": "Steadfast",
+      "description": "+25 condition resist: shrugs off a harmful condition from an enemy one time in four.",
+      "profile": { "conditionResist": 25 }
+    },
+    {
+      "id": "unyielding", "name": "Unyielding",
+      "description": "+3 max HP per level gained so far.",
+      "profilePerLevel": { "hp": 3 }
+    },
+    {
+      "id": "sentinel", "name": "Sentinel", "standIn": true,
+      "description": "+1 melee accuracy. (Later: opportunity attacks deal +2 damage.)",
+      "profile": { "meleeAccuracy": 1 }
+    },
+    {
+      "id": "last_stand", "name": "Last Stand", "standIn": true,
+      "description": "Takes 1 less damage from every hit. (Later: adjacent allies bleed out one round slower.)",
+      "modifiers": { "damageTaken": { "flat": -1 } }
+    },
+    // ----- Ranger -----
+    {
+      "id": "keen_eyes", "name": "Keen Eyes",
+      "description": "+2 vision, +1 perception.",
+      "profile": { "visionRange": 2, "perception": 1 }
+    },
+    {
+      "id": "steady_aim", "name": "Steady Aim",
+      "description": "+1 ranged accuracy.",
+      "profile": { "rangedAccuracy": 1 }
+    },
+    {
+      "id": "far_sight", "name": "Far Sight",
+      "description": "+2 vision.",
+      "profile": { "visionRange": 2 }
+    },
+    {
+      "id": "deadeye", "name": "Deadeye", "standIn": true,
+      "description": "+1 ranged accuracy. (Later: +1 more to hit from high ground.)",
+      "profile": { "rangedAccuracy": 1 }
+    }
+  ]
+}

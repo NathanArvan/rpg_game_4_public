@@ -1,0 +1,16 @@
+{
+  // H2.1 PR 1 (docs/roadmap/SPRINT_H2_1.md K5, K6): party combatants built from a class at a level instead of a profile.
+  // "class" + optional "level" (default 1) + optional "choices" ({ "2": "dash", "4": "trait:steady_aim" }; default: each
+  // level's first option). Single-value overrides (hp, dodge, …) still apply on top of the build.
+  "id": "classes",
+  "name": "Classes",
+  "description": "A level-1 Vanguard and Ranger against three goblins: try the first two classes.",
+  "order": 17,
+  "combatants": [
+    { "name": "Bram",     "side": "party", "class": "vanguard", "level": 1, "at": [9, 3] },
+    { "name": "Kestrel",  "side": "party", "class": "ranger",   "level": 1, "at": [11, 2] },
+    { "name": "Goblin 1", "side": "enemy", "profile": "grunt", "at": [8, 14] },
+    { "name": "Goblin 2", "side": "enemy", "profile": "grunt", "at": [10, 14] },
+    { "name": "Goblin 3", "side": "enemy", "profile": "grunt", "at": [12, 14] }
+  ]
+}

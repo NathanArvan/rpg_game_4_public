@@ -328,6 +328,44 @@ test('Ambush: the Hidden goblins aren\'t on the party\'s screen (3C PR 4)', asyn
   await expect(tokenAt(page, 21, 11)).toHaveCount(0);
 });
 
+test('Classes: heroes built from a class show their class and level, with their traits in the tooltip (H2.1 PR 1)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Classes');
+
+  const kestrel = page.locator('app-encounter-tracker tr', { hasText: 'Kestrel' }).locator('.profile-name');
+  await expect(kestrel).toHaveText('Ranger 1');
+  await expect(kestrel).toHaveAttribute('title', /Keen Eyes: /);
+  const bram = page.locator('app-encounter-tracker tr', { hasText: 'Bram' }).locator('.profile-name');
+  await expect(bram).toHaveText('Vanguard 1');
+  await expect(bram).toHaveAttribute('title', /Steadfast: /);
+  // The class's level-1 abilities are on the action bar.
+  await expect(page.locator('.action-bar')).toContainText('Planning for Bram');
+  await expect(page.locator('.action-bar .ability-btn', { hasText: 'Shield Bash' })).toBeVisible();
+});
+
+test('Veterans: the level-7 Ranger walks in and Volleys three enemies (H2.1 PR 1)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Veterans');
+  await expect(page.locator('app-encounter-tracker tr', { hasText: 'Kestrel' }).locator('.profile-name')).toHaveText('Ranger 7');
+
+  // Kestrel (11,2): 7 movement at level 7 and 5 AP. Walk 7 south (1 AP), then Volley (4 AP, 3 targets within 8).
+  const actionBar = page.locator('.action-bar');
+  await tokenAt(page, 11, 2).click();
+  await expect(actionBar).toContainText('Planning for Kestrel');
+  await cell(page, 11, 9).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Move to (11, 9)');
+  const volley = actionBar.locator('.ability-btn', { hasText: 'Volley' });
+  await expect(volley).toContainText('4 AP');
+  await volley.click();
+  for (const [x, y] of [[7, 14], [13, 14], [10, 15]]) await tokenAt(page, x, y).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Volley');
+  await expect(actionBar.locator('.ap-budget')).toHaveText(/AP 5\/5/);
+
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expect(feedEntries(page).filter({ hasText: /Kestrel's Volley (hits|misses)/ }).first())
+    .toBeVisible({ timeout: ROUND_PLAYBACK_TIMEOUT });
+});
+
 test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Rescue');

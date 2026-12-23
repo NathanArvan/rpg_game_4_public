@@ -52,6 +52,7 @@ export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
     visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
     perception: c.perception ?? 0,
     isHidden: c.isHidden ?? false,
+    traits: c.traits ?? [],
   };
 }
 
@@ -198,6 +199,7 @@ export class EncounterState {
       visionRange: c.visionRange ?? DEFAULT_VISION_RANGE,
       perception: c.perception ?? 0,
       isHidden: c.isHidden ?? false,
+      traits: c.traits ?? [],
     }));
     ctx.patchState({ encounterId, combatants: mapped, active: true });
   }
@@ -350,6 +352,7 @@ export class EncounterState {
       visionRange: payload.monster.visionRange ?? DEFAULT_VISION_RANGE,
       perception: payload.monster.perception ?? 0,
       isHidden: payload.monster.isHidden ?? false,
+      traits: payload.monster.traits ?? [],
     };
     ctx.patchState({ combatants: [...state.combatants, monster] });
   }

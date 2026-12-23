@@ -256,6 +256,9 @@ public record MovementResult(
 /// <param name="ConditionDamage">How much conditions changed <paramref name="Damage"/>, signed: the attacker's damage dealt plus
 /// the target's damage taken (3B.4).</param>
 /// <param name="InterceptedFromId">The attack was meant for this combatant and an Intercept took it (3B.6 PR 3; null until then).</param>
+/// <param name="TraitDamage">How much always-on traits changed <paramref name="Damage"/>, signed: the attacker's damage dealt plus the
+/// target's damage taken (H2.1, SPRINT_H2_1 T4). Not in <paramref name="ConditionDamage"/> or <paramref name="ChannelingDamage"/>.</param>
+/// <param name="TraitDamageName">Who <paramref name="TraitDamage"/> is credited to: the trait's name, or "traits" for several; null when 0.</param>
 /// <remarks>
 /// In a fogged copy (3C PR 2) a side the viewer didn't see is null. An unseen attacker ("an unseen enemy") leaves its
 /// ability and bonuses out, and the roll keeps only the d20 and the total accuracy. An unseen target (a shot into the fog)
@@ -281,7 +284,9 @@ public record AttackResult(
     int MoveBonus = 0,
     int ConditionDamage = 0,
     string? InterceptedFromId = null,
-    int ChannelingDamage = 0);
+    int ChannelingDamage = 0,
+    int TraitDamage = 0,
+    string? TraitDamageName = null);
 
 /// <summary>The hit check: hit when D20 + Accuracy ≥ TargetDodge. Null on a wasted attack.</summary>
 /// <param name="Accuracy">Everything added to the d20, conditions included.</param>
@@ -291,6 +296,10 @@ public record AttackResult(
 /// <param name="ReactionDodge">The part of <paramref name="TargetDodge"/> from a prepared reaction such as Parry (3B.6 PR 3; 0 until then).</param>
 /// <param name="HeightAccuracy">The part of <paramref name="Accuracy"/> from attacking from higher ground (3M PR 6): 2 or 0.</param>
 /// <param name="AmbushAccuracy">The part of <paramref name="Accuracy"/> from attacking from hiding (3C PR 4): 2 or 0.</param>
+/// <param name="TraitAccuracy">The part of <paramref name="Accuracy"/> from the attacker's always-on traits (H2.1, SPRINT_H2_1 T4).</param>
+/// <param name="TraitDodge">The part of <paramref name="TargetDodge"/> from the target's always-on traits.</param>
+/// <param name="TraitAccuracyName">Who <paramref name="TraitAccuracy"/> is credited to: the trait's name, or "traits" for several; null when 0.</param>
+/// <param name="TraitDodgeName">Who <paramref name="TraitDodge"/> is credited to; null when 0.</param>
 public record AttackRollDto(
     int D20,
     int Accuracy,
@@ -301,7 +310,11 @@ public record AttackRollDto(
     int ChannelingAccuracy = 0,
     int ChannelingDodge = 0,
     int HeightAccuracy = 0,
-    int AmbushAccuracy = 0);
+    int AmbushAccuracy = 0,
+    int TraitAccuracy = 0,
+    int TraitDodge = 0,
+    string? TraitAccuracyName = null,
+    string? TraitDodgeName = null);
 
 /// <param name="TargetCombatantId">Stabilize: who was being stabilized.</param>
 /// <param name="WastedReason">Stabilize: why it did nothing ("target_not_downed", "out_of_melee_reach", …), or null.</param>

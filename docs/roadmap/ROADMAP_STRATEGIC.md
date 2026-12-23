@@ -45,9 +45,17 @@ Docs only, no code. Each doc ends with locked decisions, as `ABILITIES.md` and t
 
 Also revisit: `DEFEAT_AND_INCAPACITATION.md` (what Downed / Dead means after a battle), `ABILITIES.md` A2 (loadouts come from class + level + choices + items instead of the profile), `LEY_LINES.md` §11 and the deferred internal magic sources in `MAGIC_SYSTEM.md` (whether classes carry ley affinities or a magic source).
 
-### ⬜ Slice H2.1 — Persistent Characters & Classes
+### 🔄 Slice H2.1 — Persistent Characters & Classes (PR 1 done)
 
 Characters are built from a class at a level instead of picking a combat profile. Class catalog (JSON), with the first set of classes drawn from today's profiles. `Character` gains class, level and ability choices; its unused D&D fields go. A character's battle result is written back when an encounter ends. Quick Battle presets accept `class` + `level`. Sprint doc: `SPRINT_H2_1.md` (locked 2026-12-23). Planned as PRs 1, 2, 2b, 3 and 4 in `CLASSES_AND_PROGRESSION.md` (Slicing): classes playable in Quick Battle first, then the six classes' content, the signature trait hooks, persistent characters, and results saved once.
+
+**Status (2026-12-23):** PR 1 (`feat/h2.1-classes-framework`) is done:
+- the class and trait catalogs, `CharacterBuild` and ability upgrades;
+- always-on traits in Rules, reported by name;
+- Vanguard and Ranger, complete to level 10;
+- the **Classes** and **Veterans** Quick Battles and `GET /api/classes`.
+
+Next: PR 2 (the other four classes), PR 2b (trait hooks) and PR 3 (persistent characters), in any order.
 
 Pulled in from hardening, because losing persistent progress isn't acceptable:
 - **The result is saved once.** Resolving or ending an encounter twice (timer racing a lock-in, a retry) never writes results twice. This is the real need behind the "Redis distributed locking" item.

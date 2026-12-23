@@ -36,19 +36,21 @@ export interface RollPart {
 
 /**
  * A roll's accuracy and the dodge it was against, each split into its base and the named parts that came from
- * conditions, Channeling, high ground, ambush or Parry. The roll's `accuracy` and `targetDodge` are totals that include
+ * conditions, Channeling, class traits (named: "+ 1 Sentinel"), high ground, ambush or Parry. The roll's `accuracy` and `targetDodge` are totals that include
  * those parts. Shared by the centre card and the round timeline's details, so the two never disagree.
  */
 export function rollParts(r: AttackRollDto): { accuracy: RollPart[]; dodge: RollPart[] } {
   const accuracyMods = nonZero([
     { label: 'conditions', value: r.conditionAccuracy ?? 0 },
     { label: 'Channeling', value: r.channelingAccuracy ?? 0 },
+    { label: r.traitAccuracyName ?? 'traits', value: r.traitAccuracy ?? 0 },
     { label: 'high ground', value: r.heightAccuracy ?? 0 },
     { label: 'ambush', value: r.ambushAccuracy ?? 0 },
   ]);
   const dodgeMods = nonZero([
     { label: 'conditions', value: r.conditionDodge ?? 0 },
     { label: 'Channeling', value: r.channelingDodge ?? 0 },
+    { label: r.traitDodgeName ?? 'traits', value: r.traitDodge ?? 0 },
     { label: 'Parry', value: r.reactionDodge ?? 0 },
   ]);
   return {
@@ -57,12 +59,16 @@ export function rollParts(r: AttackRollDto): { accuracy: RollPart[]; dodge: Roll
   };
 }
 
-/** The parts of an attack's damage (weapon or ability roll, then charge, conditions, Channeling); empty if they don't add up. */
+/**
+ * The parts of an attack's damage (weapon or ability roll, then charge, conditions, Channeling, class traits named as the
+ * feed names them: "− 1 Last Stand"); empty if they don't add up.
+ */
 export function damageParts(a: AttackResult): RollPart[] {
   const mods = nonZero([
     { label: 'charge', value: a.moveBonus ?? 0 },
     { label: 'conditions', value: a.conditionDamage ?? 0 },
     { label: 'Channeling', value: a.channelingDamage ?? 0 },
+    { label: a.traitDamageName ?? 'traits', value: a.traitDamage ?? 0 },
   ]);
   const base = a.damage - sum(mods);
   return mods.length > 0 && base >= 0 ? [{ label: 'roll', value: base }, ...mods] : [];

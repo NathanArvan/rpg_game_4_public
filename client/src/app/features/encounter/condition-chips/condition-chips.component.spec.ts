@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { makeActiveCondition, makeCondition, makeLeyAffinity, makeLeyPoint } from '../../../testing/builders';
 import { channelingChip } from '../../../rules/channeling-preview';
 import { ConditionChipsComponent } from './condition-chips.component';
-import { describeDuration, describeModifiers, conditionTooltip } from './condition-format';
+import { describeDuration, describeModifiers, conditionTooltip, traitsNote, traitsTooltip } from './condition-format';
 
 describe('ConditionChipsComponent', () => {
   let fixture: ComponentFixture<ConditionChipsComponent>;
@@ -59,6 +59,17 @@ describe('ConditionChipsComponent', () => {
 });
 
 describe('condition-format', () => {
+  it('lists class traits for tooltips (H2.1)', () => {
+    const traits = [
+      { id: 'keen_eyes', name: 'Keen Eyes', description: '+2 vision, +1 perception.' },
+      { id: 'last_stand', name: 'Last Stand', description: 'Takes 1 less damage from every hit.' },
+    ];
+    expect(traitsTooltip(traits)).toBe('Keen Eyes: +2 vision, +1 perception.\nLast Stand: Takes 1 less damage from every hit.');
+    expect(traitsNote(traits)).toBe(' — Keen Eyes, Last Stand');
+    expect(traitsTooltip([])).toBe('');
+    expect(traitsNote(null)).toBe('');
+  });
+
   it('never shows a duration number below 2', () => {
     expect(describeDuration(0)).toBe('until end of round');
     expect(describeDuration(1)).toBe('until end of next round');

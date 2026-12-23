@@ -60,7 +60,32 @@ public sealed class AbilityCatalog
         foreach (var a in abilities)
             if (!_byId.TryAdd(a.Id, a))
                 throw new InvalidDataException($"Two abilities use the id '{a.Id}'.");
+        // Upgrades (H2.1, SPRINT_H2_1 K4): the base exists, and following "upgrades" never comes back round.
+        foreach (var a in abilities.Where(a => a.Upgrades is not null))
+        {
+            var seen = new HashSet<string> { a.Id };
+            for (var b = a.Upgrades; b is not null; b = _byId[b].Upgrades)
+            {
+                if (!_byId.ContainsKey(b))
+                    throw new InvalidDataException($"Abilities: {a.Id}: 'upgrades' names an unknown ability '{b}'.");
+                if (!seen.Add(b))
+                    throw new InvalidDataException($"Abilities: {a.Id}: 'upgrades' goes round in a circle (through '{b}').");
+            }
+        }
         All = abilities;
+    }
+
+    /// <summary>The ability <paramref name="id"/> upgrades (H2.1, K4), or null when it isn't an upgrade (or is unknown).</summary>
+    public string? BaseOf(string id) => Find(id)?.Upgrades;
+
+    /// <summary>
+    /// Whether <paramref name="upgrade"/> replaces <paramref name="ability"/>: it upgrades it, directly or through other upgrades.
+    /// </summary>
+    public bool Replaces(string upgrade, string ability)
+    {
+        for (var b = BaseOf(upgrade); b is not null; b = BaseOf(b))
+            if (b == ability) return true;
+        return false;
     }
 
     public static AbilityCatalog Empty { get; } = new([]);
@@ -220,6 +245,7 @@ public sealed class AbilityCatalog
             Trigger = trigger,
             Channeled = channeled,
             RequiresChanneling = requiresChanneling,
+            Upgrades = string.IsNullOrWhiteSpace(a.Upgrades) ? null : a.Upgrades.Trim(),
         };
     }
 
@@ -357,6 +383,8 @@ public sealed class AbilityCatalog
         public JsonElement? ResonanceScaling { get; set; }
         public ChanneledDto? Channeled { get; set; }
         public bool? RequiresChanneling { get; set; }
+        /// <summary>The ability this one upgrades (H2.1, K4).</summary>
+        public string? Upgrades { get; set; }
     }
 
     private sealed class ChanneledDto

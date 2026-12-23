@@ -658,6 +658,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                     b2.PrimitiveCollection<string>("Tags")
                                         .IsRequired();
 
+                                    b2.Property<string>("Upgrades");
+
                                     b2.HasKey("CombatProfileValuesEncounterCombatantId", "__synthesizedOrdinal");
 
                                     b2.ToTable("EncounterCombatants");
@@ -1328,9 +1330,117 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                         .IsRequired();
                                 });
 
+                            b1.OwnsMany("RpgGame.Domain.Entities.TraitValues", "Traits", b2 =>
+                                {
+                                    b2.Property<Guid>("CombatProfileValuesEncounterCombatantId");
+
+                                    b2.Property<int>("__synthesizedOrdinal")
+                                        .ValueGeneratedOnAdd();
+
+                                    b2.Property<string>("Description")
+                                        .IsRequired();
+
+                                    b2.Property<string>("Gate")
+                                        .IsRequired();
+
+                                    b2.Property<string>("Id");
+
+                                    b2.Property<string>("Name")
+                                        .IsRequired();
+
+                                    b2.HasKey("CombatProfileValuesEncounterCombatantId", "__synthesizedOrdinal");
+
+                                    b2.ToTable("EncounterCombatants");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("CombatProfileValuesEncounterCombatantId");
+
+                                    b2.OwnsOne("RpgGame.Domain.Entities.ModifierValues", "Modifiers", b3 =>
+                                        {
+                                            b3.Property<Guid>("TraitValuesCombatProfileValuesEncounterCombatantId");
+
+                                            b3.Property<int>("TraitValues__synthesizedOrdinal");
+
+                                            b3.Property<int>("Accuracy");
+
+                                            b3.Property<int>("Ap");
+
+                                            b3.Property<string>("AttackKind")
+                                                .IsRequired();
+
+                                            b3.PrimitiveCollection<string>("Blocks")
+                                                .IsRequired();
+
+                                            b3.Property<int>("DamageDealt");
+
+                                            b3.Property<int>("Dodge");
+
+                                            b3.Property<int>("Movement");
+
+                                            b3.HasKey("TraitValuesCombatProfileValuesEncounterCombatantId", "TraitValues__synthesizedOrdinal");
+
+                                            b3.ToTable("EncounterCombatants");
+
+                                            b3.WithOwner()
+                                                .HasForeignKey("TraitValuesCombatProfileValuesEncounterCombatantId", "TraitValues__synthesizedOrdinal");
+
+                                            b3.OwnsOne("RpgGame.Domain.Entities.DamageTakenValues", "DamageTaken", b4 =>
+                                                {
+                                                    b4.Property<Guid>("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatantId")
+                                                        .HasColumnName("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatant~");
+
+                                                    b4.Property<int>("ModifierValuesTraitValues__synthesizedOrdinal");
+
+                                                    b4.Property<int>("Flat");
+
+                                                    b4.Property<int>("Percent");
+
+                                                    b4.PrimitiveCollection<string>("Tags")
+                                                        .IsRequired();
+
+                                                    b4.HasKey("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatantId", "ModifierValuesTraitValues__synthesizedOrdinal");
+
+                                                    b4.ToTable("EncounterCombatants");
+
+                                                    b4.WithOwner()
+                                                        .HasForeignKey("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatantId", "ModifierValuesTraitValues__synthesizedOrdinal");
+                                                });
+
+                                            b3.OwnsOne("RpgGame.Domain.Entities.PeriodicValues", "Periodic", b4 =>
+                                                {
+                                                    b4.Property<Guid>("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatantId")
+                                                        .HasColumnName("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatant~");
+
+                                                    b4.Property<int>("ModifierValuesTraitValues__synthesizedOrdinal");
+
+                                                    b4.Property<int>("Bonus");
+
+                                                    b4.Property<string>("Die");
+
+                                                    b4.Property<string>("Kind")
+                                                        .IsRequired();
+
+                                                    b4.HasKey("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatantId", "ModifierValuesTraitValues__synthesizedOrdinal");
+
+                                                    b4.ToTable("EncounterCombatants");
+
+                                                    b4.WithOwner()
+                                                        .HasForeignKey("ModifierValuesTraitValuesCombatProfileValuesEncounterCombatantId", "ModifierValuesTraitValues__synthesizedOrdinal");
+                                                });
+
+                                            b3.Navigation("DamageTaken");
+
+                                            b3.Navigation("Periodic");
+                                        });
+
+                                    b2.Navigation("Modifiers");
+                                });
+
                             b1.Navigation("Abilities");
 
                             b1.Navigation("LeyAffinities");
+
+                            b1.Navigation("Traits");
                         });
 
                     b.Navigation("Encounter");

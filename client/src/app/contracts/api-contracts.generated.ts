@@ -45,6 +45,36 @@ export interface CharacterResponse {
   combatProfile?: string | null;
 }
 
+export interface ClassAffinityDto {
+  id?: string | null;
+  name?: string | null;
+  description?: string | null;
+}
+
+export interface ClassProficienciesDto {
+  weapons?: string[] | null;
+  armour?: string[] | null;
+}
+
+export interface ClassSummaryDto {
+  id?: string | null;
+  name?: string | null;
+  role?: string | null;
+  description?: string | null;
+  primaryAccuracy?: string | null;
+  profile?: CombatProfileDto;
+  traits?: ClassTraitDto[] | null;
+  leyAffinities?: ClassAffinityDto[] | null;
+  proficiencies?: ClassProficienciesDto;
+}
+
+export interface ClassTraitDto {
+  id?: string | null;
+  name?: string | null;
+  description?: string | null;
+  standIn?: boolean;
+}
+
 export interface CombatProfileAbilityDto {
   id?: string | null;
   name?: string | null;

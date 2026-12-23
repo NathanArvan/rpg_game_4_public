@@ -1,5 +1,6 @@
 using RpgGame.Api.CombatProfiles;
 using RpgGame.Api.Maps;
+using RpgGame.Api.Progression;
 using RpgGame.Rules;
 using RpgGame.Domain.Entities;
 using System.Text.Json;
@@ -94,8 +95,13 @@ public sealed class BattlePresetCatalog
             if (string.IsNullOrWhiteSpace(c.Name)) Fail("every combatant needs a 'name'");
             var side = c.Side?.Trim().ToLowerInvariant();
             if (side is not (Party or Enemy)) Fail($"{who}: 'side' must be \"party\" or \"enemy\"");
-            var definition = profiles.Find(c.Profile?.Trim());
-            if (definition is null) Fail($"{who}: 'profile' must name a combat profile (got '{c.Profile}')");
+            // A combat profile, or a class at a level (H2.1, SPRINT_H2_1 K5): one or the other.
+            bool byClass = c.Class is not null;
+            if (byClass == (c.Profile is not null)) Fail($"{who}: give 'profile' or 'class', not both or neither");
+            if (byClass && side != Party) Fail($"{who}: 'class' is for party combatants (monsters keep profiles)");
+            if (!byClass && (c.Level is not null || c.Choices is not null)) Fail($"{who}: 'level' and 'choices' need a 'class'");
+            var definition = byClass ? null : profiles.Find(c.Profile?.Trim());
+            if (!byClass && definition is null) Fail($"{who}: 'profile' must name a combat profile (got '{c.Profile}')");
             if (c.Hp is <= 0) Fail($"{who}: 'hp' must be at least 1");
             if (c.StartHp is <= 0) Fail($"{who}: 'startHp' must be at least 1");
             if (c.Move is <= 0) Fail($"{who}: 'move' must be at least 1");
@@ -120,8 +126,8 @@ public sealed class BattlePresetCatalog
             if (!cells.Add((x, y))) Fail($"{who}: cell [{x}, {y}] is already taken");
             if (side == Party && c.Ai == true) Fail($"{who}: party combatants can't be AI-controlled yet");
 
-            // The named profile, with any per-combatant overrides on top.
-            var profile = definition!.Snapshot();
+            // The named profile, or the class's build (H2.1), with any per-combatant overrides on top (CP16).
+            var profile = byClass ? BuildClass(c, who, profiles, Fail) : definition!.Snapshot();
             profile.MaxHp = c.Hp ?? profile.MaxHp;
             profile.MovementRange = c.Move ?? profile.MovementRange;
             profile.Speed = c.Speed ?? profile.Speed;
@@ -170,6 +176,27 @@ public sealed class BattlePresetCatalog
         };
     }
 
+    /// <summary>A class preset combatant's profile (K5): the class at its level (default 1) with its choices (default: first options).</summary>
+    private static CombatProfileValues BuildClass(CombatantDto c, string who, CombatProfileCatalog profiles, Func<string, string> fail)
+    {
+        if (profiles.Classes.Find(c.Class!.Trim()) is null) fail($"{who}: 'class' must name a class (got '{c.Class}')");
+        var choices = new Dictionary<int, string>();
+        foreach (var (key, option) in c.Choices ?? [])
+        {
+            if (!int.TryParse(key, out var level)) fail($"{who}: 'choices': '{key}' isn't a level");
+            choices[level] = option.Trim();
+        }
+        try
+        {
+            return CharacterBuild.Build(BuildInput.Of(c.Class.Trim(), c.Level ?? 1, choices), profiles.Classes);
+        }
+        catch (CharacterBuildException ex)
+        {
+            fail($"{who}: {ex.Message}");
+            throw;
+        }
+    }
+
     private sealed class PresetDto
     {
         public string? Id { get; set; }
@@ -191,6 +218,12 @@ public sealed class BattlePresetCatalog
         public string? Name { get; set; }
         public string? Side { get; set; }
         public string? Profile { get; set; }
+        /// <summary>A class id instead of a profile (H2.1, SPRINT_H2_1 K5); party only.</summary>
+        public string? Class { get; set; }
+        /// <summary>The class level (default 1).</summary>
+        public int? Level { get; set; }
+        /// <summary>Level → option id (default: each level's first option).</summary>
+        public Dictionary<string, string>? Choices { get; set; }
         public int? Hp { get; set; }
         /// <summary>HP at the start of the battle (default: max HP), e.g. to start someone hurt (3B.3).</summary>
         public int? StartHp { get; set; }

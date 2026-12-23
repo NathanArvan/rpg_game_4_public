@@ -1,0 +1,14 @@
+{
+  // H2.1 (SPRINT_H2_1 T4): a trait and a condition on the same hit are reported apart. Marked (+2 taken) then Last Stand
+  // (-1 taken): 5 + 2 - 1 = 6. A melee-only trait accuracy bonus shows on the roll, named.
+  "description": "Traits: a trait and a condition on one hit each get their own share",
+  "combatants": [
+    { "id": "Vanguard", "side": "party", "at": [5, 5], "damage": "d6",
+      "traits": [ { "id": "sentinel", "name": "Sentinel", "modifiers": { "accuracy": 1, "attackKind": "melee" } } ] },
+    { "id": "Goblin", "side": "enemy", "at": [6, 5], "dodge": 16, "conditions": [ { "id": "marked" } ],
+      "traits": [ { "id": "hide_armour", "name": "Hide Armour", "modifiers": { "damageTaken": { "flat": -1 } } } ] }
+  ],
+  "plans": { "Vanguard": ["melee Goblin"] },
+  "dice": [15, 5],
+  "expect": { "hp": { "Goblin": 14 }, "events": ["t1 Vanguard melee Goblin: hit 6 (+2 conditions) (-1 Hide Armour) (+1 Sentinel to hit)"] }
+}

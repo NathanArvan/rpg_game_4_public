@@ -132,6 +132,17 @@ describe('EncounterState', () => {
     });
   });
 
+  describe('class traits (H2.1)', () => {
+    it('are kept from EncounterStarted and PlanningPhaseStarted', () => {
+      const keen = { id: 'keen_eyes', name: 'Keen Eyes', description: '+2 vision, +1 perception.' };
+      store.dispatch(new EncounterStarted('enc-1', [makeCombatantDto({ id: 'c1', traits: [keen] })]));
+      expect(store.snapshot().encounter.combatants[0].traits).toEqual([keen]);
+
+      store.dispatch(new PlanningPhaseStarted(2, 30, [makePlanningCombatantDto({ id: 'c1', traits: null })]));
+      expect(store.snapshot().encounter.combatants[0].traits).toEqual([]);
+    });
+  });
+
   describe('PlanningPhaseStarted', () => {
     it('sets roundPhase to planning and roundNumber', () => {
       store.dispatch(new PlanningPhaseStarted(2, 30, [makePlanningCombatantDto()]));

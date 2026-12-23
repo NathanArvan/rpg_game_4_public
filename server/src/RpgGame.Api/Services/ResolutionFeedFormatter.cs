@@ -25,7 +25,7 @@ internal static class ResolutionFeedFormatter
             return $"{attackerName} {missVerb} {targetName} and misses";
         if (attack.FinishingBlow)
             return $"{attackerName} {attackVerb} {targetName} — finished off!";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed)
             return $"{attackerName} {attackVerb} {targetName} for {damage} — goes down!";
         if (attack.TargetDefeated)
@@ -53,7 +53,7 @@ internal static class ResolutionFeedFormatter
         var who = $"{reactorName}'s opportunity attack on {triggerName}{HighGroundSuffix(attack)}";
         if (attack.Wasted) return $"{who} fails — {WastedReasonText(attack.WastedReason)}";
         if (!attack.Hit) return $"{who} misses";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed) return $"{who} hits for {damage} — goes down!";
         if (attack.TargetDefeated) return $"{who} hits for {damage} — defeated!";
         return $"{who} hits for {damage} (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
@@ -154,7 +154,7 @@ internal static class ResolutionFeedFormatter
     {
         var who = $"{attackerName}'s {abilityName}";
         var damage = (attack.MoveBonus > 0 ? $"{attack.Damage} damage (+{attack.MoveBonus} from moving)" : $"{attack.Damage} damage")
-            + ConditionSuffix(attack) + ChannelingSuffix(attack);
+            + ConditionSuffix(attack) + ChannelingSuffix(attack) + TraitSuffix(attack);
         if (attack.Wasted)
             return $"{who} on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
         targetName += HighGroundSuffix(attack);
@@ -181,10 +181,12 @@ internal static class ResolutionFeedFormatter
     /// <summary>
     /// The high-ground hit bonus (3M.4, SPRINT_3M M22), after the target's name on a hit or a miss (it's part of the roll):
     /// "Goblin strikes Mira (+2 high ground) for 4 damage". Nothing when there's none, so every older line reads as it did.
+    /// The ambush bonus (3C PR 4) and the attacker's always-on traits (H2.1: "(+1 Sentinel)") go here too.
     /// </summary>
     private static string HighGroundSuffix(AttackOutcome attack) =>
         (attack.Roll is { HeightAccuracy: > 0 } roll ? $" (+{roll.HeightAccuracy} high ground)" : "")
-        + (attack.Roll is { AmbushAccuracy: > 0 } ambush ? $" (+{ambush.AmbushAccuracy} ambush)" : ""); // 3C PR 4, SPRINT_3C H6
+        + (attack.Roll is { AmbushAccuracy: > 0 } ambush ? $" (+{ambush.AmbushAccuracy} ambush)" : "") // 3C PR 4, SPRINT_3C H6
+        + (attack.Roll is { TraitAccuracy: not 0 } trait ? $" ({trait.TraitAccuracy:+#;-#} {trait.TraitAccuracyName})" : ""); // H2.1 T4
 
     /// <summary>
     /// How much Channeling changed a hit (3M.5, SPRINT_3M M18 (d)): " (+3 channeling)", or nothing when it changed nothing,
@@ -193,6 +195,14 @@ internal static class ResolutionFeedFormatter
     private static string ChannelingSuffix(AttackOutcome attack) =>
         attack.ChannelingDamage == 0 || !attack.Hit || attack.FinishingBlow ? ""
         : $" ({attack.ChannelingDamage:+#;-#} channeling)";
+
+    /// <summary>
+    /// How much always-on traits changed a hit (H2.1, SPRINT_H2_1 T4), named: " (-1 Last Stand)", " (+3 traits)" for several.
+    /// Nothing when they changed nothing, so every older line reads exactly as it did.
+    /// </summary>
+    private static string TraitSuffix(AttackOutcome attack) =>
+        attack.TraitDamage == 0 || !attack.Hit || attack.FinishingBlow ? ""
+        : $" ({attack.TraitDamage:+#;-#} {attack.TraitDamageName ?? "traits"})";
 
     /// <summary>
     /// One condition on one target (3B.4): "Kestrel's Mark: Goblin is Marked until the end of next round",

@@ -1,4 +1,4 @@
-import { ActiveConditionDto, ConditionDto, ConditionModifiersDto } from '../../../contracts/hub-contracts.generated';
+import { ActiveConditionDto, ConditionDto, ConditionModifiersDto, TraitDto } from '../../../contracts/hub-contracts.generated';
 
 /**
  * Words for conditions (3B.4), shared by chips, tooltips and the ability bar. Pure.
@@ -78,4 +78,17 @@ export function conditionTooltip(c: ConditionDto, roundsLeft?: number): string {
 /** Tooltip for an active condition. */
 export function activeConditionTooltip(a: ActiveConditionDto): string {
   return conditionTooltip(a.condition, a.roundsLeft);
+}
+
+/**
+ * A combatant's class traits in words (H2.1, SPRINT_H2_1 T4), one per line, for the tracker's row tooltip:
+ * "Keen Eyes: +2 vision, +1 perception." Empty for a combatant with none.
+ */
+export function traitsTooltip(traits: readonly TraitDto[] | null | undefined): string {
+  return (traits ?? []).map(t => `${t.name}: ${t.description}`).join('\n');
+}
+
+/** The traits' names for a token's tooltip (H2.1): " — Keen Eyes, Last Stand", or nothing. */
+export function traitsNote(traits: readonly TraitDto[] | null | undefined): string {
+  return traits && traits.length > 0 ? ` — ${traits.map(t => t.name).join(', ')}` : '';
 }

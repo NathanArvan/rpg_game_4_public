@@ -56,6 +56,12 @@ public class CombatProfileValues
     /// </summary>
     public int? Perception { get; set; }
 
+    /// <summary>
+    /// Class traits (H2.1, SPRINT_H2_1 T4): full copies, always-on ones with their modifiers. Null (the usual case for monsters,
+    /// and rows stored before H2.1) means none.
+    /// </summary>
+    public List<TraitValues>? Traits { get; set; }
+
     /// <summary>A deep copy (each combatant row needs its own instance). Copies every field, so keep it in step with them.</summary>
     public CombatProfileValues Copy() => new()
     {
@@ -76,5 +82,6 @@ public class CombatProfileValues
         LeyAffinities = LeyAffinities?.Select(a => a.Copy()).ToList(),
         VisionRange = VisionRange,
         Perception = Perception,
+        Traits = Traits?.Select(t => t.Copy()).ToList(),
     };
 }

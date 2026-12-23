@@ -31,6 +31,16 @@ describe('announcement (the centre card)', () => {
     expect(card.detail).toBe('9 damage (4 roll + 3 charge + 2 Channeling)');
   });
 
+  it('names class traits as the feed does (H2.1, SPRINT_H2_1 T4)', () => {
+    const card = announceAttack(hit({
+      roll: makeRoll({ d20: 9, accuracy: 4, targetDodge: 11, traitAccuracy: 1, traitAccuracyName: 'Sentinel', traitDodge: 1, traitDodgeName: 'traits' }),
+      damage: 4, traitDamage: -1, traitDamageName: 'Last Stand',
+    }));
+    expect(card.roll).toBe('d20 9 + 3 accuracy + 1 Sentinel = 13');
+    expect(card.vs).toBe('Dodge 10 + 1 traits = 11');
+    expect(card.detail).toBe('4 damage (5 roll − 1 Last Stand)');
+  });
+
   it('agrees with rollParts, which the round timeline uses too', () => {
     const parts = rollParts(makeRoll({ accuracy: 5, heightAccuracy: 2, targetDodge: 14, reactionDodge: 4 }));
     expect(parts.accuracy).toEqual([{ label: 'accuracy', value: 3 }, { label: 'high ground', value: 2 }]);

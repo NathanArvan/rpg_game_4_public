@@ -1,4 +1,6 @@
 using RpgGame.Api.Abilities;
+using RpgGame.Api.Classes;
+using RpgGame.Api.Conditions;
 using RpgGame.Api.Ley;
 using RpgGame.Domain.Entities;
 using RpgGame.Rules;
@@ -103,11 +105,18 @@ public sealed class CombatProfileCatalog
 
     /// <param name="abilities">Where the profiles' ability ids are looked up (3B.3). Null: no abilities exist.</param>
     /// <param name="affinities">Where the profiles' ley affinity ids are looked up (3M.5). Null: no affinities exist.</param>
+    /// <param name="classes">The classes characters and battle presets can be built from (H2.1). Null: none.</param>
     public CombatProfileCatalog(
-        IReadOnlyList<CombatProfileDefinition> profiles, AbilityCatalog? abilities = null, AffinityCatalog? affinities = null)
+        IReadOnlyList<CombatProfileDefinition> profiles, AbilityCatalog? abilities = null, AffinityCatalog? affinities = null,
+        ClassCatalog? classes = null)
     {
         Abilities = abilities ?? AbilityCatalog.Empty;
         Affinities = affinities ?? AffinityCatalog.Empty;
+        Classes = classes ?? ClassCatalog.Empty;
+        // An upgrade only comes from a class's levels (H2.1, SPRINT_H2_1 K4), never a profile's loadout.
+        foreach (var p in profiles)
+            if ((p.AbilityIds ?? []).FirstOrDefault(id => Abilities.BaseOf(id) is not null) is { } upgrade)
+                throw new InvalidDataException($"Combat profiles: {p.Id}: '{upgrade}' is an upgrade (of '{Abilities.BaseOf(upgrade)}'); profiles list base abilities");
         // Resolve each loadout once; every snapshot copies these definitions.
         profiles = profiles.Select(p => p with
         {
@@ -132,15 +141,24 @@ public sealed class CombatProfileCatalog
 
     /// <summary>The shipped profiles, with their abilities from <c>Abilities/abilities.json</c> and their ley affinities from
     /// <c>Ley/affinities.json</c>.</summary>
-    public static CombatProfileCatalog FromAppDirectory() =>
-        FromFile(Path.Combine(AppContext.BaseDirectory, "CombatProfiles", "profiles.json"), AbilityCatalog.FromAppDirectory(),
-            AffinityCatalog.FromAppDirectory());
+    /// <remarks>Also loads the classes (H2.1, SPRINT_H2_1 K1), which need the abilities, affinities and traits.</remarks>
+    public static CombatProfileCatalog FromAppDirectory()
+    {
+        var abilities = AbilityCatalog.FromAppDirectory();
+        var affinities = AffinityCatalog.FromAppDirectory();
+        var classes = ClassCatalog.FromFile(Path.Combine(AppContext.BaseDirectory, "Classes", "classes.json"), abilities, affinities,
+            TraitCatalog.FromAppDirectory());
+        return new(Load(Path.Combine(AppContext.BaseDirectory, "CombatProfiles", "profiles.json")), abilities, affinities, classes);
+    }
 
     /// <summary>The ability catalog loadouts come from (battle presets use it for their overrides).</summary>
     public AbilityCatalog Abilities { get; }
 
     /// <summary>The ley affinity catalog profiles' affinities come from (battle presets use it for their overrides).</summary>
     public AffinityCatalog Affinities { get; }
+
+    /// <summary>The class catalog (H2.1): characters and class-based battle presets are built from it.</summary>
+    public ClassCatalog Classes { get; }
 
     /// <summary>Profiles in file order.</summary>
     public IReadOnlyList<CombatProfileDefinition> All { get; }
@@ -253,7 +271,16 @@ internal static class CombatProfileMapping
             VisionRange = VisionRange(v),
             Perception = Perception(v),
             Affinities = v?.LeyAffinities?.Select(AffinityMapping.ToRules).ToList() ?? [],
+            AlwaysOn = AlwaysOn(v),
         };
+
+    /// <summary>
+    /// The always-on traits (H2.1, SPRINT_H2_1 T3): stored traits with modifiers (profile-modifier traits are already in the
+    /// numbers). Rows from before H2.1 have none.
+    /// </summary>
+    public static IReadOnlyList<TraitModifier> AlwaysOn(CombatProfileValues? v) =>
+        v?.Traits?.Where(t => t.Modifiers is not null)
+            .Select(t => new TraitModifier(t.Id, t.Name, ConditionMapping.ToRules(t.Modifiers!))).ToList() ?? [];
 
     /// <summary>Rows from before 3B.6 have no OpportunityAttacks: they make them.</summary>
     public static bool OpportunityAttacks(CombatProfileValues? v) => v?.OpportunityAttacks ?? true;

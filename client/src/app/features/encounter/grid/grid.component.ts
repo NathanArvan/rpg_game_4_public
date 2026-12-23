@@ -80,7 +80,7 @@ const OVERLAP_OFFSET_PX = 8;
 const FADE_MS = 500;
 
 import { ConditionChipsComponent } from '../condition-chips/condition-chips.component';
-import { budgetNote, describeDuration } from '../condition-chips/condition-format';
+import { budgetNote, describeDuration, traitsNote } from '../condition-chips/condition-format';
 import { LeyCell, leyAt } from '../../../rules/ley-field';
 import {
   CHANNELING_ID, channelingBudgetNote, channelingLine, describeAffinityBonus, leyCellDescription,
