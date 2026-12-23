@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
-import { FeedState } from './feed.state';
+import { FeedState, rejoinedLine } from './feed.state';
+import { RestoreEncounter } from '../encounter/encounter.actions';
+import { makeRejoinResult, makeSnapshot } from '../../testing/builders';
 import { AddFeedBatch, AddFeedEntry, ClearFeed, MarkFeedRead } from './feed.actions';
 
 describe('FeedState', () => {
@@ -114,6 +116,21 @@ describe('FeedState', () => {
       store.dispatch(new ClearFeed());
 
       expect(store.selectSnapshot(FeedState.unreadCount)).toBe(0);
+    });
+  });
+
+  describe('RestoreEncounter (SPRINT_H2_1 R6)', () => {
+    it('adds a "Rejoined" line with the round (no history)', () => {
+      const snapshot = makeSnapshot();
+      snapshot.planning.roundNumber = 3;
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ encounter: snapshot })));
+      expect(store.selectSnapshot(FeedState.entries).map(e => e.text)).toEqual(['— Rejoined (round 3) —']);
+      expect(rejoinedLine(3)).toBe('— Rejoined (round 3) —');
+    });
+
+    it('adds nothing with no battle on', () => {
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ encounter: null })));
+      expect(store.selectSnapshot(FeedState.entries)).toEqual([]);
     });
   });
 });

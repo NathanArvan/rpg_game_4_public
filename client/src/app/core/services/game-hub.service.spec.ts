@@ -11,11 +11,13 @@ import { FeedState } from '../../state/feed/feed.state';
 import { PlayerPresenceChanged } from '../../state/session/session.actions';
 import {
   AllLockedIn, CombatantDefeated, EncounterEnded, EncounterStarted, MonsterAdded, PlanningPhaseStarted, PlayerLockedIn,
+  RestoreEncounter,
 } from '../../state/encounter/encounter.actions';
+import { SAVED_SESSION_KEY, loadSession, saveSession } from '../../state/session/saved-session';
 import { MapInitialized } from '../../state/map/map.actions';
 import { AddFeedBatch } from '../../state/feed/feed.actions';
 import { BATTLE_START_LINE } from '../../features/encounter/feed/feed-format';
-import { makeAttack, makeCombatantDto, makeMapDto, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
+import { makeAttack, makeCharacterResult, makeCombatantDto, makeMapDto, makePayload, makePlanningCombatant, makeRejoinResult, makeTick } from '../../testing/builders';
 
 /** Stands in for the SignalR connection: keeps the registered handlers so a spec can play broadcasts. */
 class FakeConnection {
@@ -27,7 +29,8 @@ class FakeConnection {
   on(name: string, handler: (payload: unknown) => void): void { this.handlers.set(name, handler); }
   onclose(): void {}
   onreconnecting(): void {}
-  onreconnected(): void {}
+  reconnected: ((id?: string) => void) | null = null;
+  onreconnected(handler: (id?: string) => void): void { this.reconnected = handler; }
 
   /** The server broadcasts `name`. */
   emit(name: string, payload: unknown): void {
@@ -50,7 +53,7 @@ const payloads = {
   lockedIn: { characterName: 'Hero' },
   rejected: { reason: 'Not enough AP' },
   defeated: { combatantId: 'goblin' },
-  ended: { encounterId: 'enc-1', winningSide: 'party', finalRoundNumber: 3 },
+  ended: { encounterId: 'enc-1', winningSide: 'party', finalRoundNumber: 3, results: [makeCharacterResult({ hpAfter: 12 })] },
   monster: { monster: makePlanningCombatant({ id: 'm1', combatantType: 'monster' }), spawnPosition: { x: 0, y: 19 } },
 };
 
@@ -121,7 +124,7 @@ describe('GameHubService', () => {
       ['ActionRejected', payloads.rejected, () => [new AddFeedBatch(['⚠ Not enough AP'])]],
       ['CombatantDefeated', payloads.defeated, () => [new CombatantDefeated('goblin')]],
       ['EncounterEnded', payloads.ended, () => [
-        new EncounterEnded('party', 3),
+        new EncounterEnded('party', 3, [makeCharacterResult({ hpAfter: 12 })]),
         new AddFeedBatch(['— Encounter over after round 3: the party wins —']),
       ]],
       ['MonsterAdded', payloads.monster, () => [new MonsterAdded(payloads.monster)]],
@@ -179,7 +182,7 @@ describe('GameHubService', () => {
       expect(only(...held)).toEqual([
         new CombatantDefeated('goblin'),
         new MonsterAdded(payloads.monster),
-        new EncounterEnded('party', 3),
+        new EncounterEnded('party', 3, [makeCharacterResult({ hpAfter: 12 })]),
         new PlanningPhaseStarted(2, 0, [hero], { move: 1 }),
         new PlayerLockedIn('Hero'),
         new AllLockedIn(),
@@ -254,6 +257,72 @@ describe('GameHubService', () => {
       await hub.connect();
       expect(connection.start).toHaveBeenCalledTimes(1);
       expect(hub.isConnected()).toBeTrue();
+    });
+  });
+
+  describe('rejoining (SPRINT_H2_1 R7)', () => {
+    beforeEach(() => sessionStorage.removeItem(SAVED_SESSION_KEY));
+    afterEach(() => sessionStorage.removeItem(SAVED_SESSION_KEY));
+
+    it('does nothing without a saved session', async () => {
+      expect(await hub.restoreSession()).toBeFalse();
+      expect(connection.start).not.toHaveBeenCalled();
+    });
+
+    it('on app start: connects, calls RejoinSession with the saved join code and restores in one action', async () => {
+      saveSession({ joinCode: 'ABC123', quickBattlePresetId: null });
+      const result = makeRejoinResult();
+      connection.invoke.and.resolveTo(result);
+
+      expect(await hub.restoreSession()).toBeTrue();
+
+      expect(connection.start).toHaveBeenCalled();
+      expect(connection.invoke).toHaveBeenCalledWith('RejoinSession', 'ABC123');
+      expect(only(RestoreEncounter)).toEqual([new RestoreEncounter(result)]);
+    });
+
+    it('on a reconnect: rejoins, so the new connection is back in the session\'s groups', async () => {
+      saveSession({ joinCode: 'ABC123', quickBattlePresetId: null });
+      connection.invoke.and.resolveTo(makeRejoinResult());
+      await hub.connect();
+
+      connection.reconnected!('conn-2');
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(connection.invoke).toHaveBeenCalledWith('RejoinSession', 'ABC123');
+      expect(only(RestoreEncounter).length).toBe(1);
+    });
+
+    it('forgets a Quick Battle with no battle left to go back to', async () => {
+      saveSession({ joinCode: 'QB0001', quickBattlePresetId: 'skirmish' });
+      connection.invoke.and.resolveTo(makeRejoinResult({ joinCode: 'QB0001', encounter: null }));
+
+      expect(await hub.restoreSession()).toBeFalse();
+
+      expect(only(RestoreEncounter)).toEqual([]);
+      expect(loadSession()).toBeNull();
+    });
+
+    it('restores a GM\'s session with no battle on (the lobby)', async () => {
+      saveSession({ joinCode: 'ABC123', quickBattlePresetId: null });
+      const result = makeRejoinResult({ isGm: true, encounter: null });
+      connection.invoke.and.resolveTo(result);
+
+      expect(await hub.restoreSession()).toBeTrue();
+      expect(only(RestoreEncounter)).toEqual([new RestoreEncounter(result)]);
+    });
+
+    it('forgets a session the server refuses, but keeps it when the connection fails', async () => {
+      saveSession({ joinCode: 'ABC123', quickBattlePresetId: null });
+      connection.invoke.and.rejectWith(new Error(
+        "An unexpected error occurred invoking 'RejoinSession' on the server. HubException: You aren't in this session."));
+      expect(await hub.restoreSession()).toBeFalse();
+      expect(loadSession()).toBeNull();
+
+      saveSession({ joinCode: 'ABC123', quickBattlePresetId: null });
+      connection.invoke.and.rejectWith(new Error('WebSocket closed'));
+      expect(await hub.restoreSession()).toBeFalse();
+      expect(loadSession()).toEqual({ joinCode: 'ABC123', quickBattlePresetId: null });
     });
   });
 });

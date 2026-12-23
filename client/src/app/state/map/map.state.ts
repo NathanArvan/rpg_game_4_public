@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { Action, Selector, State, StateContext } from '@ngxs/store';
 import { ApplyResolutionPositions, MapInitialized } from './map.actions';
 import { MapStateModel, Position } from './map.state.model';
-import { MonsterAdded, PlanningPhaseStarted } from '../encounter/encounter.actions';
+import { MonsterAdded, PlanningPhaseStarted, RestoreEncounter } from '../encounter/encounter.actions';
 import { DEFAULT_ASPECTS, EMPTY_LEY_FIELD, LeyField, compileLeyField } from '../../rules/ley-field';
 import { BattleGrid, gridFor } from '../../rules/pathfinder';
 import { TerrainTypeDto } from '../../contracts/hub-contracts.generated';
@@ -111,6 +111,20 @@ export class MapState {
       heights: details.heights?.some(row => row.some(h => h !== 0)) ? details.heights.map(row => [...row]) : null,
       fogOfWar: details.fogOfWar ?? false,
     });
+  }
+
+  /** Back in the battle (SPRINT_H2_1 R7): the encounter's map, with everyone the viewer knows where they stand now. */
+  @Action(RestoreEncounter)
+  restoreEncounter(ctx: StateContext<MapStateModel>, { result }: RestoreEncounter) {
+    const snapshot = result.encounter;
+    if (!snapshot) return;
+    const map = snapshot.started.map;
+    this.mapInitialized(ctx, new MapInitialized(snapshot.started.encounterId, map.gridWidth, map.gridHeight, map.positions, {
+      mapId: map.mapId, mapName: map.mapName, terrain: map.terrain, terrainTypes: map.terrainTypes,
+      leyPoints: map.leyPoints, heights: map.heights, aspects: map.aspects, fogOfWar: snapshot.started.fogOfWar ?? false,
+    }));
+    this.planningPhaseStarted(ctx, new PlanningPhaseStarted(
+      snapshot.planning.roundNumber, 0, snapshot.planning.combatants, snapshot.planning.apCosts));
   }
 
   @Action(ApplyResolutionPositions)

@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
 import { MapState } from './map.state';
 import { ApplyResolutionPositions, MapInitialized } from './map.actions';
-import { PlanningPhaseStarted } from '../encounter/encounter.actions';
-import { makePlanningCombatant } from '../../testing/builders';
+import { PlanningPhaseStarted, RestoreEncounter } from '../encounter/encounter.actions';
+import { makeMapDto, makePlanningCombatant, makeRejoinResult, makeSnapshot } from '../../testing/builders';
 
 describe('MapState', () => {
   let store: Store;
@@ -100,6 +100,28 @@ describe('MapState', () => {
       const positions = { c1: { x: 1, y: 2 } };
       store.dispatch(new MapInitialized('enc-1', 20, 20, positions));
       expect(store.selectSnapshot(MapState.positions)).toEqual(positions);
+    });
+  });
+
+  describe('RestoreEncounter (SPRINT_H2_1 R7)', () => {
+    it('puts the encounter\'s map back, with everyone where the planning rows say', () => {
+      const snapshot = makeSnapshot();
+      snapshot.started.map = makeMapDto({
+        gridWidth: 6, gridHeight: 5, mapId: 'yard', mapName: 'Yard', positions: { hero: { x: 0, y: 0 } },
+      });
+      snapshot.started.fogOfWar = true;
+      snapshot.planning.combatants = [makePlanningCombatant({ id: 'hero', position: { x: 3, y: 4 } })];
+
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ encounter: snapshot })));
+
+      const state = store.snapshot().map;
+      expect([state.gridWidth, state.gridHeight, state.mapId, state.mapName, state.fogOfWar]).toEqual([6, 5, 'yard', 'Yard', true]);
+      expect(state.positions).toEqual({ hero: { x: 3, y: 4 } });
+    });
+
+    it('leaves the map alone with no battle on', () => {
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ encounter: null })));
+      expect(store.snapshot().map.positions).toEqual({});
     });
   });
 });

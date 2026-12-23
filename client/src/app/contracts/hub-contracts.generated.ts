@@ -195,6 +195,17 @@ export interface EncounterEndedPayload {
   encounterId: string;
   winningSide: string;
   finalRoundNumber: number;
+  results: CharacterResultDto[];
+}
+
+export interface CharacterResultDto {
+  characterId: string;
+  name: string;
+  hpBefore: number;
+  hpAfter: number;
+  maxHp: number;
+  injuriesGained: number;
+  maxHpLost: number;
 }
 
 export interface EncounterStartedPayload {
@@ -339,6 +350,25 @@ export interface QuickBattleStartedResult {
   campaignId: string;
   gameSessionId: string;
   presetId: string;
+}
+
+export interface RejoinSessionResult {
+  joinCode: string;
+  campaignId: string;
+  gameSessionId: string;
+  isGm: boolean;
+  players: PlayerPresenceChangedPayload[];
+  quickBattlePresetId: string | null;
+  encounter: EncounterSnapshot | null;
+}
+
+export interface EncounterSnapshot {
+  started: EncounterStartedPayload;
+  planning: PlanningPhaseStartedPayload;
+  roundPhase: string;
+  planningTimerExpiresAt: string | null;
+  myPlans: { [key: string]: PlannedActionArray };
+  lockedInNames: string[];
 }
 
 export interface ResolutionPayload {
@@ -591,5 +621,6 @@ export const HubEvents = {
     GetQuickBattlePresets: 'GetQuickBattlePresets',
     StartQuickBattle: 'StartQuickBattle',
     AbandonEncounter: 'AbandonEncounter',
+    RejoinSession: 'RejoinSession',
   },
 } as const;

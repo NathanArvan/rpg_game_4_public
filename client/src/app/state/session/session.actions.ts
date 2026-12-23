@@ -36,3 +36,8 @@ export class PlayerPresenceChanged {
   static readonly type = '[Session] Player Presence Changed';
   constructor(public player: ConnectedPlayer) {}
 }
+
+/** Return to lobby after a battle (SPRINT_H2_1 R7): the session is no longer one to rejoin on a reload. */
+export class ForgetSession {
+  static readonly type = '[Session] Forget';
+}

@@ -45,7 +45,7 @@ Docs only, no code. Each doc ends with locked decisions, as `ABILITIES.md` and t
 
 Also revisit: `DEFEAT_AND_INCAPACITATION.md` (what Downed / Dead means after a battle), `ABILITIES.md` A2 (loadouts come from class + level + choices + items instead of the profile), `LEY_LINES.md` §11 and the deferred internal magic sources in `MAGIC_SYSTEM.md` (whether classes carry ley affinities or a magic source).
 
-### 🔄 Slice H2.1 — Persistent Characters & Classes (PRs 1, 2, 2b and 3 done)
+### ✅ Slice H2.1 — Persistent Characters & Classes (done: PRs 1, 2, 2b, 3 and 4)
 
 Characters are built from a class at a level instead of picking a combat profile. Class catalog (JSON), with the first set of classes drawn from today's profiles. `Character` gains class, level and ability choices; its unused D&D fields go. A character's battle result is written back when an encounter ends. Quick Battle presets accept `class` + `level`. Sprint doc: `SPRINT_H2_1.md` (locked 2026-12-23). Planned as PRs 1, 2, 2b, 3 and 4 in `CLASSES_AND_PROGRESSION.md` (Slicing): classes playable in Quick Battle first, then the six classes' content, the signature trait hooks, persistent characters, and results saved once.
 
@@ -106,9 +106,9 @@ Not a phase. Items move into a slice when playtesting shows they're needed, and 
 
 | Item | Status |
 |---|---|
-| Save each encounter result exactly once | Pulled into H2.1 |
-| Rejoin an active encounter | Pulled into H2.1 |
-| Redis persistence (AOF) in production | Pulled into H2.1 |
+| Save each encounter result exactly once | Done in H2.1 PR 4 (the encounter's status guards the write; a round is claimed once in Redis) |
+| Rejoin an active encounter | Done in H2.1 PR 4 (`RejoinSession`, on reload and on reconnect) |
+| Redis persistence (AOF) in production | Done in H2.1 PR 4 |
 | Auth audit of GM-only hub methods | Waiting; more important once persistent data is shared between players |
 | Load testing (5–10 concurrent connections) | Waiting for real multiplayer sessions |
 | Resolution edge-case sweeps (mutual kills, collisions, corridors, corner sight lines, AoE through fog) | Waiting; add scenario tests as playtests find cases |

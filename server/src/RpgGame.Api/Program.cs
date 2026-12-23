@@ -82,6 +82,7 @@ builder.Services.AddSignalR()
 builder.Services.AddSingleton<IRedisGameState, RedisGameState>();
 
 builder.Services.AddScoped<ISessionService, SessionService>();
+builder.Services.AddScoped<IRejoinService, RejoinService>();
 builder.Services.AddScoped<IEncounterService, EncounterService>();
 builder.Services.AddScoped<IPlanningService, PlanningService>();
 // RandomDice, or seeded dice for E2E (Dice:Seed; Development and E2E only).

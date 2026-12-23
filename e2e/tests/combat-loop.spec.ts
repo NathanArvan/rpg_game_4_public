@@ -3,6 +3,7 @@ import {
   cell,
   expectPlanningRound,
   feedEntries,
+  fitMap,
   gmAddMonster,
   gmLockInEnemies,
   gmOpenSession,
@@ -242,5 +243,85 @@ test('Characters: created by class, fought as their class, freed when the GM end
     const card = player.locator('.character-card', { hasText: characterName });
     await expect(card.locator('.hp-text')).toHaveText(/^(\d+) \/ \1$/);
     await expect(card).not.toContainText('In a battle');
+  });
+});
+
+/**
+ * H2.1 PR 4 (SPRINT_H2_1 R1–R7): a page reload mid-planning comes back to the same round with the queue intact, and a
+ * character's HP after a battle is its HP at the start of the next. The GM's goblin and the player's Ranger shoot each
+ * other until one falls; with seeded dice it plays the same way every run, and whatever HP the Ranger ends on (1 and an
+ * injury if she went down) is what the character screen and the next battle show.
+ */
+test('Characters: a reload mid-planning rejoins the round, and HP carries into the next battle', async ({ browser }) => {
+  test.setTimeout(600_000); // a shoot-out of several rounds
+  const gm = await newActor(browser);
+  const player = await newActor(browser);
+  const characterName = `Kes ${Date.now() % 10000}`;
+
+  await test.step('a Ranger joins a GM encounter', async () => {
+    await player.getByRole('link', { name: 'My Characters' }).click();
+    await player.getByRole('button', { name: '+ New Character' }).click();
+    await player.getByLabel('Name').fill(characterName);
+    await player.locator('[data-class="ranger"]').click();
+    await player.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(player.locator('.character-card', { hasText: characterName })).toBeVisible();
+    await player.getByRole('link', { name: /Back to Lobby/ }).click();
+
+    const joinCode = await gmOpenSession(gm, `E2E Rejoin ${Date.now()}`);
+    await gmAddMonster(gm, 'Goblin', { ai: false });
+    await playerJoinSession(player, joinCode, 'Ranger player');
+    await gmSetFog(gm, false);
+    await gm.getByRole('button', { name: 'Start Encounter' }).click();
+    for (const page of [gm, player]) await expectPlanningRound(page, 1);
+  });
+
+  await test.step('a reload mid-planning comes back to round 1 with the move still queued', async () => {
+    await cell(player, 3, 3).click();
+    await expect(player.locator('.planned-action-display')).toContainText('Move');
+    await player.reload();
+    await expect(player.locator('app-combat-layout')).toBeVisible();
+    await expectPlanningRound(player, 1);
+    await expect(player.locator('.planned-action-display')).toContainText('Move');
+    await expect(feedEntries(player).filter({ hasText: '— Rejoined (round 1) —' })).toHaveCount(1);
+
+    // The reloaded page still gets the round: it's back in the session's groups.
+    await playerLockIn(player);
+    await expect(gm.locator('app-encounter-tracker .lock-in-list')).toContainText(characterName);
+    await gmLockInEnemies(gm);
+    for (const page of [gm, player]) await expectPlanningRound(page, 2);
+    await expect(tokenAt(player, 3, 3)).toBeVisible();
+  });
+
+  let hpAfter = '';
+  await test.step('they shoot it out until one side falls; the result shows her HP', async () => {
+    const result = player.locator('.result-card');
+    for (let round = 2; round < 40 && !(await result.isVisible()); round++) {
+      await fitMap(player); // the camera follows playback; the whole 20×20 board fits
+      await tokenAt(player, 0, 19).click();
+      await playerLockIn(player);
+      await fitMap(gm);
+      await gm.locator('.enemy-row .enemy-info', { hasText: 'Goblin' }).click();
+      await tokenAt(gm, 3, 3).click();
+      await gmLockInEnemies(gm);
+      await expect(player.locator('.result-card').or(player.locator('app-round-banner .phase', {
+        hasText: new RegExp(`Planning\\s+.\\s+Round ${round + 1}\\b`),
+      }))).toBeVisible({ timeout: ROUND_PLAYBACK_TIMEOUT });
+    }
+    const line = result.locator('.result', { hasText: characterName });
+    await expect(line).toHaveText(new RegExp(`^${characterName} \\d+ / \\d+ HP`));
+    hpAfter = (await line.innerText()).match(/(\d+ \/ \d+) HP/)![1];
+  });
+
+  await test.step('the character screen and the next battle start her at that HP', async () => {
+    await player.getByRole('button', { name: 'Return to lobby' }).click();
+    await player.getByRole('link', { name: 'My Characters' }).click();
+    await expect(player.locator('.character-card', { hasText: characterName }).locator('.hp-text')).toHaveText(hpAfter);
+    await player.getByRole('link', { name: /Back to Lobby/ }).click();
+
+    await gm.getByRole('button', { name: 'Return to lobby' }).click();
+    await gmAddMonster(gm, 'Goblin', { ai: false });
+    await gm.getByRole('button', { name: 'Start Encounter' }).click();
+    await expectPlanningRound(player, 1);
+    await expect(player.locator('app-encounter-tracker')).toContainText(hpAfter.replace(' / ', '/'));
   });
 });

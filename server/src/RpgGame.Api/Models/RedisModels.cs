@@ -10,6 +10,8 @@ public record PendingMonster(string Name, bool IsAiControlled, string? Profile =
 /// <param name="FogOfWar">Fog of war (3C, SPRINT_3C V5): each viewer is sent only what they may know.</param>
 /// <param name="GmUserId">The GM, who sees everything (3C, SPRINT_3C V1); null in Quick Battle, whose user is a party viewer.</param>
 /// <param name="IntelSharing">How allies share sight in a fogged encounter (3C.2, SPRINT_3C S1): "shared" or "callout".</param>
+/// <param name="QuickBattlePresetId">The battle preset a Quick Battle was started from (H2.1 SPRINT_H2_1 R5: a rejoining client
+/// shows its Quick Battle panel again); null for a GM's encounter.</param>
 public record ActiveEncounterEntry(
     string EncounterId,
     string RoundPhase,
@@ -19,7 +21,8 @@ public record ActiveEncounterEntry(
     bool PlanningTimerEnabled = true,
     bool FogOfWar = false,
     string? GmUserId = null,
-    string IntelSharing = "shared")
+    string IntelSharing = "shared",
+    string? QuickBattlePresetId = null)
 {
     /// <summary>Allies may Call Out (3C.2, SPRINT_3C S2): a fogged encounter whose players see only their own characters' sight.</summary>
     public bool CallOutAllowed => FogOfWar && IntelSharing == RpgGame.Domain.Entities.IntelSharingModes.CallOut;

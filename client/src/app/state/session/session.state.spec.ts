@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
 import { SessionState } from './session.state';
-import { PlayerPresenceChanged, SetGmSession } from './session.actions';
+import { ForgetSession, JoinSession, LeaveQuickBattle, PlayerPresenceChanged, SetGmSession, SetQuickBattleSession } from './session.actions';
+import { RestoreEncounter } from '../encounter/encounter.actions';
+import { SAVED_SESSION_KEY, loadSession } from './saved-session';
+import { makeRejoinResult } from '../../testing/builders';
 import { ConnectedPlayer } from './session.model';
 
 const makePlayer = (overrides: Partial<ConnectedPlayer> = {}): ConnectedPlayer => ({
@@ -74,6 +77,52 @@ describe('SessionState', () => {
       expect(state.campaignId).toBe('camp-1');
       expect(state.gameSessionId).toBe('sess-1');
       expect(state.joinCode).toBe('ABC123');
+    });
+  });
+
+  describe('the saved session (SPRINT_H2_1 R7)', () => {
+    beforeEach(() => sessionStorage.removeItem(SAVED_SESSION_KEY));
+    afterEach(() => sessionStorage.removeItem(SAVED_SESSION_KEY));
+
+    it('is saved on joining, connecting as GM and starting a Quick Battle', () => {
+      store.dispatch(new JoinSession('JOIN01', 'Ann', 'ch1'));
+      expect(loadSession()).toEqual({ joinCode: 'JOIN01', quickBattlePresetId: null });
+      store.dispatch(new SetGmSession('camp', 'sess', 'GM0001'));
+      expect(loadSession()).toEqual({ joinCode: 'GM0001', quickBattlePresetId: null });
+      store.dispatch(new SetQuickBattleSession('camp', 'sess', 'QB0001', 'skirmish'));
+      expect(loadSession()).toEqual({ joinCode: 'QB0001', quickBattlePresetId: 'skirmish' });
+    });
+
+    it('is cleared on leaving a Quick Battle and on Return to lobby', () => {
+      store.dispatch(new SetQuickBattleSession('camp', 'sess', 'QB0001', 'skirmish'));
+      store.dispatch(new LeaveQuickBattle());
+      expect(loadSession()).toBeNull();
+
+      store.dispatch(new SetGmSession('camp', 'sess', 'GM0001'));
+      store.dispatch(new ForgetSession());
+      expect(loadSession()).toBeNull();
+    });
+  });
+
+  describe('RestoreEncounter', () => {
+    afterEach(() => sessionStorage.removeItem(SAVED_SESSION_KEY));
+
+    it('puts the session back: who, the role, who is connected, and the Quick Battle preset', () => {
+      const result = makeRejoinResult({ isGm: false, quickBattlePresetId: 'skirmish' });
+      store.dispatch(new RestoreEncounter(result));
+
+      const state = store.selectSnapshot(s => s.session);
+      expect(state).toEqual(jasmine.objectContaining({
+        campaignId: 'camp-1', gameSessionId: 'sess-1', joinCode: 'ABC123', isGm: false, status: 'connected',
+        quickBattlePresetId: 'skirmish', connectedPlayers: result.players,
+      }));
+      expect(loadSession()).toEqual({ joinCode: 'ABC123', quickBattlePresetId: 'skirmish' });
+    });
+
+    it('restores a GM in their lobby when there is no battle', () => {
+      store.dispatch(new RestoreEncounter(makeRejoinResult({ isGm: true, encounter: null })));
+      expect(store.selectSnapshot(SessionState.isGm)).toBeTrue();
+      expect(store.selectSnapshot(SessionState.joinCode)).toBe('ABC123');
     });
   });
 });

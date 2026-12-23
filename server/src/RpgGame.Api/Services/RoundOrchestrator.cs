@@ -23,6 +23,18 @@ public class RoundOrchestrator(
 
     public async Task ResolveAndAdvanceAsync(Guid encounterId, Guid sessionId)
     {
+        // A round is resolved once, whatever triggers it (SPRINT_H2_1 R4): the planning timer firing as the last player
+        // locks in, Force Resolve racing a lock-in, … Only a round still being planned can be claimed (once resolution has
+        // persisted, the phase is "between_rounds" and the round number already the next one's), and only once.
+        var active = await redisState.GetActiveEncounterAsync(sessionId.ToString());
+        if (active is null || active.EncounterId != encounterId.ToString() || active.RoundPhase != "planning"
+            || !await redisState.TryClaimRoundAsync(encounterId.ToString(), active.RoundNumber))
+        {
+            logger.LogInformation("RoundOrchestrator: encounter={EncounterId} round {Round} is already being resolved; skipping",
+                encounterId, active?.RoundNumber);
+            return;
+        }
+
         timer.Cancel(encounterId);
         await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.AllLockedIn, new AllLockedInPayload());
 
@@ -50,9 +62,15 @@ public class RoundOrchestrator(
         if (winningSide is not null)
         {
             var finalRound = resolution.NewRoundNumber - 1;
-            await encounterSvc.EndEncounterAsync(encounterId, winningSide, finalRound);
+            // Ended exactly once (SPRINT_H2_1 R2): null when something else ended it first, which also announced it.
+            var results = await encounterSvc.EndEncounterAsync(encounterId, winningSide, finalRound);
+            if (results is null)
+            {
+                logger.LogInformation("RoundOrchestrator: encounter={EncounterId} had already ended", encounterId);
+                return;
+            }
             await broadcaster.ToSessionAsync(sessionId, HubEvents.Events.EncounterEnded,
-                new EncounterEndedPayload(encounterId, winningSide, finalRound));
+                new EncounterEndedPayload(encounterId, winningSide, finalRound, results));
             logger.LogInformation("RoundOrchestrator: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",
                 encounterId, finalRound, winningSide);
             return;
