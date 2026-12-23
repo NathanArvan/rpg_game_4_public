@@ -254,7 +254,7 @@ Trait: **Bloodlust** 🔧 (+2 melee damage while below half HP; hook built in H2
 | 4 | *Power Strike II* (+6) · *Charge II* (+5 if it ran 2+ cells) · trait *Thick-Skinned* (+6 max HP) |
 | 6 | *Sunder*: melee attack + Exposed · Dash · affinity Strider |
 | 7 | *Rampage*: move up to 2 cells, then strike every adjacent enemy |
-| 8 | *Cleave II* (+2 damage) · Stoneskin · trait *Relentless* 🔧 (Disengage costs 1 AP) [+1 move] |
+| 8 | *Cleave II* (+2 damage) · Stoneskin · trait *Relentless* 🔧 (Disengage costs 1 AP; hook built in H2.1 PR 2b, `SPRINT_H2_1.md` T6) |
 | 10 | *Rampage II* (3 cells, +2 damage) · trait *Executioner* 🔧 (+3 damage against targets below half HP) [+2 melee damage] |
 
 ### Ranger — Marksman
@@ -282,7 +282,7 @@ Trait: **Ambusher** 🔧 (+2 more ambush accuracy and +2 damage attacking from h
 | 2 | Sap · Hamstring · Parry |
 | 3 | Dash |
 | 4 | *Envenom II* (Poisoned 3 rounds) · Mark · trait *Light-Footed* (+1 move) |
-| 6 | *Backstab*: melee attack +4 (cooldown 3) · trait *Slippery* 🔧 (Disengage costs 1 AP) [+1 dodge] · affinity Ravager |
+| 6 | *Backstab*: melee attack +4 (cooldown 3) · trait *Slippery* 🔧 (Disengage costs 1 AP; hook built in H2.1 PR 2b, `SPRINT_H2_1.md` T6) · affinity Ravager |
 | 7 | *Vanish*: move up to 2 cells, then Hide |
 | 8 | *Shadowstep* (Dash II: 5 cells) · *Garrote*: melee attack + Stunned (rest of the round) · trait *Keen Senses* (+2 perception) |
 | 10 | *Vanish II* (3 cells, cooldown 1) · trait *Assassin* 🔧 (the first attack from hiding each battle deals double damage) [+2 melee damage] · *Smoke* ⏳ (Hides allies in an area: needs AoE, slice 4.1) |
@@ -300,7 +300,7 @@ Traits: **Field Medic** 🔧 (Stabilize costs 1 AP; hook built in H2.1) and **Te
 | 6 | Hex · *Ward II* (2 rounds) · affinity Warden |
 | 7 | *Mass Mend*: heal every ally within 2 for d4+2 |
 | 8 | *Cleanse* ⏳ (removes harmful conditions: needs a `remove_condition` effect) · Stoneskin · trait *Lifeline* (+2 range on heals) 🔧 [+1 dodge] |
-| 10 | *Mass Mend II* (range 3, can revive) · *Miracle*: heal an ally 3d6, can revive (cooldown 5) |
+| 10 | *Mass Mend II* (range 3; "can revive" dropped 2026-12-23, `SPRINT_H2_1.md` K6: Miracle is the revive) · *Miracle*: heal an ally 3d6, can revive (cooldown 5) |
 
 ### Arcanist — Adept
 
