@@ -137,6 +137,7 @@ Planning every AI combatant must take under **50 ms** for 10 combatants on a 60Ã
 
 - **PR 1, framework next to the old AI:** knowledge, generator, considerations, scorer, team intent, `standard` behaviour, the comparison test. The old AI stays the default.
 - **PR 2, switch:** reviewed differences, rewritten tests, new AI as default, old chain deleted.
+- *(2026-12-23, `SPRINT_H2_2.md`: the Escape action is split out of PR 3 as its own PR 3a, before behaviours (3b); it can be built alongside PRs 1â€“2.)*
 - **PR 3, behaviours:** `behaviours.json`, `behaviour` on profiles and presets, `instinctive` with fleeing, the **Escape** action (EA14), monster profiles given behaviours by type (beasts `instinctive`; soldiers `tactical` once it's tuned; `standard` only as the fallback), reasons in logs and the dev UI.
 - **PR 4, fog:** `AiKnowledge` from the team's sight and memory (EA5).
 - **PR 5, balance harness** (EA13). Can come any time after PR 2.
