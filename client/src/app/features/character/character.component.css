@@ -1,12 +1,13 @@
-.character-sheet { max-width: 500px; margin: 40px auto; font-family: sans-serif; }
+.character-sheet { max-width: 820px; margin: 40px auto; font-family: sans-serif; }
 label { display: block; margin: 6px 0; }
 label input { margin-left: 8px; padding: 4px 8px; }
-input[type=number] { width: 80px; }
 button { margin: 4px 4px 4px 0; padding: 8px 16px; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.6; }
 button.danger { background: #c00; color: white; }
 .character-card { border: 1px solid #ccc; border-radius: 4px; padding: 12px; margin: 8px 0; cursor: pointer; display: flex; gap: 16px; align-items: center; }
 .character-card:hover { background: #f5f5f5; }
-.character-card strong { flex: 1; }
+.card-main { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.rest-btn { margin: 0; }
 .empty { color: #999; margin: 16px 0; }
 .error { color: red; }
 .create-form { margin-top: 16px; padding: 16px; border: 1px solid #ccc; border-radius: 4px; }
@@ -16,14 +17,20 @@ a { display: inline-block; margin-bottom: 16px; }
 .dev-btn { background: #d97706; color: white; border: none; }
 .dev-btn:hover { background: #b45309; }
 
-.profile-summary {
-  font-size: 0.9em;
-  color: #444;
-  margin: 2px 0 8px;
+.class-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
 }
 
-.legacy-note {
-  font-size: 0.8em;
-  color: #888;
-  font-style: italic;
-}
+.hp-row { display: flex; align-items: center; gap: 10px; font-size: 0.9em; }
+.hp-bar { width: 140px; height: 10px; background: #e5e5e5; border-radius: 5px; overflow: hidden; }
+.hp-fill { height: 100%; background: #3a9a4a; }
+.hp-text { font-family: monospace; }
+.injuries { color: #a33; }
+.in-battle { color: #b45309; font-weight: bold; }
+
+.numbers { font-family: monospace; font-size: 0.9em; color: #444; }
+.abilities { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; list-style: none; }
+.abilities li { padding: 2px 8px; background: #eee; border-radius: 3px; font-size: 0.9em; cursor: help; }
+.trait { font-size: 0.9em; margin: 2px 0; }

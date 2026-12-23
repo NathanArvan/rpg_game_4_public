@@ -1,157 +1,169 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using RpgGame.Api.CombatProfiles;
+using RpgGame.Api.Classes;
 using RpgGame.Api.Contracts.Characters;
+using RpgGame.Api.Contracts.Classes;
+using RpgGame.Api.Progression;
 using RpgGame.Api.Services;
 using RpgGame.Domain.Entities;
 using RpgGame.Infrastructure.Data;
 
 namespace RpgGame.Api.Controllers;
 
+/// <summary>Persistent characters (H2.1, SPRINT_H2_1 P2): created by class, built by <see cref="CharacterBuild"/>.</summary>
 [ApiController]
 [Route("api/characters")]
 [Authorize]
 [Produces("application/json")]
-public class CharactersController : ControllerBase
+public class CharactersController(AppDbContext db, ICurrentUserAccessor user, ClassCatalog classes) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly ICurrentUserAccessor _user;
-    private readonly CombatProfileCatalog _profiles;
-
-    public CharactersController(AppDbContext db, ICurrentUserAccessor user, CombatProfileCatalog profiles)
-    {
-        _db = db;
-        _user = user;
-        _profiles = profiles;
-    }
-
     [HttpPost]
-    [ProducesResponseType(typeof(CharacterResponse), 201, "application/json")]
-    public async Task<ActionResult<CharacterResponse>> CreateCharacter([FromBody] CreateCharacterRequest request)
+    [ProducesResponseType(typeof(CharacterDto), 201, "application/json")]
+    public async Task<ActionResult<CharacterDto>> CreateCharacter([FromBody] CreateCharacterRequest request)
     {
-        var userId = _user.UserId;
+        var userId = user.UserId;
         if (userId is null) return Unauthorized();
-        if (UnknownProfile(request.CombatProfile) is { } invalid) return invalid;
+        if (InvalidName(request.Name) is { } badName) return badName;
+        var classId = request.ClassId?.Trim() ?? "";
+        if (classes.Find(classId) is null)
+        {
+            ModelState.AddModelError(nameof(CreateCharacterRequest.ClassId), $"Unknown class '{request.ClassId}'.");
+            return ValidationProblem(ModelState);
+        }
 
         var character = new Character
         {
             Id = Guid.NewGuid(),
             UserId = userId,
-            Name = request.Name,
-            Race = request.Race,
-            Class = request.Class,
-            Level = request.Level,
-            BaseStats = new BaseStats
-            {
-                Str = request.BaseStats.Str,
-                Dex = request.BaseStats.Dex,
-                Con = request.BaseStats.Con,
-                Int = request.BaseStats.Int,
-                Wis = request.BaseStats.Wis,
-                Cha = request.BaseStats.Cha,
-            },
-            MaxHp = request.MaxHp,
-            CurrentHp = request.CurrentHp,
-            CombatProfile = request.CombatProfile?.Trim() ?? CombatProfileCatalog.DefaultPartyId,
+            Name = request.Name.Trim(),
+            ClassId = classId,
+            Level = 1,
         };
 
-        _db.Characters.Add(character);
-        await _db.SaveChangesAsync();
+        db.Characters.Add(character);
+        await db.SaveChangesAsync();
 
-        return CreatedAtAction(nameof(GetCharacter), new { id = character.Id }, ToResponse(character));
+        return CreatedAtAction(nameof(GetCharacter), new { id = character.Id }, ToDto(character, activeEncounterId: null));
     }
 
     [HttpGet("mine")]
-    [ProducesResponseType(typeof(IEnumerable<CharacterResponse>), 200, "application/json")]
-    public async Task<ActionResult<IEnumerable<CharacterResponse>>> GetMyCharacters()
+    [ProducesResponseType(typeof(IEnumerable<CharacterDto>), 200, "application/json")]
+    public async Task<ActionResult<IEnumerable<CharacterDto>>> GetMyCharacters()
     {
-        var userId = _user.UserId;
+        var userId = user.UserId;
         if (userId is null) return Unauthorized();
 
-        var characters = await _db.Characters
-            .Where(c => c.UserId == userId)
-            .ToListAsync();
+        var characters = await db.Characters.Where(c => c.UserId == userId).OrderBy(c => c.Name).ToListAsync();
+        var active = await CharacterEncounters.ActiveAsync(db, characters.Select(c => c.Id).ToList());
 
-        return Ok(characters.Select(ToResponse));
+        return Ok(characters.Select(c => ToDto(c, active.TryGetValue(c.Id, out var e) ? e : null)));
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(CharacterResponse), 200, "application/json")]
-    public async Task<ActionResult<CharacterResponse>> GetCharacter(Guid id)
+    [ProducesResponseType(typeof(CharacterDto), 200, "application/json")]
+    public async Task<ActionResult<CharacterDto>> GetCharacter(Guid id)
     {
-        var userId = _user.UserId;
+        var userId = user.UserId;
         if (userId is null) return Unauthorized();
 
-        var character = await _db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
+        var character = await db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
         if (character is null) return NotFound();
 
-        return Ok(ToResponse(character));
+        return Ok(ToDto(character, await CharacterEncounters.ActiveAsync(db, id)));
     }
 
+    /// <summary>Renames the character; nothing else about it can be changed here.</summary>
     [HttpPut("{id:guid}")]
-    [ProducesResponseType(typeof(CharacterResponse), 200, "application/json")]
-    public async Task<ActionResult<CharacterResponse>> UpdateCharacter(Guid id, [FromBody] UpdateCharacterRequest request)
+    [ProducesResponseType(typeof(CharacterDto), 200, "application/json")]
+    public async Task<ActionResult<CharacterDto>> UpdateCharacter(Guid id, [FromBody] UpdateCharacterRequest request)
     {
-        var userId = _user.UserId;
+        var userId = user.UserId;
+        if (userId is null) return Unauthorized();
+        if (InvalidName(request.Name) is { } badName) return badName;
+
+        var character = await db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
+        if (character is null) return NotFound();
+
+        character.Name = request.Name.Trim();
+        await db.SaveChangesAsync();
+
+        return Ok(ToDto(character, await CharacterEncounters.ActiveAsync(db, id)));
+    }
+
+    /// <summary>
+    /// A stopgap rest (SPRINT_H2_1 P6): full HP and no injuries, until the world map's rest replaces it (H2.4). Refused
+    /// while the character is in an active encounter.
+    /// </summary>
+    [HttpPost("{id:guid}/rest")]
+    [ProducesResponseType(typeof(CharacterDto), 200, "application/json")]
+    [ProducesResponseType(typeof(ProblemDetails), 409, "application/problem+json")]
+    public async Task<ActionResult<CharacterDto>> Rest(Guid id)
+    {
+        var userId = user.UserId;
         if (userId is null) return Unauthorized();
 
-        var character = await _db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
+        var character = await db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
         if (character is null) return NotFound();
-        if (UnknownProfile(request.CombatProfile) is { } invalid) return invalid;
+        if (await CharacterEncounters.ActiveAsync(db, id) is not null)
+            return Problem(statusCode: 409, detail: $"{character.Name} can't rest during a battle.");
 
-        character.Name = request.Name;
-        character.Race = request.Race;
-        character.Class = request.Class;
-        character.Level = request.Level;
-        character.BaseStats.Str = request.BaseStats.Str;
-        character.BaseStats.Dex = request.BaseStats.Dex;
-        character.BaseStats.Con = request.BaseStats.Con;
-        character.BaseStats.Int = request.BaseStats.Int;
-        character.BaseStats.Wis = request.BaseStats.Wis;
-        character.BaseStats.Cha = request.BaseStats.Cha;
-        character.MaxHp = request.MaxHp;
-        character.CurrentHp = request.CurrentHp;
-        if (request.CombatProfile is not null) character.CombatProfile = request.CombatProfile.Trim();
+        character.CurrentHp = null;
+        character.Injuries = 0;
+        await db.SaveChangesAsync();
 
-        await _db.SaveChangesAsync();
-
-        return Ok(ToResponse(character));
+        return Ok(ToDto(character, activeEncounterId: null));
     }
 
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(typeof(ProblemDetails), 409, "application/problem+json")]
     public async Task<IActionResult> DeleteCharacter(Guid id)
     {
-        var userId = _user.UserId;
+        var userId = user.UserId;
         if (userId is null) return Unauthorized();
 
-        var character = await _db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
+        var character = await db.Characters.FirstOrDefaultAsync(c => c.Id == id && c.UserId == userId);
         if (character is null) return NotFound();
+        if (await CharacterEncounters.ActiveAsync(db, id) is not null)
+            return Problem(statusCode: 409, detail: $"{character.Name} is in a battle; end it first.");
 
-        _db.Characters.Remove(character);
-        await _db.SaveChangesAsync();
+        db.Characters.Remove(character);
+        await db.SaveChangesAsync();
 
         return NoContent();
     }
 
-    private static CharacterResponse ToResponse(Character c) => new(
-        c.Id,
-        c.Name,
-        c.Race,
-        c.Class,
-        c.Level,
-        new BaseStatsDto(c.BaseStats.Str, c.BaseStats.Dex, c.BaseStats.Con, c.BaseStats.Int, c.BaseStats.Wis, c.BaseStats.Cha),
-        c.MaxHp,
-        c.CurrentHp,
-        c.CombatProfile
-    );
-
-    /// <summary>A 400 if <paramref name="profileId"/> is given but isn't a known combat profile.</summary>
-    private ActionResult? UnknownProfile(string? profileId)
+    private CharacterDto ToDto(Character c, Guid? activeEncounterId)
     {
-        if (profileId is null || _profiles.Find(profileId.Trim()) is not null) return null;
-        ModelState.AddModelError(nameof(CreateCharacterRequest.CombatProfile), $"Unknown combat profile '{profileId}'.");
+        var profile = CharacterBuild.For(c, classes);
+        var uninjured = c.Injuries == 0
+            ? profile.MaxHp
+            : CharacterBuild.Build(BuildInput.Of(c.ClassId, c.Level, c.Choices), classes).MaxHp;
+        var classDef = classes.Find(c.ClassId)!; // the build just found it
+        return new CharacterDto(
+            c.Id,
+            c.Name,
+            c.ClassId,
+            classDef.Name,
+            c.Level,
+            c.Xp,
+            c.Choices.OrderBy(kv => kv.Key).ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
+            c.Injuries,
+            profile.MaxHp,
+            uninjured,
+            CharacterBuild.CurrentHp(c.CurrentHp, profile.MaxHp),
+            CombatantDtos.Profile(profile, classDef.Description),
+            (profile.Traits ?? []).Select(t => classes.Traits.Find(t.Id) is { } d
+                    ? new ClassTraitDto(d.Id, d.Name, d.Description, d.StandIn, d.ComingSoon)
+                    : new ClassTraitDto(t.Id, t.Name, t.Description, false, false))
+                .ToList(),
+            activeEncounterId);
+    }
+
+    private ActionResult? InvalidName(string? name)
+    {
+        if (!string.IsNullOrWhiteSpace(name) && name.Trim().Length <= 40) return null;
+        ModelState.AddModelError("Name", "A name of 1–40 characters is required.");
         return ValidationProblem(ModelState);
     }
 }
-

@@ -14,6 +14,7 @@ public class GameHub(
     IAiPlanningService aiPlanningSvc,
     IQuickBattleService quickBattleSvc,
     IViewerBroadcaster broadcaster,
+    IPlanningTimer planningTimer,
     ILogger<GameHub> logger) : Hub
 {
     public override Task OnConnectedAsync()
@@ -26,7 +27,16 @@ public class GameHub(
     {
         logger.LogInformation("JoinSession called: joinCode={JoinCode}, displayName={DisplayName}, userId={UserId}", joinCode, displayName, Context.UserIdentifier);
 
-        var r = await sessionSvc.JoinSessionAsync(joinCode, Context.UserIdentifier!, displayName, characterId);
+        JoinSessionResult r;
+        try
+        {
+            r = await sessionSvc.JoinSessionAsync(joinCode, Context.UserIdentifier!, displayName, characterId);
+        }
+        catch (GameActionException ex)
+        {
+            // The caller sees why ("Mira is still in a battle in another session.", SPRINT_H2_1 P5).
+            throw new HubException(ex.Message);
+        }
 
         var groupName = $"session:{r.SessionId}";
         await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
@@ -46,10 +56,37 @@ public class GameHub(
     /// "callout" (each player sees through their own characters, plus what allies Call Out).</param>
     public async Task StartEncounter(string joinCode, string? mapId, bool fogOfWar = false, string? intelSharing = null)
     {
-        var r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId, fogOfWar, intelSharing);
+        EncounterStartedResult r;
+        try
+        {
+            r = await encounterSvc.StartEncounterAsync(joinCode, Context.UserIdentifier!, mapId, fogOfWar, intelSharing);
+        }
+        catch (GameActionException ex)
+        {
+            throw new HubException(ex.Message);
+        }
 
         await broadcaster.EncounterStartedAsync(r.SessionId, r.Payload);
         await roundOrchestrator.StartPlanningPhaseAsync(Guid.Parse(r.Payload.EncounterId), r.SessionId, r.PlanningPayload);
+    }
+
+    /// <summary>
+    /// ⏹ End encounter (H2.1, SPRINT_H2_1 P5), GM only: the battle is abandoned. It's marked Ended, its live state is
+    /// cleared, nothing is written back to the characters, and everyone gets EncounterEnded with "abandoned".
+    /// </summary>
+    public async Task AbandonEncounter(string joinCode)
+    {
+        try
+        {
+            var r = await encounterSvc.AbandonEncounterAsync(joinCode, Context.UserIdentifier!);
+            planningTimer.Cancel(r.EncounterId);
+            await broadcaster.ToSessionAsync(r.SessionId, HubEvents.Events.EncounterEnded,
+                new EncounterEndedPayload(r.EncounterId, EncounterOutcomes.Abandoned, r.FinalRoundNumber));
+        }
+        catch (GameActionException ex) when (ex.IsActionRejected)
+        {
+            await Clients.Caller.SendAsync(HubEvents.Events.ActionRejected, new ActionRejectedPayload(ex.Message));
+        }
     }
 
     public IReadOnlyList<QuickBattlePresetDto> GetQuickBattlePresets() => quickBattleSvc.ListPresets();

@@ -55,6 +55,14 @@ describe('EncounterResultComponent', () => {
     expect(fixture.nativeElement.querySelector('.headline').textContent).toContain('Enemies win');
   });
 
+  it('says the battle was abandoned when the GM ended it', () => {
+    store.dispatch(new EncounterEnded('abandoned', 3));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.headline').textContent).toContain('Battle abandoned');
+    expect(fixture.nativeElement.querySelector('.detail').textContent).toContain('nothing carries over');
+    expect(fixture.nativeElement.querySelector('.result-card').classList).toContain('draw');
+  });
+
   it('leaves the battle when returning to the lobby', () => {
     store.dispatch(new EncounterEnded('draw', 4));
     fixture.detectChanges();

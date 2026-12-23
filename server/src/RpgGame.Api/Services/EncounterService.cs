@@ -60,11 +60,22 @@ public class EncounterService(
             .Select(id => id!.Value)
             .ToList();
 
+        // The re-check (SPRINT_H2_1 P5) and the insert share one transaction: two GMs starting at once can't both take a
+        // character. Serializable makes Postgres refuse the second; the in-memory test database has no transactions.
+        await using var tx = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+
         var characterMap = await db.Characters
             .Where(c => charIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id);
 
+        var busy = await CharacterEncounters.ActiveAsync(db, characterMap.Keys.ToList());
+        if (busy.Count > 0)
+            throw new GameActionException(CharacterEncounters.StillInBattle(characterMap[busy.Keys.First()].Name));
+
         var combatants = new List<EncounterCombatant>();
+        var startHp = new Dictionary<EncounterCombatant, int>();
 
         foreach (var (playerId, playerEntry) in playerEntries)
         {
@@ -73,16 +84,27 @@ public class EncounterService(
             if (charId is null) continue;
             if (!characterMap.TryGetValue(charId.Value, out var character)) continue;
 
-            combatants.Add(new EncounterCombatant
+            // Built from the character's class, level, choices and injuries (SPRINT_H2_1 P4). A row that can't be built
+            // fails here, loudly, naming the character.
+            CombatProfileValues profile;
+            try { profile = Progression.CharacterBuild.For(character, profiles.Classes); }
+            catch (Progression.CharacterBuildException ex)
+            {
+                throw new GameActionException($"{character.Name} can't fight: {ex.Message}");
+            }
+
+            var combatant = new EncounterCombatant
             {
                 Id = Guid.NewGuid(),
                 UserId = playerId,
                 CharacterId = charId.Value,
                 CharacterName = character.Name,
                 CombatantType = "player",
-                // A profile id that no longer exists falls back to the default rather than blocking the encounter.
-                Profile = (profiles.Find(character.CombatProfile) ?? profiles.DefaultParty).Snapshot(),
-            });
+                Profile = profile,
+            };
+            combatants.Add(combatant);
+            // Their HP from the last battle (null: full), capped at the built max and at least 1.
+            startHp[combatant] = Progression.CharacterBuild.CurrentHp(character.CurrentHp, profile.MaxHp);
         }
 
         if (combatants.Count == 0)
@@ -124,7 +146,15 @@ public class EncounterService(
         };
 
         db.Encounters.Add(encounter);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch (Exception ex) when (ex.GetBaseException() is Npgsql.PostgresException { SqlState: "40001" })
+        {
+            throw new GameActionException("Another battle took one of these characters just now. Try again.");
+        }
 
         var battleMap = mapFile?.Map ?? RpgGame.Rules.BattleMap.Open(20, 20);
         var positions = new Dictionary<string, Position>();
@@ -143,8 +173,9 @@ public class EncounterService(
             LeyPoints: battleMap.LeySpecs.Count == 0 ? null : battleMap.LeySpecs.Select(Maps.LeyPointFile.ToEntry).ToList(),
             Heights: battleMap.Heights?.ToList());
 
-        // Everyone starts the encounter at their profile's full HP.
-        var starts = combatants.Select(c => new CombatantStart(c, c.Profile!.MaxHp, hiddenMonsters.Contains(c))).ToList();
+        // Characters start at their saved HP; monsters at their profile's full HP.
+        var starts = combatants.Select(c => new CombatantStart(
+            c, startHp.TryGetValue(c, out var hp) ? hp : c.Profile!.MaxHp, hiddenMonsters.Contains(c))).ToList();
 
         var result = await EncounterLaunch.PublishAsync(
             redisState, gameSession.Id, encounter, starts, mapEntry, planningTimerEnabled: true, mapName: mapFile?.Name,
@@ -278,7 +309,46 @@ public class EncounterService(
     {
         var encounter = await db.Encounters.FirstOrDefaultAsync(e => e.Id == encounterId)
             ?? throw new InvalidOperationException($"Encounter {encounterId} not found.");
+        // Already ended (the GM abandoned it while the last round played back): nothing more to do. PR 4 makes this guard
+        // atomic (SPRINT_H2_1 R2).
+        if (encounter.Status == EncounterStatus.Ended)
+        {
+            logger.LogInformation("EndEncounter: encounter={EncounterId} had already ended", encounterId);
+            return;
+        }
 
+        await MarkEndedAsync(encounter, winningSide, finalRoundNumber);
+
+        logger.LogInformation("EndEncounter: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",
+            encounterId, finalRoundNumber, winningSide);
+    }
+
+    public async Task<AbandonEncounterResult> AbandonEncounterAsync(string joinCode, string userId)
+    {
+        var gameSession = await db.GameSessions.FirstOrDefaultAsync(s => s.JoinCode == joinCode)
+            ?? throw new GameActionException("Invalid join code.", isActionRejected: true);
+
+        var member = await db.CampaignMembers
+            .FirstOrDefaultAsync(m => m.CampaignId == gameSession.CampaignId && m.UserId == userId);
+        if (member is null || member.Role != CampaignRole.Gm)
+            throw new GameActionException("Only the GM can end the encounter.", isActionRejected: true);
+
+        // From Postgres, not Redis: an encounter whose live state was lost (a Redis restart) can still be ended.
+        var encounter = await db.Encounters
+            .FirstOrDefaultAsync(e => e.GameSessionId == gameSession.Id && e.Status == EncounterStatus.Active)
+            ?? throw new GameActionException("There's no battle to end.", isActionRejected: true);
+
+        // Nothing is written back to the characters: the battle didn't count (SPRINT_H2_1 P5).
+        await MarkEndedAsync(encounter, EncounterOutcomes.Abandoned, encounter.RoundNumber);
+
+        logger.LogInformation("AbandonEncounter: encounter={EncounterId} abandoned by the GM in round {Round}",
+            encounter.Id, encounter.RoundNumber);
+        return new AbandonEncounterResult(gameSession.Id, encounter.Id, encounter.RoundNumber);
+    }
+
+    /// <summary>Marks the encounter Ended with an <c>encounter_ended</c> event, then clears its live state in Redis (DB first).</summary>
+    private async Task MarkEndedAsync(Encounter encounter, string winningSide, int finalRoundNumber)
+    {
         var now = DateTimeOffset.UtcNow;
         encounter.Status = EncounterStatus.Ended;
         encounter.EndedAt = now;
@@ -287,7 +357,7 @@ public class EncounterService(
         db.GameEvents.Add(new GameEvent
         {
             Id = Guid.NewGuid(),
-            EncounterId = encounterId,
+            EncounterId = encounter.Id,
             OccurredAt = now,
             EventType = "encounter_ended",
             Payload = JsonSerializer.Serialize(
@@ -298,14 +368,11 @@ public class EncounterService(
         // DB before Redis, same as resolution persistence.
         await db.SaveChangesAsync();
 
-        var encounterIdStr = encounterId.ToString();
+        var encounterIdStr = encounter.Id.ToString();
         await redisState.ClearPlannedActionsAsync(encounterIdStr);
         await redisState.ClearLockedInAsync(encounterIdStr);
         await redisState.ClearIntelAsync(encounterIdStr);
         await redisState.SetHiddenAsync(encounterIdStr, []);
         await redisState.DeleteActiveEncounterAsync(encounter.GameSessionId.ToString());
-
-        logger.LogInformation("EndEncounter: encounter={EncounterId} ended after round {Round}, winner={WinningSide}",
-            encounterId, finalRoundNumber, winningSide);
     }
 }

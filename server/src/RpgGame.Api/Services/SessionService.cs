@@ -18,6 +18,13 @@ public class SessionService(AppDbContext db, IRedisGameState redisState) : ISess
         {
             var character = await db.Characters.FirstOrDefaultAsync(c => c.Id == charGuid.Value && c.UserId == userId)
                 ?? throw new GameActionException("Character not found or does not belong to you.");
+            // In at most one active encounter (H2.1, SPRINT_H2_1 P5); coming back to this session's own battle is fine.
+            var fightingElsewhere = await db.EncounterCombatants.AnyAsync(c =>
+                c.CharacterId == character.Id
+                && c.Encounter.Status == EncounterStatus.Active
+                && c.Encounter.GameSessionId != gameSession.Id);
+            if (fightingElsewhere)
+                throw new GameActionException(CharacterEncounters.StillInBattle(character.Name));
         }
         else
         {

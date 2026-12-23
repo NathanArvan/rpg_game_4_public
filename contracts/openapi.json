@@ -179,7 +179,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CharacterResponse"
+                  "$ref": "#/components/schemas/CharacterDto"
                 }
               }
             }
@@ -200,7 +200,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CharacterResponse"
+                    "$ref": "#/components/schemas/CharacterDto"
                   }
                 }
               }
@@ -231,7 +231,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CharacterResponse"
+                  "$ref": "#/components/schemas/CharacterDto"
                 }
               }
             }
@@ -278,7 +278,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CharacterResponse"
+                  "$ref": "#/components/schemas/CharacterDto"
                 }
               }
             }
@@ -301,8 +301,55 @@
           }
         ],
         "responses": {
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{id}/rest": {
+      "post": {
+        "tags": [
+          "Characters"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -386,37 +433,7 @@
         },
         "additionalProperties": false
       },
-      "BaseStatsDto": {
-        "type": "object",
-        "properties": {
-          "str": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "dex": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "con": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "int": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "wis": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "cha": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
-      "CharacterResponse": {
+      "CharacterDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -427,11 +444,11 @@
             "type": "string",
             "nullable": true
           },
-          "race": {
+          "classId": {
             "type": "string",
             "nullable": true
           },
-          "class": {
+          "className": {
             "type": "string",
             "nullable": true
           },
@@ -439,10 +456,26 @@
             "type": "integer",
             "format": "int32"
           },
-          "baseStats": {
-            "$ref": "#/components/schemas/BaseStatsDto"
+          "xp": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "choices": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "injuries": {
+            "type": "integer",
+            "format": "int32"
           },
           "maxHp": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uninjuredMaxHp": {
             "type": "integer",
             "format": "int32"
           },
@@ -450,8 +483,19 @@
             "type": "integer",
             "format": "int32"
           },
-          "combatProfile": {
+          "profile": {
+            "$ref": "#/components/schemas/CombatProfileDto"
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassTraitDto"
+            },
+            "nullable": true
+          },
+          "activeEncounterId": {
             "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         },
@@ -679,30 +723,7 @@
             "type": "string",
             "nullable": true
           },
-          "race": {
-            "type": "string",
-            "nullable": true
-          },
-          "class": {
-            "type": "string",
-            "nullable": true
-          },
-          "level": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "baseStats": {
-            "$ref": "#/components/schemas/BaseStatsDto"
-          },
-          "maxHp": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "currentHp": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "combatProfile": {
+          "classId": {
             "type": "string",
             "nullable": true
           }
@@ -734,6 +755,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
       },
       "RegisterRequest": {
         "type": "object",
@@ -785,33 +833,6 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "nullable": true
-          },
-          "race": {
-            "type": "string",
-            "nullable": true
-          },
-          "class": {
-            "type": "string",
-            "nullable": true
-          },
-          "level": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "baseStats": {
-            "$ref": "#/components/schemas/BaseStatsDto"
-          },
-          "maxHp": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "currentHp": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "combatProfile": {
             "type": "string",
             "nullable": true
           }

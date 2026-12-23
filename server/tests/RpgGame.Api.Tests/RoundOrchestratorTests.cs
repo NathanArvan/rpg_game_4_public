@@ -21,6 +21,13 @@ public class RoundOrchestratorTests
     private readonly List<string> _sent = [];
     private readonly List<object?> _sentPayloads = [];
 
+    public RoundOrchestratorTests()
+    {
+        // The encounter is still live in Redis unless a test says otherwise (an abandon clears it, SPRINT_H2_1 P5).
+        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync(
+            new ActiveEncounterEntry(_encounterId.ToString(), "resolving", 1, DateTimeOffset.UtcNow, []));
+    }
+
     private RoundOrchestrator CreateOrchestrator()
     {
         _group.Setup(g => g.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
@@ -177,5 +184,21 @@ public class RoundOrchestratorTests
 
         Assert.Equal(2, _sent.Count(m => m == HubEvents.Events.CombatantDefeated));
         _encounters.Verify(e => e.EndEncounterAsync(_encounterId, "draw", 4), Times.Once);
+    }
+
+    [Fact]
+    public async Task AbandonedDuringPlayback_NeitherEndsTheEncounterNorStartsTheNextRound()
+    {
+        ResolutionReturns(2, ["m1"],
+            new PlanningCombatantDto("p1", "u1", "Hero", 10, 10, false, "player"),
+            new PlanningCombatantDto("m1", "gm", "Goblin", 0, 20, true, "monster"));
+        _redis.Setup(r => r.GetActiveEncounterAsync(_sessionId.ToString())).ReturnsAsync((ActiveEncounterEntry?)null);
+
+        await CreateOrchestrator().ResolveAndAdvanceAsync(_encounterId, _sessionId);
+
+        Assert.Contains(HubEvents.Events.ResolutionCompleted, _sent);
+        Assert.DoesNotContain(HubEvents.Events.EncounterEnded, _sent);
+        Assert.DoesNotContain(HubEvents.Events.PlanningPhaseStarted, _sent);
+        _encounters.Verify(e => e.EndEncounterAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
     }
 }

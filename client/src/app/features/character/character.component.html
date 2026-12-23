@@ -4,32 +4,27 @@
 
   <div *ngIf="loading$ | async">Loading...</div>
 
-  <!-- Detail / Edit View -->
-  <div *ngIf="selected$ | async as selected">
-    <h2>Edit Character</h2>
-    <label>Name <input [(ngModel)]="form.name" /></label>
-    <label>Combat profile
-      <select [(ngModel)]="form.combatProfile" name="combatProfile">
-        <option *ngFor="let p of profiles$ | async" [ngValue]="p.id" [title]="p.description">{{ p.name }}</option>
-      </select>
-    </label>
-    <p class="profile-summary">{{ profileLabel(form.combatProfile) }}</p>
-    <p class="legacy-note">The fields below are from the old D&amp;D sheet and aren't used in combat.</p>
-    <label>Race <input [(ngModel)]="form.race" /></label>
-    <label>Class <input [(ngModel)]="form.class" /></label>
-    <label>Level <input type="number" [(ngModel)]="form.level" /></label>
-    <label>Max HP <input type="number" [(ngModel)]="form.maxHp" /></label>
-    <label>Current HP <input type="number" [(ngModel)]="form.currentHp" /></label>
-    <h3>Base Stats</h3>
-    <label>STR <input type="number" [(ngModel)]="form.baseStats.str" /></label>
-    <label>DEX <input type="number" [(ngModel)]="form.baseStats.dex" /></label>
-    <label>CON <input type="number" [(ngModel)]="form.baseStats.con" /></label>
-    <label>INT <input type="number" [(ngModel)]="form.baseStats.int" /></label>
-    <label>WIS <input type="number" [(ngModel)]="form.baseStats.wis" /></label>
-    <label>CHA <input type="number" [(ngModel)]="form.baseStats.cha" /></label>
+  <!-- Detail View -->
+  <div *ngIf="selected$ | async as selected" class="detail">
+    <h2>{{ title(selected) }}</h2>
+    <p *ngIf="selected.activeEncounterId" class="in-battle">⚔ In a battle</p>
+    <div class="hp-row">
+      <div class="hp-bar" [title]="hpLabel(selected) + ' HP'"><div class="hp-fill" [style.width.%]="hpPercent(selected)"></div></div>
+      <span class="hp-text">{{ hpLabel(selected) }} HP</span>
+      <span *ngIf="injuryLabel(selected)" class="injuries">{{ injuryLabel(selected) }}</span>
+    </div>
+    <p class="numbers">{{ numbers(selected.profile) }}</p>
+    <ul class="abilities">
+      <li *ngFor="let a of selected.profile?.abilities ?? []" [title]="abilityTooltip(a)">{{ a.name }}</li>
+    </ul>
+    <p *ngFor="let t of selected.traits ?? []" class="trait">✦ {{ traitLine(t, devBuild) }}</p>
+
+    <label>Name <input [(ngModel)]="editName" name="editName" maxlength="40" /></label>
     <div class="actions">
-      <button (click)="saveCharacter(selected.id)">Save</button>
-      <button (click)="deleteCharacter(selected.id)" class="danger">Delete</button>
+      <button (click)="saveCharacter(selected.id)" [disabled]="!editName.trim()">Rename</button>
+      <button *ngIf="needsRest(selected)" (click)="rest(selected)" [disabled]="!!selected.activeEncounterId"
+              title="Full HP and no injuries">🏕 Rest</button>
+      <button (click)="deleteCharacter(selected.id)" class="danger" [disabled]="!!selected.activeEncounterId">Delete</button>
       <button (click)="back()">Back</button>
     </div>
     <p *ngIf="formError" class="error">{{ formError }}</p>
@@ -38,42 +33,37 @@
   <!-- List View -->
   <div *ngIf="!(selected$ | async)">
     <div *ngIf="!(loading$ | async)">
-      <div *ngFor="let c of characters$ | async" class="character-card" (click)="selectCharacter(c)">
-        <strong>{{ c.name }}</strong>
-        <span class="profile-summary">{{ profileLabel(c.combatProfile) }}</span>
-        <span>{{ c.race }} {{ c.class }} — Level {{ c.level }}</span>
+      <div *ngFor="let c of characters$ | async" class="character-card" [attr.data-character]="c.name" (click)="selectCharacter(c)">
+        <div class="card-main">
+          <strong>{{ title(c) }}</strong>
+          <div class="hp-row">
+            <div class="hp-bar"><div class="hp-fill" [style.width.%]="hpPercent(c)"></div></div>
+            <span class="hp-text">{{ hpLabel(c) }}</span>
+            <span *ngIf="injuryLabel(c)" class="injuries">{{ injuryLabel(c) }}</span>
+            <span *ngIf="c.activeEncounterId" class="in-battle">⚔ In a battle</span>
+          </div>
+        </div>
+        <button *ngIf="needsRest(c)" class="rest-btn" (click)="rest(c, $event)" [disabled]="!!c.activeEncounterId"
+                title="Full HP and no injuries">🏕 Rest</button>
       </div>
 
       <div *ngIf="!(characters$ | async)?.length" class="empty">No characters yet.</div>
 
-      <button *ngIf="!showCreate" (click)="showCreate = true">+ New Character</button>
+      <button *ngIf="!showCreate" (click)="openCreate()">+ New Character</button>
       <button *ngIf="!showCreate" (click)="quickCreateCharacter()" class="dev-btn">⚡ Quick Create Random</button>
+      <p *ngIf="formError && !showCreate" class="error">{{ formError }}</p>
 
       <!-- Create Form -->
       <div *ngIf="showCreate" class="create-form">
         <h2>New Character</h2>
-        <label>Name <input [(ngModel)]="form.name" /></label>
-        <label>Combat profile
-          <select [(ngModel)]="form.combatProfile" name="combatProfile">
-            <option *ngFor="let p of profiles$ | async" [ngValue]="p.id" [title]="p.description">{{ p.name }}</option>
-          </select>
-        </label>
-        <p class="profile-summary">{{ profileLabel(form.combatProfile) }}</p>
-        <p class="legacy-note">The fields below are from the old D&amp;D sheet and aren't used in combat.</p>
-        <label>Race <input [(ngModel)]="form.race" /></label>
-        <label>Class <input [(ngModel)]="form.class" /></label>
-        <label>Level <input type="number" [(ngModel)]="form.level" /></label>
-        <label>Max HP <input type="number" [(ngModel)]="form.maxHp" /></label>
-        <label>Current HP <input type="number" [(ngModel)]="form.currentHp" /></label>
-        <h3>Base Stats</h3>
-        <label>STR <input type="number" [(ngModel)]="form.baseStats.str" /></label>
-        <label>DEX <input type="number" [(ngModel)]="form.baseStats.dex" /></label>
-        <label>CON <input type="number" [(ngModel)]="form.baseStats.con" /></label>
-        <label>INT <input type="number" [(ngModel)]="form.baseStats.int" /></label>
-        <label>WIS <input type="number" [(ngModel)]="form.baseStats.wis" /></label>
-        <label>CHA <input type="number" [(ngModel)]="form.baseStats.cha" /></label>
+        <label>Name <input [(ngModel)]="newName" name="newName" maxlength="40" /></label>
+        <h3>Class</h3>
+        <div class="class-picker">
+          <app-class-card *ngFor="let cls of classes" [cls]="cls" [selected]="cls.id === newClassId"
+                          (picked)="newClassId = $event"></app-class-card>
+        </div>
         <div class="actions">
-          <button (click)="createCharacter()">Create</button>
+          <button (click)="createCharacter()" [disabled]="!canCreate">Create</button>
           <button (click)="cancelCreate()">Cancel</button>
         </div>
         <p *ngIf="formError" class="error">{{ formError }}</p>

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Store } from '@ngxs/store';
 import { Observable } from 'rxjs';
-import { GameHubService } from '../../../core/services/game-hub.service';
+import { GameHubService, hubErrorMessage } from '../../../core/services/game-hub.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { JoinSession } from '../../../state/session/session.actions';
 import { CharacterState } from '../../../state/character/character.state';
@@ -34,6 +34,11 @@ export class PlayerJoinComponent {
     this.characters$ = store.select(CharacterState.characters);
   }
 
+  /** "Mira — Ranger 1 (12/14 HP)" (SPRINT_H2_1 P3). */
+  characterLabel(c: CharacterSummary): string {
+    return `${c.name} — ${c.className} ${c.level} (${c.currentHp}/${c.maxHp} HP)`;
+  }
+
   async join(): Promise<void> {
     if (!this.joinCode || !this.joinDisplayName) {
       this.joinError = 'Join code and display name are required.';
@@ -52,7 +57,7 @@ export class PlayerJoinComponent {
       this.joined.emit();
     } catch (e: any) {
       console.error('[join] error:', e);
-      this.joinError = 'Failed to join session: ' + (e?.message ?? 'Unknown error');
+      this.joinError = 'Failed to join session: ' + hubErrorMessage(e);
     }
   }
 }

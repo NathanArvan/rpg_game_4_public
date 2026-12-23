@@ -137,6 +137,17 @@ internal static class CharacterBuild
     /// <summary>A stored hook bonus plus more: null stays null while nothing has been added (stored only when set).</summary>
     private static int? Plus(int? have, int add) => add == 0 ? have : (have ?? 0) + add;
 
+    /// <summary>A persistent character's profile (SPRINT_H2_1 P4): its class, level, choices and injuries.</summary>
+    /// <exception cref="CharacterBuildException">The stored class, level, choices or injuries can't be built.</exception>
+    public static CombatProfileValues For(Character character, ClassCatalog classes) =>
+        Build(BuildInput.Of(character.ClassId, character.Level, character.Choices, character.Injuries), classes);
+
+    /// <summary>
+    /// The HP a character has now, against its built max (SPRINT_H2_1 P1, P4): <c>null</c> is full, and a stored number is
+    /// capped at the max (a level or injury change can't leave it above) and is at least 1 (CP14: they come back up with 1).
+    /// </summary>
+    public static int CurrentHp(int? storedHp, int maxHp) => storedHp is { } hp ? Math.Clamp(hp, 1, maxHp) : maxHp;
+
     /// <summary>Max HP one injury takes off (CP14): 10% of the uninjured value, rounded down, at least 1.</summary>
     public static int InjuryHp(int uninjuredMaxHp) => Math.Max(1, uninjuredMaxHp / 10);
 }

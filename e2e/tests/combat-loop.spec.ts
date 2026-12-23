@@ -191,3 +191,56 @@ test('Call Out: what one player reports shows as a ghost the other can target', 
   for (const page of [gm, a, b]) await expectPlanningRound(page, 4);
   await expect(feedEntries(b).filter({ hasText: '⚠' })).toHaveCount(0);
 });
+
+/**
+ * Persistent characters (H2.1 PR 3, SPRINT_H2_1 P3–P5): the player creates a Ranger with the class picker, joins with it
+ * and fights as "Ranger 1"; the GM ends the battle with ⏹ End encounter, both screens say "Battle abandoned", and the
+ * character is free again with nothing carried over.
+ */
+test('Characters: created by class, fought as their class, freed when the GM ends the battle', async ({ browser }) => {
+  const gm = await newActor(browser);
+  const player = await newActor(browser);
+  const characterName = `Mira ${Date.now() % 10000}`;
+
+  await test.step('the player creates a Ranger with the class picker', async () => {
+    await player.getByRole('link', { name: 'My Characters' }).click();
+    await player.getByRole('button', { name: '+ New Character' }).click();
+    await player.getByLabel('Name').fill(characterName);
+    await player.locator('[data-class="ranger"]').click();
+    await expect(player.locator('[data-class="ranger"]')).toHaveAttribute('aria-pressed', 'true');
+    await player.getByRole('button', { name: 'Create', exact: true }).click();
+    const card = player.locator('.character-card', { hasText: characterName });
+    await expect(card).toContainText(`${characterName} — Ranger 1`);
+    await expect(card.locator('.hp-text')).toHaveText(/^(\d+) \/ \1$/); // full HP
+    await player.getByRole('link', { name: /Back to Lobby/ }).click();
+  });
+
+  await test.step('it joins and fights as "Ranger 1"', async () => {
+    const joinCode = await gmOpenSession(gm, `E2E Characters ${Date.now()}`);
+    await gmAddMonster(gm, 'Goblin', { ai: false });
+    await expect(player.locator('app-player-join select option').nth(1)).toHaveText(
+      new RegExp(`${characterName} — Ranger 1 \\((\\d+)/\\1 HP\\)`));
+    expect(await playerJoinSession(player, joinCode, 'Ranger player')).toBe(characterName);
+    await gmSetFog(gm, false);
+    await gm.getByRole('button', { name: 'Start Encounter' }).click();
+    for (const page of [gm, player]) await expectPlanningRound(page, 1);
+    await expect(player.locator('app-encounter-tracker')).toContainText('Ranger 1');
+  });
+
+  await test.step('the GM ends the encounter: abandoned on both screens', async () => {
+    gm.once('dialog', dialog => dialog.accept());
+    await gm.getByRole('button', { name: /End encounter/ }).click();
+    for (const page of [gm, player]) {
+      await expect(page.locator('.result-card .headline')).toHaveText('Battle abandoned');
+      await expect(feedEntries(page).filter({ hasText: '— Battle abandoned in round 1 —' })).toHaveCount(1);
+    }
+  });
+
+  await test.step('the character is free again, at full HP', async () => {
+    await player.getByRole('button', { name: 'Return to lobby' }).click();
+    await player.getByRole('link', { name: 'My Characters' }).click();
+    const card = player.locator('.character-card', { hasText: characterName });
+    await expect(card.locator('.hp-text')).toHaveText(/^(\d+) \/ \1$/);
+    await expect(card).not.toContainText('In a battle');
+  });
+});

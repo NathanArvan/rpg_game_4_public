@@ -590,5 +590,6 @@ export const HubEvents = {
     LockInEnemies: 'LockInEnemies',
     GetQuickBattlePresets: 'GetQuickBattlePresets',
     StartQuickBattle: 'StartQuickBattle',
+    AbandonEncounter: 'AbandonEncounter',
   },
 } as const;

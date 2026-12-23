@@ -1,7 +1,7 @@
 <div class="result-backdrop" *ngIf="outcome$ | async as outcome">
   <div class="result-card" [ngClass]="tone(outcome)" role="dialog" aria-labelledby="result-headline">
     <h2 id="result-headline" class="headline">{{ headline(outcome) }}</h2>
-    <p class="detail">Encounter over after round {{ outcome.finalRoundNumber }}</p>
+    <p class="detail">{{ detail(outcome) }}</p>
     <div class="buttons">
       <button class="play-again-btn" *ngIf="quickBattlePresetId$ | async as presetId" (click)="playAgain(presetId)">
         Play again

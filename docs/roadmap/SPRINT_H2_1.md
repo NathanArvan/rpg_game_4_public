@@ -2,7 +2,7 @@
 
 > **Purpose:** Implementation guide for slice H2.1. Hand this to Claude Code alongside `CLAUDE.md`. The design is locked in `docs/design/CLASSES_AND_PROGRESSION.md` (CP1–CP17); this doc turns it into PRs, settles the implementation details the design left open, and lists contracts and tests. For the high-level plan see `ROADMAP_STRATEGIC.md` (Slice H2.1, Horizon 2 decisions Q1–Q27). Related: `ITEMS.md` (H2.3 re-splits class bases around kits, IT10), `WORLD_MAP.md` (party, rest and wipe rules this slice prepares for), `ENEMY_AI.md` (how class content reaches the AI, CP17 / EA table).
 >
-> **Status:** ✅ **Locked 2026-12-23**; PRs 1, 2 and 2b done. Drafted 2026-12-22; the eight decisions with a real alternative (K6 content split, Mass Mend II, T6's Disengage traits, P1 HP storage, P5 abandon, P6 stopgap rest, PR 4 grouping, H2.2 ordering) were chosen explicitly, each as recommended ([Resolved questions](#resolved-questions-2026-12-23)); the rest were accepted as written. Note any change made during implementation here, as the earlier sprint docs did.
+> **Status:** ✅ **Locked 2026-12-23**; PRs 1, 2, 2b and 3 done. Drafted 2026-12-22; the eight decisions with a real alternative (K6 content split, Mass Mend II, T6's Disengage traits, P1 HP storage, P5 abandon, P6 stopgap rest, PR 4 grouping, H2.2 ordering) were chosen explicitly, each as recommended ([Resolved questions](#resolved-questions-2026-12-23)); the rest were accepted as written. Note any change made during implementation here, as the earlier sprint docs did.
 >
 > **Goal:** A character is a **class at a level** instead of a combat profile preset. Six classes, each different from its first battle, can be tried in one click from Quick Battle. Characters created in the character screen are built from their class, carry their HP and injuries from one battle to the next, and their battle result is written **exactly once**, whatever races between the timer, lock-ins and retries. A player who refreshes the page or drops their connection gets back into the battle at planning. Production Redis survives a restart.
 
@@ -465,3 +465,51 @@ Branch `feat/h2.1-trait-hooks`: the four signature trait hooks (T5–T8), plus R
   - `CombatantDtosTests`: planning rows.
   - The Ambusher feed line.
 - Client specs: `costsFor`, `withBonus` and the previews, the ambush damage part, and planning rows in `EncounterState`.
+
+## What changed in PR 3
+
+Branch `feat/h2.1-persistent-characters`: P1–P6. Characters are a class at a level, built by `CharacterBuild`, carrying their HP and injuries; one active encounter each; the GM's ⏹ End encounter; a stopgap Rest.
+
+**Built as planned**
+- **Storage (P1):** `Character` is `ClassId`, `Level`, `Xp`, `Choices` (a `jsonb` object, level → option id, through a value converter since EF's owned JSON has no dictionary), `Injuries` and a nullable `CurrentHp` (null = full). `Race`, `Class`, `BaseStats`, `MaxHp` and `CombatProfile` are gone. Migration `ClassBasedCharacters` (31 migrations) maps existing rows by CP11 (bruiser → reaver, skirmisher → vanguard, scout → ranger, anything else → vanguard), level 1, full HP. It was checked against a real Postgres with old rows.
+- **REST (P2):**
+  - `POST /api/characters` `{ name, classId }` makes a level-1 character; an unknown class is a 400.
+  - `PUT` takes `{ name }` only.
+  - `CharacterDto`: id, name, classId, className, level, xp, choices, injuries, `maxHp`, `currentHp` (null → max), the built `profile`, `traits`, `activeEncounterId`.
+- **Character screen (P3):**
+  - The list reads "Mira — Ranger 1", with an HP bar, "🩹 2 (−2 max HP)", "⚔ In a battle" and a 🏕 Rest button. Rest shows only when it would help, and is greyed out mid-battle.
+  - Create takes a name plus a class picker: six `ClassCardComponent` cards with the level-1 numbers, abilities (with tooltips), traits, ley affinity and "Proficiencies: … (from H2.3)".
+  - The detail view renames and deletes.
+  - ⚡ Quick Create Random picks a random class.
+  - The join select reads "Mira — Ranger 1 (12/14 HP)".
+  - The wording is in `character-format.ts` (pure); `ClassCatalogService` serves `GET /api/classes`.
+- **Encounters from characters (P4):** `StartEncounterAsync` builds each character with `CharacterBuild.For` and seeds live HP with `CharacterBuild.CurrentHp` (null → max, capped at the built max, at least 1). A row that can't be built stops the start: "Odd can't fight: Ranger 2: level 2 doesn't offer …". Quick Battle is unchanged.
+- **One active encounter (P5):**
+  - `JoinSession` with a character fighting in another session's active encounter is refused: "Mira is still in a battle in another session." Rejoining the same session's battle is allowed.
+  - `StartEncounter` re-checks inside a Serializable transaction with the insert (relational databases only; the in-memory test database has none). A Postgres serialization failure becomes "Another battle took one of these characters just now. Try again."
+  - **⏹ End encounter** (`AbandonEncounter(joinCode)`, GM only) marks the session's active encounter Ended with `encounter_ended` `{ winningSide: "abandoned" }`. It cancels the planning timer, clears Redis, writes nothing back, and broadcasts `EncounterEnded` with `abandoned`. The overlay says "Battle abandoned … It doesn't count: nothing carries over", and the feed says "— Battle abandoned in round n —". The button is in the GM's planning bar under ⚡ Force Resolve, behind a confirm.
+- **Stopgap rest (P6):** `POST /api/characters/{id}/rest` gives full HP and no injuries. It's a 409 while the character is in an active encounter.
+
+**Different from the plan**
+- **Abandoning reads Postgres**, not Redis: an encounter whose live state was lost (a Redis restart) can still be ended.
+- **A round resolving while the GM abandons:** `RoundOrchestrator` checks after playback that the session's active encounter is still this one. If not, it neither ends the encounter nor opens the next round. `EndEncounterAsync` also returns early for an encounter that has already ended. PR 4 makes that guard atomic (R2).
+- **`JoinSession` and `StartEncounter` now turn a `GameActionException` into a `HubException`**, like `StartQuickBattle` does, so the caller sees the server's reason instead of SignalR's generic error. The client's `hubErrorMessage` strips SignalR's prefix.
+- **Deleting characters:**
+  - `EncounterCombatants.CharacterId` is now `ON DELETE SET NULL` (it was Restrict). Before, any character that had ever fought couldn't be deleted. Past combatant rows keep their name.
+  - Deleting a character in an active encounter is a 409.
+- **`CharacterDto.uninjuredMaxHp`** (not in P2) lets the screen say what the injuries cost.
+- **Names** must be 1–40 characters.
+
+**Tests**
+- Api unit tests:
+  - `EncounterServiceTests`: built profile and saved HP at the start, HP capped at the max and at least 1, a character busy elsewhere, a row that can't be built, abandon (nothing written back, Redis cleared), GM only, and `EndEncounter` after an abandon.
+  - `RoundOrchestratorTests`: an abandon during playback.
+- Integration: `CharacterHubTests`:
+  - REST create / rename / unknown class.
+  - A Ranger built into a GM encounter at saved HP 5, with traits on the wire.
+  - Joining another session refused; rest and delete refused mid-battle.
+  - A player's `AbandonEncounter` rejected; the GM's broadcasts `abandoned` and clears Redis.
+  - HP unchanged afterwards, the join allowed again, then a rest.
+  - `FogHubTests` / `IntelHubTests` create Mystics (vision 8, like the old Skirmisher).
+- Client specs: `character-format`, `ClassCardComponent`, `CharacterComponent` (create by class, Rest from the list, in a battle, a refused rest), `ClassCatalogService`, the abandoned overlay and feed line, `abandonEncounter` and `hubErrorMessage` in `game-hub.service.spec.ts`, and the grid's End encounter confirm.
+- E2E (`combat-loop.spec.ts`): **Characters**. The player creates a Ranger with the class picker, joins as "Ranger 1 (n/n HP)", and fights as "Ranger 1". The GM ends the battle ("Battle abandoned" on both screens), and the character is free again at full HP. `playerCreateCharacter` / `playerJoinSession` read the new list and option text.

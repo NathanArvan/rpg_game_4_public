@@ -41,8 +41,8 @@ public class FogHubTests(ApiFactory api) : IAsyncLifetime
 
         using var playerHttp = _player.Http(api);
         var character = await (await playerHttp.PostAsJsonAsync("/api/characters",
-                new CreateCharacterRequest("Mira", "Human", "Fighter", 1, new BaseStatsDto(10, 10, 10, 10, 10, 10), 10, 10, "skirmisher")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<CharacterResponse>();
+                new CreateCharacterRequest("Mira", "mystic")))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<CharacterDto>();
 
         await _gm.InvokeAsync(Methods.JoinSession, session!.JoinCode, "GM", null);
         await _player.InvokeAsync(Methods.JoinSession, session.JoinCode, "Mira's player", character!.Id.ToString());

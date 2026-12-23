@@ -18,4 +18,23 @@ public interface IEncounterService
     /// encounter state in Redis so the session returns to the lobby (a new encounter can be started).
     /// </summary>
     Task EndEncounterAsync(Guid encounterId, string winningSide, int finalRoundNumber);
+
+    /// <summary>
+    /// The GM's ⏹ End encounter (SPRINT_H2_1 P5): the session's active encounter is marked Ended as "abandoned" and its
+    /// Redis state cleared, and nothing is written back to its characters. GM only.
+    /// </summary>
+    Task<AbandonEncounterResult> AbandonEncounterAsync(string joinCode, string userId);
+}
+
+/// <param name="FinalRoundNumber">The round the encounter was in when it was abandoned.</param>
+public record AbandonEncounterResult(Guid SessionId, Guid EncounterId, int FinalRoundNumber);
+
+/// <summary>How an encounter ended (EncounterEndedPayload.WinningSide).</summary>
+public static class EncounterOutcomes
+{
+    public const string Party = "party";
+    public const string Enemy = "enemy";
+    public const string Draw = "draw";
+    /// <summary>Ended by the GM (SPRINT_H2_1 P5): it doesn't count.</summary>
+    public const string Abandoned = "abandoned";
 }

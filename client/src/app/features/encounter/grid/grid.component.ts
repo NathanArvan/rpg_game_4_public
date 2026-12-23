@@ -1219,4 +1219,10 @@ export class GridComponent implements OnInit {
   onForceResolve(): void {
     this.hub.forceResolve(this.joinCode);
   }
+
+  /** ⏹ End encounter (GM, SPRINT_H2_1 P5): abandons the battle after a confirm; nothing is written back. */
+  onAbandon(): void {
+    if (!window.confirm('End this encounter? It won\'t count: nobody keeps the HP or injuries from it.')) return;
+    this.hub.abandonEncounter(this.joinCode);
+  }
 }

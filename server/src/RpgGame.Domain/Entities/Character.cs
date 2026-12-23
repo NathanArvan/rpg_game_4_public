@@ -1,29 +1,32 @@
 namespace RpgGame.Domain.Entities;
 
-public class BaseStats
-{
-    public int Str { get; set; }
-    public int Dex { get; set; }
-    public int Con { get; set; }
-    public int Int { get; set; }
-    public int Wis { get; set; }
-    public int Cha { get; set; }
-}
-
+/// <summary>
+/// A player's persistent character (H2.1, SPRINT_H2_1 P1): a class at a level, the choices made on the way, and what
+/// battles have left on it (HP and injuries). Its combat profile is never stored: it's built from these by
+/// <c>CharacterBuild</c> whenever it's needed, so max HP is always derived.
+/// </summary>
 public class Character
 {
     public Guid Id { get; set; }
     public string UserId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public string Race { get; set; } = string.Empty;
-    public string Class { get; set; } = string.Empty;
-    public int Level { get; set; } = 1;
-    public BaseStats BaseStats { get; set; } = new();
-    // Race, Class, Level, BaseStats, MaxHp and CurrentHp are D&D-era fields, unused by combat
-    // since 3B.1. Their fate is part of the deferred stats & progression decision.
-    public int MaxHp { get; set; }
-    public int CurrentHp { get; set; }
 
-    /// <summary>Combat profile preset key (e.g. "bruiser"); supplies every value combat uses.</summary>
-    public string CombatProfile { get; set; } = "skirmisher";
+    /// <summary>The class id (<c>Classes/classes.json</c>). Never changes (Q8).</summary>
+    public string ClassId { get; set; } = "vanguard";
+
+    /// <summary>The class level, 1–10.</summary>
+    public int Level { get; set; } = 1;
+
+    /// <summary>Experience (used from H2.5).</summary>
+    public int Xp { get; set; }
+
+    /// <summary>Level → option id (an ability id, <c>trait:&lt;id&gt;</c> or <c>affinity:&lt;id&gt;</c>). A level left
+    /// out takes its first option.</summary>
+    public Dictionary<int, string> Choices { get; set; } = new();
+
+    /// <summary>Injuries carried (0–3, CP14): each takes 10% off max HP until a rest.</summary>
+    public int Injuries { get; set; }
+
+    /// <summary>HP left after the last battle; <c>null</c> = full (the built max HP).</summary>
+    public int? CurrentHp { get; set; }
 }

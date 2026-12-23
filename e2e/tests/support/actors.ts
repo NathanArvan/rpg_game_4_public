@@ -52,12 +52,12 @@ export async function gmAddMonster(page: Page, name: string, { ai = true }: { ai
   await expect(page.locator('.monster-list .monster-name', { hasText: name })).toBeVisible();
 }
 
-/** Player: quick-create a random character on /character, then return to the lobby. */
+/** Player: quick-create a character of a random class on /character, then return to the lobby. */
 export async function playerCreateCharacter(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'My Characters' }).click();
   await page.getByRole('button', { name: /Quick Create Random/ }).click();
-  // Quick create selects the new character and opens its edit view
-  await expect(page.getByRole('heading', { name: 'Edit Character' })).toBeVisible();
+  // The new character is listed as "<name> — <Class> 1" (H2.1)
+  await expect(page.locator('.character-card').first()).toContainText(/ — \w+ 1/);
   await page.getByRole('link', { name: /Back to Lobby/ }).click();
 }
 
@@ -68,8 +68,8 @@ export async function playerJoinSession(page: Page, joinCode: string, displayNam
   const characterSelect = page.locator('app-player-join select');
   const characterOption = characterSelect.locator('option').nth(1); // index 0 is the placeholder
   await expect(characterOption).toBeAttached();
-  // Option text is "<name> (<race> <class>, Lv<n>)"
-  const characterName = (await characterOption.innerText()).replace(/\s*\(.*$/, '').trim();
+  // Option text is "<name> — <Class> <level> (<hp>/<max> HP)" (H2.1)
+  const characterName = (await characterOption.innerText()).replace(/\s*—.*$/, '').trim();
   await characterSelect.selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Join Session' }).click();
   return characterName;

@@ -1,7 +1,7 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HubConnection, HubConnectionState } from '@microsoft/signalr';
 import { Actions, ActionStatus, provideStore } from '@ngxs/store';
-import { BROADCAST_TIMING, GameHubService, HUB_CONNECTION_FACTORY, HubEventName } from './game-hub.service';
+import { BROADCAST_TIMING, GameHubService, HUB_CONNECTION_FACTORY, HubEventName, hubErrorMessage } from './game-hub.service';
 import { ResolutionPlaybackService } from './resolution-playback.service';
 import { HubEvents, PlannedActionArray } from '../../contracts/hub-contracts.generated';
 import { SessionState } from '../../state/session/session.state';
@@ -137,9 +137,11 @@ describe('GameHubService', () => {
     it('names the winner in the end-of-encounter line', () => {
       connection.emit(HubEvents.Events.EncounterEnded, { ...payloads.ended, winningSide: 'enemy' });
       connection.emit(HubEvents.Events.EncounterEnded, { ...payloads.ended, winningSide: 'draw' });
+      connection.emit(HubEvents.Events.EncounterEnded, { ...payloads.ended, winningSide: 'abandoned' });
       expect(only(AddFeedBatch)).toEqual([
         new AddFeedBatch(['— Encounter over after round 3: the enemies win —']),
         new AddFeedBatch(['— Encounter over after round 3: draw —']),
+        new AddFeedBatch(['— Battle abandoned in round 3 —']),
       ]);
     });
   });
@@ -230,6 +232,7 @@ describe('GameHubService', () => {
       ['addMonster', () => hub.addMonster('ABC123', 'Goblin', true), 'AddMonster', ['ABC123', 'Goblin', true, null, false]],
       ['planEnemyAction', () => hub.planEnemyAction('ABC123', 'm1', queue), 'PlanEnemyAction', ['ABC123', 'm1', queue]],
       ['lockInEnemies', () => hub.lockInEnemies('ABC123'), 'LockInEnemies', ['ABC123']],
+      ['abandonEncounter', () => hub.abandonEncounter('ABC123'), 'AbandonEncounter', ['ABC123']],
     ];
 
     for (const [name, call, method, args] of calls) {
@@ -238,6 +241,13 @@ describe('GameHubService', () => {
         expect(connection.invoke).toHaveBeenCalledWith(method, ...args);
       });
     }
+
+    it('keeps only the server\'s words from a HubException', () => {
+      expect(hubErrorMessage(new Error(
+        "An unexpected error occurred invoking 'JoinSession' on the server. HubException: Mira is still in a battle in another session.",
+      ))).toBe('Mira is still in a battle in another session.');
+      expect(hubErrorMessage(new Error('Connection lost'))).toBe('Connection lost');
+    });
 
     it('connects only when disconnected', async () => {
       await hub.connect();

@@ -1,3 +1,4 @@
 namespace RpgGame.Api.Contracts.Characters;
 
-public record UpdateCharacterRequest(string Name, string Race, string Class, int Level, BaseStatsDto BaseStats, int MaxHp, int CurrentHp, string? CombatProfile = null);
+/// <summary>Renames a character. The class never changes (Q8); choices change through level-ups (H2.5).</summary>
+public record UpdateCharacterRequest(string Name);

@@ -15,7 +15,7 @@ describe('GridComponent', () => {
   let fixture: ComponentFixture<GridComponent>;
   let grid: GridComponent;
   let store: Store;
-  const hub = jasmine.createSpyObj<GameHubService>('GameHubService', ['planAction', 'lockIn', 'forceResolve', 'planEnemyAction']);
+  const hub = jasmine.createSpyObj<GameHubService>('GameHubService', ['planAction', 'lockIn', 'forceResolve', 'planEnemyAction', 'abandonEncounter']);
 
   // Quick Battle: the user's ID is on every row, but only the "player" rows are theirs to plan.
   const row = (id: string, name: string, combatantType: string, isDefeated = false, movementRange = 6, maxAp = 4,
@@ -50,6 +50,16 @@ describe('GridComponent', () => {
   it('counts only living player rows as mine, not the enemy rows that carry my user ID', () => {
     expect(grid.myCombatants.map(c => c.id)).toEqual(['bruiser', 'scout']);
     expect(grid.controlsSeveral).toBeTrue();
+  });
+
+  it('lets the GM end the encounter, after a confirm (SPRINT_H2_1 P5)', () => {
+    hub.abandonEncounter.calls.reset();
+    const confirm = spyOn(window, 'confirm').and.returnValue(false);
+    grid.onAbandon();
+    expect(hub.abandonEncounter).not.toHaveBeenCalled();
+    confirm.and.returnValue(true);
+    grid.onAbandon();
+    expect(hub.abandonEncounter).toHaveBeenCalledWith('QB1234');
   });
 
   it('plans for the first character until another is selected', () => {

@@ -107,11 +107,8 @@ public partial class ResolutionServiceTests
             Id = characterId,
             UserId = userId,
             Name = "Frodo",
-            Race = "Hobbit",
-            Class = "fighter",
+            ClassId = "vanguard",
             Level = 1,
-            MaxHp = 20,
-            CurrentHp = 20,
         });
 
         var encounterId = Guid.NewGuid();
