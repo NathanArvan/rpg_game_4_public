@@ -47,7 +47,7 @@ Also revisit: `DEFEAT_AND_INCAPACITATION.md` (what Downed / Dead means after a b
 
 ### ⬜ Slice H2.1 — Persistent Characters & Classes
 
-Characters are built from a class at a level instead of picking a combat profile. Class catalog (JSON), with the first set of classes drawn from today's profiles. `Character` gains class, level and ability choices; its unused D&D fields go. A character's battle result is written back when an encounter ends. Quick Battle presets accept `class` + `level`. Planned as PRs 1, 2, 2b, 3 and 4 in `CLASSES_AND_PROGRESSION.md` (Slicing): classes playable in Quick Battle first, then the six classes' content, the signature trait hooks, persistent characters, and results saved once.
+Characters are built from a class at a level instead of picking a combat profile. Class catalog (JSON), with the first set of classes drawn from today's profiles. `Character` gains class, level and ability choices; its unused D&D fields go. A character's battle result is written back when an encounter ends. Quick Battle presets accept `class` + `level`. Sprint doc: `SPRINT_H2_1.md` (locked 2026-12-23). Planned as PRs 1, 2, 2b, 3 and 4 in `CLASSES_AND_PROGRESSION.md` (Slicing): classes playable in Quick Battle first, then the six classes' content, the signature trait hooks, persistent characters, and results saved once.
 
 Pulled in from hardening, because losing persistent progress isn't acceptable:
 - **The result is saved once.** Resolving or ending an encounter twice (timer racing a lock-in, a retry) never writes results twice. This is the real need behind the "Redis distributed locking" item.
@@ -123,7 +123,7 @@ Later   AI tiers 2–3, AoE, doors & dynamic environments, triggers, GM override
 Always  Hardening backlog, pulled in by playtesting
 ```
 
-H2.2 can run alongside H2.1 since they touch different code; it must land before class abilities are written in bulk. H2.3 and H2.4 can swap places if the world map is wanted first, with victory loot added to H2.4 instead.
+H2.2 can run alongside H2.1 since they touch different code, in either order: in H2.1 no AI-controlled combatant has class abilities (monsters keep profiles, Q7), and the scoring AI uses them for free once it lands (`SPRINT_H2_1.md`, decided 2026-12-23). It must land before monsters or AI-controlled characters get class abilities. H2.3 and H2.4 can swap places if the world map is wanted first, with victory loot added to H2.4 instead.
 
 ---
 
