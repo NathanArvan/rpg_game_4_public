@@ -65,6 +65,21 @@ public class PlaybackEstimateTests
     }
 
     [Fact]
+    public void AMultiTargetAbility_PlaysAsOneExchange_WastedOnlyIfEveryAttackWas()
+    {
+        var shot = new AttackResult("k", "K", "g", "G", "ranged_attack", true, 3, 7, false, false, "K shoots G", null, null, "standing", false)
+            with { AbilityId = "twin_shot" };
+        var other = shot with { TargetId = "o", TargetName = "O", Hit = false, Damage = 0, FeedText = "K misses O" };
+        var plain = shot with { AttackerId = "b", AbilityId = null, FeedText = "B hits G" };
+        var payload = Payload(Tick(0, attacks: [shot, plain, other]));
+        Assert.Equal(Ms(2 * Exchange + T.IdleMs), PlaybackEstimate.For(payload));
+
+        var wastedShot = shot with { Wasted = true, WastedReason = "out_of_range" };
+        var allWasted = Payload(Tick(0, attacks: [wastedShot, wastedShot with { TargetId = "o" }]));
+        Assert.Equal(Ms(T.SpotlightLeadMs + T.WastedMs + T.BetweenMs + T.IdleMs), PlaybackEstimate.For(allWasted));
+    }
+
+    [Fact]
     public void AReactionMidMove_PlaysAsAnExchangeWhileTheWalkWaits()
     {
         var reaction = new ReactionResult("r", "R", "a", "A", "opportunity", null, null, 1, null, "R strikes A");

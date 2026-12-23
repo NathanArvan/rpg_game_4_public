@@ -24,6 +24,21 @@ export interface Announcement {
   /** What the result means: "6 damage (4 + 2 charge)", "Goblin is at 0 HP". */
   detail?: string;
   tone: AnnouncementTone;
+  /**
+   * One column per target of an ability that attacks several at once (Twin Shot, Cleave, Volley), shown side by side
+   * under the title, in place of `roll` / `vs` / `detail`.
+   */
+  targets?: AnnouncementTarget[];
+}
+
+/** One target of a multi-target attack on its card: "Goblin", HIT, "d20 14 + 3 accuracy = 17 vs Dodge 12", "6 damage". */
+export interface AnnouncementTarget {
+  name: string;
+  outcome: string;
+  roll?: string;
+  vs?: string;
+  detail?: string;
+  tone: AnnouncementTone;
 }
 
 export type AnnouncementTone = 'hit' | 'miss' | 'heal' | 'buff' | 'debuff' | 'wasted' | 'fall';
@@ -104,6 +119,36 @@ export function announceAttack(a: AttackResult, abilityName?: string): Announcem
   }
   if (a.interceptedFromId) card.detail += ' — intercepted';
   return card;
+}
+
+/**
+ * The card for one use of an ability that attacks several targets at once (Twin Shot, Cleave, Volley): "Kestrel → Goblin,
+ * Orc · Twin Shot", the outcome counted ("2 HITS", "1 HIT · 1 MISS"), and each target's roll and outcome in a column, as
+ * `announceAttack` would say it on its own.
+ */
+export function announceMultiAttack(attacks: readonly AttackResult[], abilityName?: string): Announcement {
+  const first = attacks[0];
+  const attacker = first.attackerName ?? 'An unseen enemy';
+  const names = [...new Set(attacks.map(a => a.targetName ?? 'an unseen enemy'))];
+  const title = `${attacker} → ${names.join(', ')}${abilityName ? ` · ${abilityName}` : ''}`;
+  const targets: AnnouncementTarget[] = attacks.map(a => {
+    const single = announceAttack(a);
+    const column: AnnouncementTarget = { name: a.targetName ?? 'an unseen enemy', outcome: single.outcome, tone: single.tone };
+    if (single.roll) column.roll = single.roll;
+    if (single.vs) column.vs = single.vs;
+    if (single.detail) column.detail = single.detail;
+    return column;
+  });
+  const hits = attacks.filter(a => !a.wasted && a.hit).length;
+  const misses = attacks.filter(a => !a.wasted && !a.hit).length;
+  const wasted = attacks.length - hits - misses;
+  if (hits + misses === 0) return { title, outcome: wastedLabel(first.wastedReason), tone: 'wasted', targets };
+  const outcome = [
+    hits > 0 ? `${hits} HIT${hits > 1 ? 'S' : ''}` : '',
+    misses > 0 ? `${misses} MISS${misses > 1 ? 'ES' : ''}` : '',
+    wasted > 0 ? `${wasted} WASTED` : '',
+  ].filter(Boolean).join(' · ');
+  return { title, outcome, tone: hits > 0 ? 'hit' : 'miss', targets };
 }
 
 /**

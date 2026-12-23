@@ -39,6 +39,15 @@ internal static class PlaybackEstimate
         return TimeSpan.FromMilliseconds(ms) + Margin;
     }
 
+    /// <summary>
+    /// A tick's attacks as exchanges (true: wasted): one each, except that one ability use's attacks on several targets
+    /// (Twin Shot, Cleave: the same attacker and ability) play as one exchange, wasted only if all of them were.
+    /// </summary>
+    private static IEnumerable<bool> AttackExchanges(IEnumerable<AttackResult> attacks) =>
+        attacks.Select((a, i) => (a, key: a.AttackerId is not null && a.AbilityId is not null ? $"{a.AttackerId}|{a.AbilityId}" : $"#{i}"))
+            .GroupBy(x => x.key)
+            .Select(g => g.All(x => x.a.Wasted));
+
     /// <summary>One exchange: spotlight, card, impact, log; a wasted one has a shorter card and no impact.</summary>
     private static int Exchange(PlaybackTiming timing, bool wasted) =>
         timing.SpotlightLeadMs + timing.BetweenMs + (wasted ? timing.WastedMs : timing.AnnounceMs + timing.ImpactMs);
@@ -70,7 +79,7 @@ internal static class PlaybackEstimate
         var exchanges = reactions.Where(r => r.Step > 0).Select(r => r.Attack?.Wasted ?? false)
             .Concat(uses.Where(u => u.WastedReason is not null && !movedByAbility.Contains(u.CombatantId)).Select(_ => true))
             .Concat(reactions.Where(r => r.Step == 0).Select(_ => false))
-            .Concat(tick.Attacks.Select(a => a.Wasted))
+            .Concat(AttackExchanges(tick.Attacks))
             .Concat(heals.Select(h => h.WastedReason is not null))
             .Concat(tick.Effects.Where(e => e.EffectType == "stabilize").Select(e => e.WastedReason is not null))
             .Concat(conditions.Where(c => c.WastedReason != "missed").GroupBy(c => (c.SourceId, c.AbilityId))

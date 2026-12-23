@@ -312,6 +312,68 @@ describe('playback timeline', () => {
       expect(beats[beats.length - 1].announce).toBeUndefined();
     });
 
+    describe('an ability that attacks several targets (Twin Shot, Cleave)', () => {
+      const shot = (targetId: string, hit: boolean, damage: number, newHp: number, extra: Partial<AttackResult> = {}) =>
+        attack('k', targetId, hit, damage, newHp, { abilityId: 'twin_shot', feedText: `k shoots ${targetId}`, ...rolled(14, 3, 12), ...extra });
+      const twinShot = makeAbilityUse({ combatantId: 'k', abilityId: 'twin_shot', abilityName: 'Twin Shot' });
+
+      it('plays as one exchange: every target lit, one card with each outcome, all landing together', () => {
+        const beats = buildTimeline(payload(tick(0, {
+          abilityUses: [twinShot],
+          attacks: [shot('g', true, 4, 6), shot('o', false, 0, 10)],
+        })), PLAYBACK_TIMING, {}, undefined, { g: 10, o: 10 });
+        expect(beats.map(b => b.step)).toEqual(['lead', 'announce', 'impact', 'log']);
+        const [lead, card, impact, log] = beats;
+        expect(lead.spotlight).toEqual({ lit: ['k', 'g', 'o'], actor: 'k', targets: ['g', 'o'] });
+        expect(card.announce!.title).toBe('k → g, o · Twin Shot');
+        expect(card.announce!.outcome).toBe('1 HIT · 1 MISS');
+        expect(card.announce!.targets!.map(t => [t.name, t.outcome, t.detail])).toEqual([['g', 'HIT', '4 damage'], ['o', 'MISS', undefined]]);
+        expect(impact.hp).toEqual({ g: 6, o: 10 });
+        expect(impact.auras).toEqual([{ combatantId: 'k', kind: 'hit' }, { combatantId: 'g', kind: 'hurt' }]);
+        expect(impact.floats!.map(f => [f.combatantId, f.text])).toEqual([['k', 'Twin Shot'], ['g', '-4'], ['o', 'MISS']]);
+        expect(log.feed).toEqual(['k shoots g', 'k shoots o']);
+        expect(log.acted).toEqual(['k']);
+      });
+
+      it("keeps other attackers' attacks as their own exchanges, the group where its first attack was", () => {
+        const beats = buildTimeline(payload(tick(0, {
+          abilityUses: [twinShot],
+          attacks: [shot('g', true, 4, 6), attack('b', 'g', true, 2, 6), shot('o', true, 3, 7)],
+        })), PLAYBACK_TIMING, {}, undefined, { g: 10, o: 10 });
+        expect(beats.filter(b => b.step === 'log').map(b => b.feed)).toEqual([['k shoots g', 'k shoots o'], ['b → g']]);
+        expect(beats.filter(b => b.step === 'impact').map(b => b.hp)).toEqual([{ g: 6, o: 7 }, { g: 6 }]);
+      });
+
+      it('runs HP down through both shots on one target and staggers everyone it drops to 0', () => {
+        const beats = buildTimeline(payload(tick(0, {
+          abilityUses: [twinShot],
+          attacks: [shot('g', true, 3, 0), shot('g', true, 4, 0, { targetDefeated: true, targetStatus: 'dead' })],
+        })), PLAYBACK_TIMING, {}, undefined, { g: 7 });
+        const impact = beats.find(b => b.step === 'impact')!;
+        expect(impact.hp).toEqual({ g: 0 });
+        expect(impact.staggered).toEqual({ g: true });
+        expect(impact.spotlight!.targets).toEqual(['g']);
+      });
+
+      it('shows a wasted target as a column and still lands the rest; wasted on every target, nothing lands', () => {
+        const some = buildTimeline(payload(tick(0, {
+          abilityUses: [twinShot],
+          attacks: [shot('g', true, 4, 6), shot('o', false, 0, 10, { wasted: true, wastedReason: 'out_of_range', roll: null })],
+        })));
+        const card = some.find(b => b.step === 'announce')!.announce!;
+        expect(card.outcome).toBe('1 HIT · 1 WASTED');
+        expect(card.targets![1]).toEqual({ name: 'o', outcome: 'out of range', tone: 'wasted' });
+        expect(some.map(b => b.step)).toContain('impact');
+
+        const none = buildTimeline(payload(tick(0, {
+          abilityUses: [twinShot],
+          attacks: ['g', 'o'].map(id => shot(id, false, 0, 10, { wasted: true, wastedReason: 'out_of_range', roll: null })),
+        })));
+        expect(none.map(b => b.step)).toEqual(['lead', 'announce', 'log']);
+        expect(none[1].announce!.tone).toBe('wasted');
+      });
+    });
+
     it('lights only who the viewer can see: an unseen attacker leaves just the target lit', () => {
       const beats = buildTimeline(payload(tick(0, {
         attacks: [attack('g', 'm', true, 4, 6, { attackerId: null, attackerName: null, targetName: 'Mira' })],

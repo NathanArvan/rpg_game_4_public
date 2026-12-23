@@ -5,7 +5,7 @@ import {
 import { CombatantStatus, toStatus } from '../../state/encounter/encounter.model';
 import {
   Announcement, announceAttack, announceBleedout, announceCallOut, announceConditions, announceExpiries, announceFalls,
-  announceHeal, announceHide, announcePeriodic, announceReaction, announceSpotted, announceStabilize, announceTrigger,
+  announceHeal, announceHide, announceMultiAttack, announcePeriodic, announceReaction, announceSpotted, announceStabilize, announceTrigger,
   announceWastedAbility,
 } from './announcement';
 
@@ -478,6 +478,16 @@ class ConditionTracker {
   }
 }
 
+/**
+ * A change to one combatant's HP (damage negative), the server's netted HP, and whether it finished off someone down.
+ */
+interface HpChange {
+  target: string;
+  delta: number;
+  final: number;
+  finishing: boolean;
+}
+
 /** One exchange of a tick, ready to play: who, its card, its line, and what lands. */
 interface Exchange {
   actor: string | null;
@@ -490,10 +500,10 @@ interface Exchange {
   /** Nothing was rolled (out of reach, on cooldown, …): the card says why and nothing lands. */
   wasted: boolean;
   /**
-   * The change to its target's HP (damage negative), the server's netted HP, and whether it finished off someone down.
-   * `falls`: a fall that happens right here (a reaction mid-move, 3B.6), not with the tick's other fallen.
+   * The changes to its targets' HP, in the order they land: several for an ability that attacks several targets at once
+   * (Twin Shot, Cleave, Volley), which plays as one exchange.
    */
-  hp?: { target: string; delta: number; final: number; finishing: boolean };
+  hp: HpChange[];
   auras: AuraCue[];
   floats: FloatCue[];
   /** Anything else that lands with it: statuses, conditions, Hidden. */
@@ -506,14 +516,17 @@ interface Exchange {
 function exchange(actor: string | null, targets: readonly (string | null)[], card: Announcement, feed: readonly string[]): Exchange {
   return {
     actor, targets: targets.filter((id): id is string => !!id && id !== actor), card, feed: [...feed],
-    wasted: card.tone === 'wasted', auras: [], floats: [],
+    wasted: card.tone === 'wasted', auras: [], floats: [], hp: [],
   };
 }
 
-/** The auras, numbers and HP of an attack landing (a tick's attack or a reaction's), added to its exchange. */
-function landAttack(ex: Exchange, a: AttackResult, damageText: (damage: number) => string): void {
+/**
+ * The auras, numbers and HP of an attack landing (a tick's attack or a reaction's), added to its exchange. `alone`: the
+ * exchange is this attack (a wasted one then wastes the exchange); false for one target of a multi-target ability.
+ */
+function landAttack(ex: Exchange, a: AttackResult, damageText: (damage: number) => string, alone = true): void {
   if (a.wasted) {
-    ex.wasted = true;
+    if (alone) ex.wasted = true;
     if (a.attackerId) ex.floats.push({ combatantId: a.attackerId, text: wastedLabel(a.wastedReason), kind: 'wasted' });
     return;
   }
@@ -528,7 +541,7 @@ function landAttack(ex: Exchange, a: AttackResult, damageText: (damage: number) 
   if (!a.hit) ex.floats.push({ combatantId: a.targetId, text: 'MISS', kind: 'miss' });
   else if (a.finishingBlow) ex.floats.push({ combatantId: a.targetId, text: 'finished', kind: 'damage' });
   else ex.floats.push({ combatantId: a.targetId, text: a.attackerId ? damageText(a.damage) : `⚔ -${a.damage} from the fog`, kind: 'damage' });
-  ex.hp = { target: a.targetId, delta: a.hit && !a.finishingBlow ? -a.damage : 0, final: a.targetNewHp, finishing: a.finishingBlow };
+  ex.hp.push({ target: a.targetId, delta: a.hit && !a.finishingBlow ? -a.damage : 0, final: a.targetNewHp, finishing: a.finishingBlow });
 }
 
 /**
@@ -571,14 +584,21 @@ function tickExchanges(
     list.push(ex);
   }
 
-  for (const a of tick.attacks) {
-    const ex = exchange(a.attackerId, [a.targetId], announceAttack(a, abilityName(a.attackerId, a.abilityId)), [a.feedText]);
+  for (const attacks of attackGroups(tick.attacks)) {
+    const a = attacks[0];
+    const name = abilityName(a.attackerId, a.abilityId);
+    // An ability that attacks several targets at once (Twin Shot, Cleave, Volley) is one exchange: every target lit, one
+    // card with each target's roll and outcome, everything landing together.
+    const card = attacks.length > 1 ? announceMultiAttack(attacks, name) : announceAttack(a, name);
+    const ex = exchange(a.attackerId, attacks.map(x => x.targetId), card, attacks.map(x => x.feedText));
     list.push(ex);
-    if (!a.wasted) {
+    const landed = attacks.filter(x => !x.wasted);
+    if (landed.length > 0) {
       nameFloat(ex, a.attackerId, a.abilityId);
-      if (a.attackerId) ex.auras.push({ combatantId: a.attackerId, kind: a.hit ? 'hit' : 'miss' });
+      if (a.attackerId) ex.auras.push({ combatantId: a.attackerId, kind: landed.some(x => x.hit) ? 'hit' : 'miss' });
     }
-    landAttack(ex, a, damage => `-${damage}`);
+    for (const x of attacks) landAttack(ex, x, damage => `-${damage}`, attacks.length === 1);
+    if (attacks.length > 1) ex.wasted = landed.length === 0;
   }
 
   for (const h of tick.heals ?? []) {
@@ -592,9 +612,30 @@ function tickExchanges(
     if (!h.targetId) continue; // healing someone out of sight (3C PR 2): nothing more to show
     ex.auras.push({ combatantId: h.targetId, kind: 'heal' });
     ex.floats.push({ combatantId: h.targetId, text: `+${h.amount}`, kind: 'heal' });
-    ex.hp = { target: h.targetId, delta: h.amount, final: h.targetNewHp, finishing: false };
+    ex.hp.push({ target: h.targetId, delta: h.amount, final: h.targetNewHp, finishing: false });
   }
   return list;
+}
+
+/**
+ * A tick's attacks as exchanges, in log order: one attack each, except that the attacks of one ability use (the same
+ * attacker and ability; each combatant acts once per tick) play together, where the first of them was.
+ */
+function attackGroups(attacks: readonly AttackResult[]): AttackResult[][] {
+  const groups: AttackResult[][] = [];
+  const byUse = new Map<string, AttackResult[]>();
+  for (const a of attacks) {
+    const key = a.attackerId && a.abilityId ? `${a.attackerId}|${a.abilityId}` : null;
+    const group = key ? byUse.get(key) : undefined;
+    if (group) {
+      group.push(a);
+      continue;
+    }
+    const fresh = [a];
+    groups.push(fresh);
+    if (key) byUse.set(key, fresh);
+  }
+  return groups;
 }
 
 /** "Power Strike" for a user and ability id, from the tick's ability uses (the id if it isn't there). */
@@ -723,18 +764,22 @@ function effectExchanges(
 }
 
 /**
- * The HP to show after each exchange: the target's running HP plus the change (never below 0), and on the last exchange
- * touching a target, the server's netted HP, so the tick always ends where the rules put it.
+ * The HP to show after each exchange, by target: the target's running HP plus the change (never below 0), and on the
+ * last change touching a target, the server's netted HP, so the tick always ends where the rules put it.
  */
-function exchangeHp(exchanges: readonly Exchange[], hpNow: Map<string, number>): (number | undefined)[] {
-  const last = new Map<string, number>();
-  exchanges.forEach((ex, i) => { if (ex.hp) last.set(ex.hp.target, i); });
+function exchangeHp(exchanges: readonly Exchange[], hpNow: Map<string, number>): (Record<string, number> | undefined)[] {
+  const last = new Map<string, string>();
+  exchanges.forEach((ex, i) => ex.hp.forEach((h, j) => last.set(h.target, `${i}:${j}`)));
   return exchanges.map((ex, i) => {
-    if (!ex.hp) return undefined;
-    const before = hpNow.get(ex.hp.target) ?? ex.hp.final - ex.hp.delta;
-    const value = last.get(ex.hp.target) === i ? ex.hp.final : Math.max(0, before + ex.hp.delta);
-    hpNow.set(ex.hp.target, value);
-    return value;
+    if (ex.hp.length === 0) return undefined;
+    const shown: Record<string, number> = {};
+    ex.hp.forEach((h, j) => {
+      const before = hpNow.get(h.target) ?? h.final - h.delta;
+      const value = last.get(h.target) === `${i}:${j}` ? h.final : Math.max(0, before + h.delta);
+      hpNow.set(h.target, value);
+      shown[h.target] = value;
+    });
+    return shown;
   });
 }
 
@@ -744,7 +789,8 @@ function exchangeHp(exchanges: readonly Exchange[], hpNow: Map<string, number>):
  * is at 0 but still up. Returns the impact beat, if any.
  */
 function pushExchange(
-  beats: PlaybackBeat[], tick: number, phase: PlaybackPhase, ex: Exchange, hp: number | undefined, timing: PlaybackTiming,
+  beats: PlaybackBeat[], tick: number, phase: PlaybackPhase, ex: Exchange, hp: Record<string, number> | undefined,
+  timing: PlaybackTiming,
   takeFeed: () => string[] | undefined, staggered: Set<string> | null,
 ): PlaybackBeat | undefined {
   const targets = [...new Set(ex.targets)];
@@ -762,16 +808,17 @@ function pushExchange(
   let impact: PlaybackBeat | undefined;
   if (!ex.wasted) {
     impact = { tick, phase, step: 'impact', durationMs: timing.impactMs, spotlight, announce: ex.card, auras: ex.auras, floats: ex.floats, ...ex.cues };
-    if (hp !== undefined && ex.hp) {
-      const target = ex.hp.target;
-      impact.hp = { [target]: hp };
-      const atZero = hp === 0 && !ex.hp.finishing;
-      if (staggered && atZero && !staggered.has(target)) {
-        staggered.add(target);
-        impact.staggered = { [target]: true };
-      } else if (staggered && !atZero && staggered.has(target)) {
-        staggered.delete(target);
-        impact.staggered = { [target]: false };
+    if (hp !== undefined && ex.hp.length > 0) {
+      impact.hp = { ...hp };
+      for (const [target, value] of Object.entries(hp)) {
+        const atZero = value === 0 && !ex.hp.some(h => h.target === target && h.finishing);
+        if (staggered && atZero && !staggered.has(target)) {
+          staggered.add(target);
+          impact.staggered = { ...impact.staggered, [target]: true };
+        } else if (staggered && !atZero && staggered.has(target)) {
+          staggered.delete(target);
+          impact.staggered = { ...impact.staggered, [target]: false };
+        }
       }
     }
     if (ex.watchingOff) impact.watching = { [ex.watchingOff]: null };
@@ -1098,9 +1145,9 @@ export function buildTimeline(
           ? { combatantId: id, text: `+${p.amount}`, kind: 'heal' }
           : { combatantId: id, text: `${periodicIcon(p.tags)}-${p.amount}`, kind: 'periodic' });
       }
-      ex.hp = { target: id, delta: last.newHp - (before ?? last.newHp), final: last.newHp, finishing: false };
+      ex.hp.push({ target: id, delta: last.newHp - (before ?? last.newHp), final: last.newHp, finishing: false });
       hpNow.set(id, last.newHp);
-      pushExchange(beats, lastTick, 'periodic', ex, last.newHp, timing, takeFeed, null);
+      pushExchange(beats, lastTick, 'periodic', ex, { [id]: last.newHp }, timing, takeFeed, null);
     }
 
     // Anyone it dropped falls now, together, as in a tick: Downed (their bleedout starts next round) or dead.
