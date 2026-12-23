@@ -12,8 +12,7 @@ import {
 import {
   DEFAULT_AP_COSTS, MELEE_REACH, abilityTakesCell, abilityTakesTargets, apCost, apSpent, canAfford,
   blockOf, canAffordEntry, canTargetWithAbility, chebyshev, describeQueue, entry, entryMoves,
-  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared, callOutAllowed,
-} from '../../../state/encounter/plan-queue';
+  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared, callOutAllowed, costsFor } from '../../../state/encounter/plan-queue';
 
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { Combatant, isControlledBy } from '../../../state/encounter/encounter.model';
@@ -83,7 +82,7 @@ import { ConditionChipsComponent } from '../condition-chips/condition-chips.comp
 import { budgetNote, describeDuration, traitsNote } from '../condition-chips/condition-format';
 import { LeyCell, leyAt } from '../../../rules/ley-field';
 import {
-  CHANNELING_ID, channelingBudgetNote, channelingLine, describeAffinityBonus, leyCellDescription,
+  CHANNELING_ID, channelingBudgetNote, channelingLine, describeAffinityBonus, leyCellDescription, withBonus,
 } from '../../../rules/channeling-preview';
 @Component({
   selector: 'app-grid',
@@ -175,6 +174,12 @@ export class GridComponent implements OnInit {
   get gmSelectedEnemyId(): string | null { return this.gmSelectedEnemyIdS(); }
   get enemyPlannedActions(): Record<string, PlannedActionEntry[]> { return this.enemyPlansS(); }
   get apCosts(): Record<string, number> { return this.apCostsS() ?? DEFAULT_AP_COSTS; }
+  /** The selected character's AP costs: its own (a trait hook) over the phase's (SPRINT_H2_1 T6). */
+  get selectedApCosts(): Readonly<Record<string, number>> { return costsFor(this.selected, this.apCosts); }
+  /** What a Disengage costs the selected character: 2, or 1 with Relentless / Slippery. */
+  get disengageCost(): number { return apCost('disengage', this.selectedApCosts); }
+  /** What a Stabilize costs the selected character: 2, or 1 with Field Medic. */
+  get stabilizeCost(): number { return apCost('stabilize', this.selectedApCosts); }
   /** The ability the next click on a token uses (3B.3), or null. */
   get armedAbilityId(): string | null { return this.armedAbilityIdS(); }
 
@@ -331,7 +336,7 @@ export class GridComponent implements OnInit {
     const changed = field === 'ap' ? selected.maxAp !== selected.baseMaxAp : selected.movementRange !== selected.baseMovementRange;
     if (!changed) return '';
     const start = leyAt(this.leyField(), this.positions[selected.id]);
-    return [budgetNote(selected.conditions, field), channelingBudgetNote(start, selected.leyAffinities, field)].filter(n => n).join(', ');
+    return [budgetNote(selected.conditions, field), channelingBudgetNote(start, selected.leyAffinities, field, selected.channelingPowerBonus)].filter(n => n).join(', ');
   }
 
   /** The ley cell the selected character's queue leaves it on (3M.5), or null: the ability bar previews Channeling there. */
@@ -359,7 +364,7 @@ export class GridComponent implements OnInit {
   /** "⚡ Channeling Heart (Ravager): +3 melee damage" for where the selected character's queue leaves it (3M.5), or null. */
   get channelingNote(): string | null {
     const me = this.selected;
-    return me && !this.lockedIn ? channelingLine(this.queueEndLeyCell ?? undefined, me.leyAffinities) : null;
+    return me && !this.lockedIn ? channelingLine(this.queueEndLeyCell ?? undefined, me.leyAffinities, me.channelingPowerBonus) : null;
   }
 
   /**
@@ -372,7 +377,7 @@ export class GridComponent implements OnInit {
     const me = this.selected;
     const titles: Record<string, string> = {};
     for (const [key, cell] of field) {
-      const bonus = me && me.leyAffinities.length > 0 ? describeAffinityBonus(me.leyAffinities, cell.power) : [];
+      const bonus = me && me.leyAffinities.length > 0 ? describeAffinityBonus(me.leyAffinities, withBonus(cell.power, me.channelingPowerBonus)) : [];
       titles[key] = leyCellDescription(cell) + (bonus.length > 0 ? `\n${me!.characterName} here: ${bonus.join(', ')}` : '');
     }
     return titles;
@@ -736,7 +741,7 @@ export class GridComponent implements OnInit {
   get canAffordDisengage(): boolean {
     const selected = this.selected;
     return !!selected && !skipsRoundReason(selected) && !blockOf(selected.blocks, 'move') && !this.selectedWatching
-      && canAfford(this.selectedPlan, 'disengage', selected.maxAp, this.apCosts, selected.abilities);
+      && canAfford(this.selectedPlan, 'disengage', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities);
   }
 
   /**
@@ -1014,7 +1019,7 @@ export class GridComponent implements OnInit {
   get canAffordCallOut(): boolean {
     const selected = this.selected;
     return !!selected && this.callOutAllowed && !skipsRoundReason(selected) && !this.selectedWatching
-      && canAfford(this.selectedPlan, 'call_out', selected.maxAp, this.apCosts, selected.abilities);
+      && canAfford(this.selectedPlan, 'call_out', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities);
   }
 
   get hasCallOutPlanned(): boolean {
@@ -1041,7 +1046,7 @@ export class GridComponent implements OnInit {
 
   /** AP the selected character's queue costs. */
   get apUsed(): number {
-    return apSpent(this.selectedPlan, this.apCosts, this.selected?.abilities ?? []);
+    return apSpent(this.selectedPlan, this.selectedApCosts, this.selected?.abilities ?? []);
   }
 
   get maxAp(): number {
@@ -1051,7 +1056,7 @@ export class GridComponent implements OnInit {
   get canAffordDefend(): boolean {
     const selected = this.selected;
     return !!selected && !skipsRoundReason(selected) && !this.selectedWatching
-      && canAfford(this.selectedPlan, 'defend', selected.maxAp, this.apCosts, selected.abilities);
+      && canAfford(this.selectedPlan, 'defend', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities);
   }
 
   /** Movement points the selected character has left this round (3M PR 5: a step costs the terrain it enters). */
@@ -1158,22 +1163,22 @@ export class GridComponent implements OnInit {
   private plan(combatant: Combatant, action: PlannedActionEntry): void {
     const queue = this.myPlans[combatant.id] ?? [];
     if (!this.conditionsAllow(combatant, action) || queuedPrepared(queue, combatant.abilities)) return;
-    if (!canAffordEntry(queue, action, combatant.maxAp, this.apCosts, combatant.abilities)) return;
+    if (!canAffordEntry(queue, action, combatant.maxAp, costsFor(combatant, this.apCosts), combatant.abilities)) return;
     this.setPlan(combatant, [...queue, action]);
   }
 
   /** Appends an action to a monster's queue (GM planning) if its AP allows, and sends it. */
   private planEnemy(enemy: Combatant, queue: PlannedActionEntry[], action: PlannedActionEntry): void {
     if (!this.conditionsAllow(enemy, action) || queuedPrepared(queue, enemy.abilities)) return;
-    if (!canAffordEntry(queue, action, enemy.maxAp, this.apCosts, enemy.abilities)) return;
+    if (!canAffordEntry(queue, action, enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities)) return;
     const next = [...queue, action];
     this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
     this.hub.planEnemyAction(this.joinCode, enemy.id, { actions: next });
     // Done with this monster once it can't afford even the cheapest action (basic or ability).
     const cheapest = Math.min(
-      ...Object.keys(this.apCosts).map(t => apCost(t, this.apCosts)),
+      ...Object.keys(this.apCosts).map(t => apCost(t, costsFor(enemy, this.apCosts))),
       ...enemy.abilities.filter(a => !(enemy.cooldowns[a.id] > 0)).map(a => a.apCost));
-    if (apSpent(next, this.apCosts, enemy.abilities) + cheapest > enemy.maxAp || queuedPrepared(next, enemy.abilities))
+    if (apSpent(next, costsFor(enemy, this.apCosts), enemy.abilities) + cheapest > enemy.maxAp || queuedPrepared(next, enemy.abilities))
       this.store.dispatch(new GmSelectEnemy(null));
   }
 

@@ -165,7 +165,14 @@ public sealed record RulesConfig
     /// </summary>
     public int ApCost(PlannedAction action, CombatProfile profile) => action.Type == ActionType.Ability
         ? profile.FindAbility(action.AbilityId)?.ApCost ?? 0
-        : ApCost(action.Type);
+        : ApCost(action.Type, profile);
+
+    /// <summary>
+    /// AP cost of a basic action type for <paramref name="profile"/>: its <see cref="CombatProfile.ApCostOverrides"/> entry
+    /// (a trait hook, SPRINT_H2_1 T6: Field Medic's 1-AP Stabilize), else this config's cost.
+    /// </summary>
+    public int ApCost(ActionType type, CombatProfile profile) =>
+        profile.ApCostOverrides.TryGetValue(type, out var cost) ? cost : ApCost(type);
 
     /// <summary>Basic action types (everything except <see cref="ActionType.Ability"/>), whose cost is fixed.</summary>
     public static IEnumerable<ActionType> BasicActionTypes =>

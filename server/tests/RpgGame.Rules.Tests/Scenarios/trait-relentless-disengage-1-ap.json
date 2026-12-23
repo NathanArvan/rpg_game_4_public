@@ -1,0 +1,25 @@
+{
+  // H2.1 PR 2b (SPRINT_H2_1 T6): Relentless and Slippery make Disengage cost 1 AP (an "apCosts" override, the hook Field
+  // Medic uses). The Reaver's Disengage, Disengage, melee fits 4 AP (1 + 1 + 2); the same queue without the trait doesn't
+  // (2 + 2 + 2), so its melee is cut, as in oa-disengage-avoids. Neither provokes the goblin it steps away from.
+  "description": "Traits: Relentless's 1-AP Disengage leaves room to attack",
+  "combatants": [
+    { "id": "Reaver", "side": "party", "at": [5, 5], "apCosts": { "disengage": 1 } },
+    { "id": "Goblin", "side": "enemy", "at": [6, 5] },
+    { "id": "Archer", "side": "enemy", "at": [2, 5] },
+    { "id": "Rogue",  "side": "party", "at": [5, 9] },
+    { "id": "Grunt",  "side": "enemy", "at": [6, 9] },
+    { "id": "Bowman", "side": "enemy", "at": [2, 9] }
+  ],
+  "plans": {
+    "Reaver": ["disengage 4,5", "disengage 3,5", "melee Archer"],
+    "Rogue":  ["disengage 4,9", "disengage 3,9", "melee Bowman"]
+  },
+  "dice": [12, 5],                       // tick 3: the Reaver hits the Archer for 5
+  "expect": {
+    "ticks": 3,
+    "positions": { "Reaver": [3, 5], "Rogue": [3, 9] },
+    "hp": { "Reaver": 20, "Rogue": 20, "Archer": 15, "Bowman": 20 },
+    "events": ["t2 Reaver moves to 3,5 (disengage)", "t3 Reaver melee Archer: hit 5"]
+  }
+}

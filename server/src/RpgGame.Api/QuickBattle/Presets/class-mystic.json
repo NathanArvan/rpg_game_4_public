@@ -1,6 +1,6 @@
 {
   // H2.1 PR 2 (SPRINT_H2_1 K6): the Mystic. Bram and Kestrel start hurt, both within Mend's 3 cells of Sela: heal one, Haste
-  // the other, before the goblins arrive. Field Medic (Stabilize for 1 AP) does nothing until its hook (PR 2b).
+  // the other, before the goblins arrive. Field Medic (PR 2b): Stabilize costs Sela 1 AP.
   "id": "class-mystic",
   "name": "Class: Mystic",
   "description": "A level-1 Mystic with two hurt allies against three goblins: Mend and Haste them before the goblins close in.",

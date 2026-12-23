@@ -53,6 +53,27 @@ public class LeyFieldTests
     }
 
     [Fact]
+    public void PowerBonus_AddsWhileChanneling_CappedAtFour() // SPRINT_H2_1 T7 (Ley-Touched)
+    {
+        var touched = CombatProfile.Default with { ChannelingPowerBonus = 1 };
+        var cell = new LeyCell(2, [new LeyAspect("flame", 3)]);
+        Assert.Equal(3, Channeling.PowerFor(cell, null, touched));                    // 2 + 1
+        Assert.Equal(4, Channeling.PowerFor(cell, Ability("bolt", "flame"), touched)); // 4 already: capped
+        Assert.Equal(4, Channeling.WithBonus(3, CombatProfile.Default with { ChannelingPowerBonus = 2 }));
+        Assert.Equal(0, Channeling.WithBonus(0, touched));                            // off a ley cell: nothing
+        Assert.Equal(2, Channeling.PowerFor(cell, null, CombatProfile.Default));      // no bonus
+    }
+
+    [Fact]
+    public void PowerBonus_RaisesTheBudgetsToo()
+    {
+        var map = BattleMap.Open(5, 5).WithLeyPoints([new LeyPointSpec("road", LeyShape.Point, 1, At: new GridPosition(1, 1))]);
+        var strider = new AffinityDefinition("strider", "Strider", "", new Modifiers(Movement: 1));
+        var profile = CombatProfile.Default with { Affinities = [strider], ChannelingPowerBonus = 1 };
+        Assert.Equal(8, ConditionMath.EffectiveMovementRange(profile, Channeling.WithBudget([], profile, new GridPosition(1, 1), map)));
+    }
+
+    [Fact]
     public void Conditions_OneEntryPerAffinity_ScaledByPower_NamedAfterAll()
     {
         var ravager = new AffinityDefinition("ravager", "Ravager", "", new Modifiers(DamageDealt: 1, AttackKind: AttackKindFilter.Melee));

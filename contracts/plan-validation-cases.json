@@ -19,7 +19,10 @@
     "Channeling where the queue starts adds affinities x the cell's power to the budgets (the client receives the effective",
     "maxAp / movementRange from the server; its harness works them out first). An ability with 'requiresChanneling' needs",
     "the moves queued before it to end on a ley cell.",
-    "Call Out (3C PR 3): 'call_out' (1 AP, no target) is allowed only with 'callOutAllowed': true (a \"callout\" encounter)."
+    "Call Out (3C PR 3): 'call_out' (1 AP, no target) is allowed only with 'callOutAllowed': true (a \"callout\" encounter).",
+    "Trait hooks (SPRINT_H2_1 T6): optional 'apCosts' ({ wire type: AP }, e.g. { \"stabilize\": 1 }) override the combatant's basic",
+    "action costs (Field Medic, Relentless). The server reads them from the profile; the client merges the planning row's",
+    "'apCosts' over the phase's."
   ],
   "grid": { "width": 20, "height": 20 },
   "defaults": { "maxAp": 4, "movementRange": 6, "start": [0, 0] },
@@ -68,6 +71,12 @@
     { "name": "a bigger budget fits more", "maxAp": 5, "queue": ["melee g", "melee g", "defend"], "expect": { "ap": 5, "cells": 0 } },
     { "name": "stabilize costs 2", "queue": ["stabilize f", "melee g", "defend"],
       "expect": { "error": "Not enough AP: this plan costs 5 AP but only 4 AP are available." } },
+    { "name": "Field Medic: a 1-AP Stabilize fits where a 2-AP one doesn't", "apCosts": { "stabilize": 1 },
+      "queue": ["stabilize f", "melee g", "defend"], "expect": { "ap": 4, "cells": 0 } },
+    { "name": "Relentless: a 1-AP Disengage", "apCosts": { "disengage": 1 },
+      "queue": ["disengage 2,0", "melee g", "defend"], "expect": { "ap": 4, "cells": 2 } },
+    { "name": "an AP cost override changes only its own action", "apCosts": { "stabilize": 1 },
+      "queue": ["melee g", "melee g", "defend"], "expect": { "error": "Not enough AP: this plan costs 5 AP but only 4 AP are available." } },
 
     { "name": "diagonal steps count as one cell", "queue": ["move 3,3"], "expect": { "ap": 1, "cells": 3 } },
     { "name": "a second move is measured from where the first ends", "queue": ["move 3,0", "move 3,3"], "expect": { "ap": 2, "cells": 6 } },

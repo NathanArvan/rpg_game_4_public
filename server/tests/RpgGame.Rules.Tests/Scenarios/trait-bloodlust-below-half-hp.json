@@ -1,0 +1,19 @@
+{
+  // H2.1 PR 2b (SPRINT_H2_1 T3, T5): Bloodlust, +2 melee damage gated on "below half HP" (HP × 2 < max HP), read from live HP
+  // when the attack is made. Low (9 of 20) is below half and hits for 5 + 2; Half (10 of 20) isn't and hits for 5.
+  "description": "Traits: Bloodlust adds +2 melee damage below half HP, and nothing at half",
+  "combatants": [
+    { "id": "Low",  "side": "party", "hp": 9,  "maxHp": 20, "at": [2, 5],
+      "traits": [ { "id": "bloodlust", "name": "Bloodlust", "gate": "below_half_hp", "modifiers": { "damageDealt": 2, "attackKind": "melee" } } ] },
+    { "id": "Half", "side": "party", "hp": 10, "maxHp": 20, "at": [8, 5],
+      "traits": [ { "id": "bloodlust", "name": "Bloodlust", "gate": "below_half_hp", "modifiers": { "damageDealt": 2, "attackKind": "melee" } } ] },
+    { "id": "G1", "side": "enemy", "at": [3, 5] },
+    { "id": "G2", "side": "enemy", "at": [9, 5] }
+  ],
+  "plans": { "Low": ["melee G1"], "Half": ["melee G2"] },
+  "dice": [15, 5, 15, 5],
+  "expect": {
+    "hp": { "G1": 13, "G2": 15 },
+    "events": [ "t1 Low melee G1: hit 7 (+2 Bloodlust)", "t1 Half melee G2: hit 5" ]
+  }
+}

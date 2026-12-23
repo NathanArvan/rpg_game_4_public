@@ -1,0 +1,16 @@
+{
+  // H2.1 PR 2b (SPRINT_H2_1 T8): Ambusher adds +2 to the ambush's +2 to hit and +2 damage, only attacking from hiding. The
+  // Rogue rolls 6: 6 + 4 = 10 meets the Hero's Dodge 10 (with the plain +2 it would miss), and hits for 5 + 2.
+  "description": "Traits: Ambusher, +4 to hit and +2 damage from hiding",
+  "combatants": [
+    { "id": "Hero",  "side": "enemy", "at": [5, 5] },
+    { "id": "Rogue", "side": "party", "at": [5, 4], "hidden": true, "ambushAccuracyBonus": 2, "ambushDamageBonus": 2 }
+  ],
+  "plans": { "Rogue": ["melee Hero"] },
+  "dice": [6, 5],
+  "expect": {
+    "hp": { "Hero": 13 },
+    "hidden": [],
+    "events": [ "t1 Rogue melee Hero: hit 7 (+4 ambush) (+2 ambush damage)", "t1 Rogue reveals itself" ]
+  }
+}

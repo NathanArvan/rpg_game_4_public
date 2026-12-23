@@ -12,10 +12,18 @@
   //   modifiers        kind 2, always on: the condition modifier vocabulary (conditions.json) limited to what an attack reads:
   //                    accuracy, dodge, attackKind, damageDealt, damageTaken. Applied by the rules engine as a derived
   //                    condition and named in the feed ("(-1 Last Stand)")
-  //   comingSoon       true instead of a kind: a signature rule hook (Bloodlust, Ambusher, Field Medic, Ley-Touched) that has
-  //                    no stand-in and does nothing until its hook is built (SPRINT_H2_1 PR 2b). Listed on the profile so
-  //                    tooltips show it; the description ends "(Coming soon.)"
-  //   Rule hooks (kind 3, "hook") come in SPRINT_H2_1 PR 2b; world traits (kind 4) with the world map (H2.4).
+  //   gate             with 'modifiers': when they apply, "always" (default) or "below_half_hp" (HP × 2 < max HP, read when the
+  //                    attack is made: Bloodlust)
+  //   hook             kind 3, a rule hook (SPRINT_H2_1 T5): typed values on the combat profile that the rules engine reads,
+  //                    never the trait's name. Several traits combine (costs: the lowest; bonuses add up):
+  //                      apCosts              { wire type: AP } for basic actions: move, disengage, melee_attack, ranged_attack,
+  //                                           defend, stabilize, call_out (Field Medic: { "stabilize": 1 })
+  //                      channelingPowerBonus added to a ley cell's power while Channeling, at most 4 (Ley-Touched)
+  //                      ambushAccuracy       extra to hit attacking from hiding, on top of the ambush's +2 (Ambusher)
+  //                      ambushDamage         extra damage attacking from hiding (Ambusher)
+  //   comingSoon       true instead of a kind: a rule hook not built yet that has no stand-in: listed on the profile so
+  //                    tooltips show it, does nothing; the description ends "(Coming soon.)"
+  //   World traits (kind 4) come with the world map (H2.4).
   "traits": [
     // ----- Vanguard -----
     {
@@ -61,8 +69,9 @@
     },
     // ----- Reaver -----
     {
-      "id": "bloodlust", "name": "Bloodlust", "comingSoon": true,
-      "description": "+2 melee damage while below half HP. (Coming soon.)"
+      "id": "bloodlust", "name": "Bloodlust",
+      "description": "+2 melee damage while below half HP.",
+      "modifiers": { "attackKind": "melee", "damageDealt": 2 }, "gate": "below_half_hp"
     },
     {
       "id": "thick_skinned", "name": "Thick-Skinned",
@@ -70,9 +79,9 @@
       "profile": { "hp": 6 }
     },
     {
-      "id": "relentless", "name": "Relentless", "standIn": true,
-      "description": "+1 movement. (Later: Disengage costs 1 AP.)",
-      "profile": { "move": 1 }
+      "id": "relentless", "name": "Relentless",
+      "description": "Disengage costs 1 AP.",
+      "hook": { "apCosts": { "disengage": 1 } }
     },
     {
       "id": "executioner", "name": "Executioner", "standIn": true,
@@ -81,8 +90,9 @@
     },
     // ----- Rogue -----
     {
-      "id": "ambusher", "name": "Ambusher", "comingSoon": true,
-      "description": "+2 more to hit and +2 damage when attacking from hiding. (Coming soon.)"
+      "id": "ambusher", "name": "Ambusher",
+      "description": "+2 more to hit and +2 damage when attacking from hiding.",
+      "hook": { "ambushAccuracy": 2, "ambushDamage": 2 }
     },
     {
       "id": "light_footed", "name": "Light-Footed",
@@ -90,9 +100,9 @@
       "profile": { "move": 1 }
     },
     {
-      "id": "slippery", "name": "Slippery", "standIn": true,
-      "description": "+1 Dodge. (Later: Disengage costs 1 AP.)",
-      "profile": { "dodge": 1 }
+      "id": "slippery", "name": "Slippery",
+      "description": "Disengage costs 1 AP.",
+      "hook": { "apCosts": { "disengage": 1 } }
     },
     {
       "id": "keen_senses", "name": "Keen Senses",
@@ -106,8 +116,9 @@
     },
     // ----- Mystic -----
     {
-      "id": "field_medic", "name": "Field Medic", "comingSoon": true,
-      "description": "Stabilize costs 1 AP. (Coming soon.)"
+      "id": "field_medic", "name": "Field Medic",
+      "description": "Stabilize costs 1 AP.",
+      "hook": { "apCosts": { "stabilize": 1 } }
     },
     {
       "id": "serene", "name": "Serene",
@@ -121,8 +132,9 @@
     },
     // ----- Arcanist -----
     {
-      "id": "ley_touched", "name": "Ley-Touched", "comingSoon": true,
-      "description": "Channeling power +1 (at most 4). (Coming soon.)"
+      "id": "ley_touched", "name": "Ley-Touched",
+      "description": "Channeling power +1 (at most 4): every ley point counts one stronger.",
+      "hook": { "channelingPowerBonus": 1 }
     },
     {
       "id": "focus", "name": "Focus",

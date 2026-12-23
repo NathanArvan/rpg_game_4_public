@@ -49,6 +49,18 @@ export function isMoveType(type: string): boolean {
 /** AP budget for a combatant whose server DTO doesn't carry one. */
 export const DEFAULT_MAX_AP = 4;
 
+/**
+ * One combatant's AP cost table (H2.1, SPRINT_H2_1 T6): its own costs (a trait hook, e.g. Field Medic's 1-AP Stabilize)
+ * over the phase's, as the server's `RulesConfig.ApCost` reads them.
+ */
+export function costsFor(
+  combatant: { apCosts?: Readonly<Record<string, number>> | null } | null | undefined,
+  phaseCosts: Readonly<Record<string, number>>,
+): Readonly<Record<string, number>> {
+  const own = combatant?.apCosts;
+  return own && Object.keys(own).length ? { ...phaseCosts, ...own } : phaseCosts;
+}
+
 export function apCost(type: string, costs: Readonly<Record<string, number>>): number {
   return costs[type] ?? DEFAULT_AP_COSTS[type] ?? 0;
 }

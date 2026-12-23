@@ -201,7 +201,8 @@ export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> =
     combatantType: 'player', isAiControlled: false, profileId: 'test', profileName: 'Test',
     movementRange: 6, maxAp: 4, status: 'standing', bleedoutRoundsLeft: 0, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [], visionRange: 8, perception: 0, position: null, isHidden: false, traits: [],
+    leyAffinities: [], visionRange: 8, perception: 0, position: null, isHidden: false, traits: [], apCosts: null,
+    channelingPowerBonus: 0,
     ...overrides,
   };
 }
@@ -226,7 +227,7 @@ export function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
     status: 'standing', bleedoutRoundsLeft: 0, combatantType: 'player', isAiControlled: false,
     profileName: 'Test', movementRange: 6, maxAp: 4, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [], visionRange: 8, perception: 0, isHidden: false, traits: [],
+    leyAffinities: [], visionRange: 8, perception: 0, isHidden: false, traits: [], apCosts: {}, channelingPowerBonus: 0,
     ...overrides,
   };
 }
@@ -265,7 +266,7 @@ export function makeAttack(overrides: Partial<AttackResult> = {}): AttackResult 
     attackerId, attackerName: attackerId, targetId, targetName: targetId, attackType: 'melee_attack',
     hit: false, damage: 0, targetNewHp: 10, targetDefeated: false, wasted: false, feedText: '',
     roll: null, wastedReason: null, targetStatus: 'standing', finishingBlow: false, abilityId: null, moveBonus: 0,
-    conditionDamage: 0, interceptedFromId: null, channelingDamage: 0, traitDamage: 0, traitDamageName: null,
+    conditionDamage: 0, interceptedFromId: null, channelingDamage: 0, traitDamage: 0, traitDamageName: null, ambushDamage: 0,
     ...overrides,
   };
 }

@@ -35,6 +35,9 @@ public partial class ResolutionServiceTests
         private readonly Dictionary<string, CombatantStatusEntry> _statuses = [];
         public Dictionary<string, string> HpKeys { get; } = [];
 
+        /// <summary>Combatants Hidden from their enemies at the start of the round (3C.3).</summary>
+        public HashSet<string> Hidden { get; } = [];
+
         /// <summary>Abilities on cooldown at the start of the round (3B.3), by combatant.</summary>
         public Dictionary<string, Dictionary<string, int>> Cooldowns { get; } = [];
 
@@ -137,6 +140,7 @@ public partial class ResolutionServiceTests
             Redis = BuildMockRedis(EncounterId.ToString(), SessionId.ToString(), _plans, map, _hpByKey, _preDefeated);
             foreach (var (id, status) in _statuses)
                 Redis.Setup(r => r.GetStatusAsync(EncounterId.ToString(), id)).ReturnsAsync(status);
+            Redis.Setup(r => r.GetHiddenAsync(It.IsAny<string>())).ReturnsAsync(() => new HashSet<string>(Hidden));
             Redis.Setup(r => r.GetCooldownsAsync(It.IsAny<string>(), It.IsAny<string>()))
                 .ReturnsAsync((string _, string id) => Cooldowns.TryGetValue(id, out var c) ? new Dictionary<string, int>(c) : []);
             Redis.Setup(r => r.SetCooldownsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, int>>()))

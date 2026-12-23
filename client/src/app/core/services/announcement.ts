@@ -61,7 +61,7 @@ export function rollParts(r: AttackRollDto): { accuracy: RollPart[]; dodge: Roll
 
 /**
  * The parts of an attack's damage (weapon or ability roll, then charge, conditions, Channeling, class traits named as the
- * feed names them: "− 1 Last Stand"); empty if they don't add up.
+ * feed names them: "− 1 Last Stand", and the Ambusher's extra damage from hiding: "+ 2 ambush"); empty if they don't add up.
  */
 export function damageParts(a: AttackResult): RollPart[] {
   const mods = nonZero([
@@ -69,6 +69,7 @@ export function damageParts(a: AttackResult): RollPart[] {
     { label: 'conditions', value: a.conditionDamage ?? 0 },
     { label: 'Channeling', value: a.channelingDamage ?? 0 },
     { label: a.traitDamageName ?? 'traits', value: a.traitDamage ?? 0 },
+    { label: 'ambush', value: a.ambushDamage ?? 0 }, // H2.1, SPRINT_H2_1 T8
   ]);
   const base = a.damage - sum(mods);
   return mods.length > 0 && base >= 0 ? [{ label: 'roll', value: base }, ...mods] : [];

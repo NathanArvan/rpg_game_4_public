@@ -4,7 +4,7 @@ import {
   DEFAULT_AP_COSTS, abilityUnavailableReason, apSpent, canAfford, canAffordEntry, canTargetWithAbility, describeQueue, entry,
   abilityTakesTargets, maxTargets, moveCellsUsed, projectedPosition, targetShapeError,
   abilityCellError, abilityTakesCell, estimateMoveToTarget, walkQueue, blockOf, entryMoves, skipsRoundReason, provokedBy, isMoveType,
-  isPrepared, queuedPrepared, validatePlan, PREPARED_NOT_LAST,
+  isPrepared, queuedPrepared, validatePlan, PREPARED_NOT_LAST, costsFor,
 } from './plan-queue';
 import { makeAbility, makePreparedAbility, TERRAIN_TYPES } from '../../testing/builders';
 
@@ -281,3 +281,19 @@ describe('plan-queue on a map with walls (3M.2)', () => {
   });
 });
 
+
+describe('a combatant\'s own AP costs (H2.1, SPRINT_H2_1 T6)', () => {
+  it('merges a trait hook\'s costs over the phase\'s, leaving the rest', () => {
+    const medic = costsFor({ apCosts: { stabilize: 1 } }, DEFAULT_AP_COSTS);
+    expect(medic['stabilize']).toBe(1);
+    expect(medic['disengage']).toBe(2);
+    expect(costsFor({ apCosts: {} }, DEFAULT_AP_COSTS)).toBe(DEFAULT_AP_COSTS);
+    expect(costsFor(null, DEFAULT_AP_COSTS)).toBe(DEFAULT_AP_COSTS);
+  });
+
+  it('lets a 1-AP Disengage fit where a 2-AP one doesn\'t', () => {
+    const queue = [entry('melee_attack', { targetCombatantId: 'g' })];
+    expect(canAfford(queue, 'disengage', 3, DEFAULT_AP_COSTS, [])).toBeFalse();
+    expect(canAfford(queue, 'disengage', 3, costsFor({ apCosts: { disengage: 1 } }, DEFAULT_AP_COSTS), [])).toBeTrue();
+  });
+});

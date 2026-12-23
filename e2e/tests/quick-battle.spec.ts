@@ -343,7 +343,7 @@ test('Class: Vanguard: heroes built from a class show their class and level, wit
   await expect(page.locator('.action-bar .ability-btn', { hasText: 'Shield Bash' })).toBeVisible();
 });
 
-test('Class: Rogue: the Rogue starts Hidden, and its signature trait waits for its hook (H2.1 PR 2)', async ({ browser }) => {
+test('Class: Rogue: the Rogue starts Hidden, with Ambusher in its trait tooltip (H2.1 PRs 2, 2b)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Class: Rogue');
   await fitMap(page);
@@ -351,7 +351,8 @@ test('Class: Rogue: the Rogue starts Hidden, and its signature trait waits for i
   const wrenRow = page.locator('app-encounter-tracker tr', { hasText: 'Wren' });
   const wren = wrenRow.locator('.profile-name');
   await expect(wren).toHaveText('Rogue 1');
-  await expect(wren).toHaveAttribute('title', /Ambusher: .*\(Coming soon\.\)/);
+  await expect(wren).toHaveAttribute('title', /Ambusher: \+2 more to hit and \+2 damage when attacking from hiding\./);
+  await expect(wren).not.toHaveAttribute('title', /Coming soon/);
   await expect(wrenRow.locator('[data-condition="hidden"]')).toContainText('Hidden');
   await expect(tokenAt(page, 13, 3)).toHaveClass(/hidden-token/);
   // The Rogue's level-1 abilities: Hide and Envenom.

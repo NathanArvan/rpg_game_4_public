@@ -228,7 +228,7 @@ public static class EnemyAi
             bool disengage = false;
             if (Provokes(state, self, path, config))
             {
-                if (apLeft >= config.DisengageApCost)
+                if (apLeft >= config.ApCost(ActionType.Disengage, self.Profile)) // a trait may make it cheaper (SPRINT_H2_1 T6)
                     disengage = true;
                 else if (AdjacentEnemy(state, self, from, config) is { } adjacent)
                 {
@@ -248,7 +248,7 @@ public static class EnemyAi
                 : PlannedAction.Move(destination.X, destination.Y));
             // Strike with what's left if the walk ends in reach (the target may still step away); a shooter that ends
             // the walk out of reach but in sight shoots instead.
-            int apAfterWalk = apLeft - (disengage ? config.DisengageApCost : config.MoveApCost);
+            int apAfterWalk = apLeft - config.ApCost(disengage ? ActionType.Disengage : ActionType.Move, self.Profile);
             if (InReach(state, destination, targetPos, config))
                 AddAttacks(queue, state, self, destination, target, apAfterWalk, config);
             else if (shooter && Sees(state, destination, targetPos))

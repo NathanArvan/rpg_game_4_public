@@ -1,8 +1,8 @@
 {
   // H2.1 PR 2 (SPRINT_H2_1 K6): the Rogue, set up like Lurkers. In the Woods with fog of war, Wren starts Hidden in the
   // north-middle clearing by the hedge gap; Bram and Sela hold the west end of the path as an AI goblin patrol comes down it.
-  // Strike from hiding (Envenom: +2 ambush to hit, then Poisoned), then Hide again where no goblin sees you. Ambusher's extra
-  // +2 / +2 comes with its hook (PR 2b). E2E: Wren is Hidden at the start.
+  // Strike from hiding (Envenom: +2 ambush to hit, then Poisoned), then Hide again where no goblin sees you. Ambusher (PR 2b) adds
+  // +2 more to hit and +2 damage from hiding. E2E: Wren is Hidden at the start.
   "id": "class-rogue",
   "name": "Class: Rogue",
   "description": "A level-1 Rogue lies hidden in the woods as goblins come down the path: strike from the shadows with Envenom.",

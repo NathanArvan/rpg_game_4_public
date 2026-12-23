@@ -212,7 +212,19 @@ public static class Channeling
     /// The power Channeling <paramref name="cell"/> gives an action (M16, L10): the cell's power, or for an ability tagged
     /// with an aspect present in the cell, the higher of that and the aspect's power + 1 (at most
     /// <see cref="RulesConfig.MaxLeyPower"/>). Defensive modifiers and budgets have no ability: they use the cell's power.
+    /// Plus the Channeler's <see cref="CombatProfile.ChannelingPowerBonus"/> (SPRINT_H2_1 T7), still at most the max.
     /// </summary>
+    public static int PowerFor(LeyCell cell, AbilityDefinition? ability, CombatProfile profile) =>
+        WithBonus(PowerFor(cell, ability), profile);
+
+    /// <summary>
+    /// A power plus the Channeler's <see cref="CombatProfile.ChannelingPowerBonus"/> (SPRINT_H2_1 T7: Ley-Touched), at most
+    /// <see cref="RulesConfig.MaxLeyPower"/>; only while Channeling (power 1 or more before the bonus).
+    /// </summary>
+    public static int WithBonus(int power, CombatProfile profile) =>
+        power <= 0 || profile.ChannelingPowerBonus == 0 ? power : Math.Min(RulesConfig.MaxLeyPower, power + profile.ChannelingPowerBonus);
+
+    /// <summary>The power of <paramref name="cell"/> for <paramref name="ability"/>, before any Channeler's bonus.</summary>
     public static int PowerFor(LeyCell cell, AbilityDefinition? ability)
     {
         int power = cell.Power;
@@ -259,7 +271,7 @@ public static class Channeling
         IReadOnlyList<ActiveCondition> conditions, CombatProfile profile, GridPosition? position, BattleMap map)
     {
         if (profile.Affinities.Count == 0 || position is not { } p || map.LeyAt(p) is not { } cell) return conditions;
-        return [.. conditions, .. Conditions(profile.Affinities, cell.Power)];
+        return [.. conditions, .. Conditions(profile.Affinities, WithBonus(cell.Power, profile))];
     }
 
     /// <summary>Every number in <paramref name="m"/> times <paramref name="power"/> (the die of a periodic effect is kept).</summary>

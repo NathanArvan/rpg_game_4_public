@@ -57,6 +57,13 @@ export interface Combatant {
   isHidden: boolean;
   /** Class traits (H2.1, SPRINT_H2_1 T4), for tooltips; empty for profile combatants. */
   traits: TraitDto[];
+  /**
+   * Its own AP costs where a trait hook changes them (SPRINT_H2_1 T6: Field Medic `stabilize` 1, Relentless / Slippery
+   * `disengage` 1), merged over the phase's table by `costsFor`. Empty when none.
+   */
+  apCosts: Record<string, number>;
+  /** Added to a ley cell's power while it Channels, at most 4 (SPRINT_H2_1 T7: Ley-Touched). */
+  channelingPowerBonus: number;
 }
 
 /** Vision range for a combatant whose server DTO doesn't carry one (SPRINT_3C V3). */

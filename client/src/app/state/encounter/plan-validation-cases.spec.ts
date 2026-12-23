@@ -33,6 +33,8 @@ interface SharedCase {
   affinities?: { name: string; movement: number; ap: number }[];
   /** A "callout" encounter (3C PR 3): the server lists `call_out` among the AP costs. */
   callOutAllowed?: boolean;
+  /** Trait hooks (SPRINT_H2_1 T6): the combatant's own basic-action costs, merged over the phase's. */
+  apCosts?: Record<string, number>;
   queue: string[];
   expect: { error?: string; ap?: number; cells?: number };
 }
@@ -127,7 +129,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         terrain: c.terrain,
         terrainTypes,
         heights: parseHeights(c.heights),
-        costs: c.callOutAllowed ? { ...DEFAULT_AP_COSTS, call_out: 1 } : DEFAULT_AP_COSTS,
+        costs: { ...DEFAULT_AP_COSTS, ...(c.callOutAllowed ? { call_out: 1 } : {}), ...(c.apCosts ?? {}) },
       });
 
       if (c.expect.error !== undefined) {

@@ -197,7 +197,7 @@
           data-testid="disengage-toggle"
           [class.active]="disengageArmed"
           [disabled]="lockedIn || !canAffordDisengage"
-          title="Your next move provokes no opportunity attacks (2 AP)"
+          [title]="'Your next move provokes no opportunity attacks (' + disengageCost + ' AP)'"
           (click)="toggleDisengage()">
           🏃 Disengage
         </button>
@@ -219,11 +219,11 @@
       👁 Watching ({{ watching.name }}): nothing can follow a prepared reaction. Undo removes it.
     </div>
     <div class="armed-hint" *ngIf="disengageArmed" data-testid="disengage-hint">
-      🏃 Disengage: click a highlighted cell. That move provokes no opportunity attacks (2 AP). Esc or click the button again to cancel.
+      🏃 Disengage: click a highlighted cell. That move provokes no opportunity attacks ({{ disengageCost }} AP). Esc or click the button again to cancel.
     </div>
     <div class="stabilize-hint" *ngIf="downedAllies.length && !lockedIn">
       ✚ {{ downedAllies[0].characterName }}{{ downedAllies.length > 1 ? ' and others are' : ' is' }} bleeding out:
-      queue a move next to them, then click them to stabilize (2 AP).
+      queue a move next to them, then click them to stabilize ({{ stabilizeCost }} AP).
     </div>
     <div class="channeling-note" *ngIf="channelingNote as note" data-testid="channeling-note"
          title="Ley energy where your queued moves end (3M.5): attacks and heals use where you stand after each tick's movement; movement and AP use where you start the round.">

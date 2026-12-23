@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { Combatant } from '../../../state/encounter/encounter.model';
-import { DEFAULT_AP_COSTS, abilityUnavailableReason, isPrepared } from '../../../state/encounter/plan-queue';
+import { DEFAULT_AP_COSTS, abilityUnavailableReason, costsFor, isPrepared } from '../../../state/encounter/plan-queue';
 import { describeAppliedDuration, describeModifiers } from '../condition-chips/condition-format';
 import { LeyCell } from '../../../rules/ley-field';
 import { abilityChannelingNotes } from '../../../rules/channeling-preview';
@@ -57,9 +57,9 @@ export class AbilityBarComponent {
     const c = this.combatant;
     if (!c) return [];
     return c.abilities.map(ability => {
-      const unavailable = abilityUnavailableReason(ability, this.queue, c.maxAp, this.apCosts, c.abilities, c.cooldowns, c.blocks,
+      const unavailable = abilityUnavailableReason(ability, this.queue, c.maxAp, costsFor(c, this.apCosts), c.abilities, c.cooldowns, c.blocks,
         this.leyKnown ? !!this.leyCell : undefined);
-      const ley = this.leyKnown ? abilityChannelingNotes(ability, this.leyCell ?? undefined, c.leyAffinities ?? []) : [];
+      const ley = this.leyKnown ? abilityChannelingNotes(ability, this.leyCell ?? undefined, c.leyAffinities ?? [], c.channelingPowerBonus ?? 0) : [];
       return {
         ability,
         unavailable,

@@ -310,6 +310,8 @@ export interface PlanningCombatantDto {
   position: PositionDto | null;
   isHidden: boolean;
   traits: TraitDto[] | null;
+  apCosts: { [key: string]: number } | null;
+  channelingPowerBonus: number;
 }
 
 export interface PlayerLockedInPayload {
@@ -536,6 +538,7 @@ export interface AttackResult {
   channelingDamage: number;
   traitDamage: number;
   traitDamageName: string | null;
+  ambushDamage: number;
 }
 
 export interface AttackRollDto {

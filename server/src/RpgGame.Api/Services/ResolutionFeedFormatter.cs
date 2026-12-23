@@ -25,7 +25,7 @@ internal static class ResolutionFeedFormatter
             return $"{attackerName} {missVerb} {targetName} and misses";
         if (attack.FinishingBlow)
             return $"{attackerName} {attackVerb} {targetName} — finished off!";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}{AmbushSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed)
             return $"{attackerName} {attackVerb} {targetName} for {damage} — goes down!";
         if (attack.TargetDefeated)
@@ -53,7 +53,7 @@ internal static class ResolutionFeedFormatter
         var who = $"{reactorName}'s opportunity attack on {triggerName}{HighGroundSuffix(attack)}";
         if (attack.Wasted) return $"{who} fails — {WastedReasonText(attack.WastedReason)}";
         if (!attack.Hit) return $"{who} misses";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}{AmbushSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed) return $"{who} hits for {damage} — goes down!";
         if (attack.TargetDefeated) return $"{who} hits for {damage} — defeated!";
         return $"{who} hits for {damage} (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
@@ -154,7 +154,7 @@ internal static class ResolutionFeedFormatter
     {
         var who = $"{attackerName}'s {abilityName}";
         var damage = (attack.MoveBonus > 0 ? $"{attack.Damage} damage (+{attack.MoveBonus} from moving)" : $"{attack.Damage} damage")
-            + ConditionSuffix(attack) + ChannelingSuffix(attack) + TraitSuffix(attack);
+            + ConditionSuffix(attack) + ChannelingSuffix(attack) + TraitSuffix(attack) + AmbushSuffix(attack);
         if (attack.Wasted)
             return $"{who} on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
         targetName += HighGroundSuffix(attack);
@@ -203,6 +203,13 @@ internal static class ResolutionFeedFormatter
     private static string TraitSuffix(AttackOutcome attack) =>
         attack.TraitDamage == 0 || !attack.Hit || attack.FinishingBlow ? ""
         : $" ({attack.TraitDamage:+#;-#} {attack.TraitDamageName ?? "traits"})";
+
+    /// <summary>
+    /// Extra damage for attacking from hiding (H2.1, SPRINT_H2_1 T8: Ambusher): " (+2 ambush)" after the damage. Nothing
+    /// without it, so every older line reads as it did.
+    /// </summary>
+    private static string AmbushSuffix(AttackOutcome attack) =>
+        attack.AmbushDamage == 0 || !attack.Hit || attack.FinishingBlow ? "" : $" (+{attack.AmbushDamage} ambush)";
 
     /// <summary>
     /// One condition on one target (3B.4): "Kestrel's Mark: Goblin is Marked until the end of next round",

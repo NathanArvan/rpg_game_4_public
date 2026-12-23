@@ -387,5 +387,7 @@ export function attackDetail(name: string, a: AttackResult): string {
   const condition = a.conditionDamage ?? 0;
   const bonus = (a.moveBonus > 0 ? `, incl. +${a.moveBonus} from moving` : '')
     + (condition !== 0 ? `, incl. ${condition > 0 ? '+' : ''}${condition} from conditions` : '');
-  return `${name} → ${target}: ${roll}hit for ${a.damage}${bonus}${fromChanneling(a.channelingDamage ?? 0)} (${after}).`;
+  const ambush = a.ambushDamage ?? 0; // H2.1, SPRINT_H2_1 T8: Ambusher
+  return `${name} → ${target}: ${roll}hit for ${a.damage}${bonus}${fromChanneling(a.channelingDamage ?? 0)}`
+    + `${ambush > 0 ? ` (+${ambush} ambush)` : ''} (${after}).`;
 }

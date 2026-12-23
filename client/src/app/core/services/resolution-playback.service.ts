@@ -241,7 +241,7 @@ export class ResolutionPlaybackService {
     const field = this.leyField();
     if (field.size === 0 || c.leyAffinities.length === 0 || this.isDefeated(c)) return shown;
     const at = this.playing() ? this.positions()[c.id] ?? this.storePositions()[c.id] : this.storePositions()[c.id];
-    const chip = channelingChip(leyAt(field, at), c.leyAffinities);
+    const chip = channelingChip(leyAt(field, at), c.leyAffinities, c.channelingPowerBonus);
     return chip ? [...shown, chip] : shown;
   }
 

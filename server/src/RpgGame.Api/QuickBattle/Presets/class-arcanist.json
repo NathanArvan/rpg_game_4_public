@@ -1,7 +1,7 @@
 {
   // H2.1 PR 2 (SPRINT_H2_1 K6): the Arcanist on the Wellspring map. Ash starts next to the heart (12, 9), a raw power-3
   // ley point: step onto it to Channel it (Adept: shorter cooldowns, so Firebolt is ready every round) and burn the goblins
-  // coming across the field. Ley-Touched (+1 Channeling power) does nothing until its hook (PR 2b).
+  // coming across the field. Ley-Touched (PR 2b): the heart counts power 4 for Ash.
   "id": "class-arcanist",
   "name": "Class: Arcanist",
   "description": "A level-1 Arcanist next to a ley point: step onto it to Channel, then Firebolt and Sap the goblins.",

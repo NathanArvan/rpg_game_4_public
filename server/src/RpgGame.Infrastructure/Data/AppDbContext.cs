@@ -81,6 +81,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 p.OwnsMany(v => v.LeyAffinities, la => la.OwnsOne(x => x.PerPower, ConfigureModifiers));
                 // Class traits (H2.1): always-on ones carry their modifiers.
                 p.OwnsMany(v => v.Traits, t => t.OwnsOne(x => x.Modifiers, ConfigureModifiers));
+                // Trait hooks (H2.1 T6): basic actions with their own AP cost.
+                p.OwnsMany(v => v.ApCosts);
             });
         });
 

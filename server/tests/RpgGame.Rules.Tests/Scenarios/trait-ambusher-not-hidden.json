@@ -1,0 +1,12 @@
+{
+  // H2.1 PR 2b (SPRINT_H2_1 T8): Ambusher's bonuses need an attack from hiding. In plain sight the Rogue's roll of 10 meets
+  // Dodge 10 with no ambush accuracy, and the hit is the plain 5.
+  "description": "Traits: Ambusher does nothing in plain sight",
+  "combatants": [
+    { "id": "Hero",  "side": "enemy", "at": [5, 5] },
+    { "id": "Rogue", "side": "party", "at": [5, 4], "ambushAccuracyBonus": 2, "ambushDamageBonus": 2 }
+  ],
+  "plans": { "Rogue": ["melee Hero"] },
+  "dice": [10, 5],
+  "expect": { "hp": { "Hero": 15 }, "events": [ "t1 Rogue melee Hero: hit 5" ] }
+}

@@ -145,6 +145,30 @@ public sealed record CombatProfile(
     /// </summary>
     public IReadOnlyList<TraitModifier> AlwaysOn { get; init; } = [];
 
+    // Trait hooks (H2.1, SPRINT_H2_1 T5): typed values with defaults that change nothing, each read in one place. Class traits
+    // set them (Field Medic, Ley-Touched, Ambusher); a monster profile or an item could too. The engine never learns trait names.
+
+    /// <summary>
+    /// AP costs of basic action types that differ from <see cref="RulesConfig"/>'s for this combatant (T6: Field Medic's
+    /// 1-AP Stabilize, Relentless' 1-AP Disengage). Read through <see cref="RulesConfig.ApCost(ActionType, CombatProfile)"/>.
+    /// Empty by default; never holds <see cref="ActionType.Ability"/> (abilities carry their own cost).
+    /// </summary>
+    public IReadOnlyDictionary<ActionType, int> ApCostOverrides { get; init; } = EmptyApCosts;
+
+    /// <summary>
+    /// Added to the power of every ley cell this combatant Channels (T7: Ley-Touched +1), at most
+    /// <see cref="RulesConfig.MaxLeyPower"/>. Off a ley cell it does nothing. Read in <see cref="Channeling.PowerFor(LeyCell, AbilityDefinition?, CombatProfile)"/>.
+    /// </summary>
+    public int ChannelingPowerBonus { get; init; }
+
+    /// <summary>Added to <see cref="RulesConfig.AmbushAccuracy"/> when this combatant attacks from hiding (T8: Ambusher +2).</summary>
+    public int AmbushAccuracyBonus { get; init; }
+
+    /// <summary>Damage added to an attack this combatant makes from hiding (T8: Ambusher +2), reported as <see cref="AttackOutcome.AmbushDamage"/>.</summary>
+    public int AmbushDamageBonus { get; init; }
+
+    private static readonly IReadOnlyDictionary<ActionType, int> EmptyApCosts = new Dictionary<ActionType, int>();
+
     /// <summary>The loadout's ability with this id, or null.</summary>
     public AbilityDefinition? FindAbility(string? id) =>
         id is null ? null : Abilities.FirstOrDefault(a => a.Id == id);
@@ -158,7 +182,11 @@ public sealed record CombatProfile(
         && CanBeDowned == other.CanBeDowned && ConditionResist == other.ConditionResist
         && OpportunityAttacks == other.OpportunityAttacks && VisionRange == other.VisionRange && Perception == other.Perception
         && Abilities.SequenceEqual(other.Abilities) && Affinities.SequenceEqual(other.Affinities)
-        && AlwaysOn.SequenceEqual(other.AlwaysOn);
+        && AlwaysOn.SequenceEqual(other.AlwaysOn)
+        && ApCostOverrides.Count == other.ApCostOverrides.Count
+        && ApCostOverrides.All(kv => other.ApCostOverrides.TryGetValue(kv.Key, out var c) && c == kv.Value)
+        && ChannelingPowerBonus == other.ChannelingPowerBonus
+        && AmbushAccuracyBonus == other.AmbushAccuracyBonus && AmbushDamageBonus == other.AmbushDamageBonus;
 
     public override int GetHashCode() =>
         HashCode.Combine(MaxHp, MovementRange, Speed, MeleeAccuracy, RangedAccuracy, Dodge, BaseDamage, HashCode.Combine(MaxAp, CanBeDowned, Abilities.Count));
