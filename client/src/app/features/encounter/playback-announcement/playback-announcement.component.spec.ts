@@ -40,6 +40,25 @@ describe('PlaybackAnnouncementComponent', () => {
     expect(card.querySelector('[data-testid="announcement-outcome"]')!.textContent!.trim()).toBe('HIT');
   });
 
+  it('shows a multi-target attack as one column per target, each coloured by its outcome', () => {
+    playback.announcement.set({
+      title: 'Kestrel → Goblin, Orc · Twin Shot', outcome: '1 HIT · 1 MISS', tone: 'hit',
+      targets: [
+        { name: 'Goblin', outcome: 'HIT', roll: 'd20 14 + 3 accuracy = 17', vs: 'Dodge 12 = 12', detail: '4 damage', tone: 'hit' },
+        { name: 'Orc', outcome: 'MISS', roll: 'd20 3 + 3 accuracy = 6', vs: 'Dodge 12 = 12', tone: 'miss' },
+      ],
+    });
+    fixture.detectChanges();
+    const columns = el().querySelectorAll('[data-testid="announcement-target"]');
+    expect(columns.length).toBe(2);
+    expect(columns[0].classList).toContain('tone-hit');
+    expect(columns[0].textContent).toContain('Goblin');
+    expect(columns[0].textContent).toContain('4 damage');
+    expect(columns[1].classList).toContain('tone-miss');
+    expect(columns[1].textContent).toContain('vs Dodge 12 = 12');
+    expect(el().querySelector('[data-testid="announcement-roll"]')).toBeNull();
+  });
+
   it('takes no room while planning, and keeps its height while a round plays, between cards too', () => {
     const strip = () => el().querySelector<HTMLElement>('[data-testid="announcement-strip"]')!;
     expect(strip().classList).toContain('hidden');

@@ -4,12 +4,29 @@
     <div class="card tone-{{ c.tone }}" data-testid="playback-announcement">
       <div class="title" [title]="c.title">{{ c.title }}</div>
       <div class="outcome" data-testid="announcement-outcome">{{ c.outcome }}</div>
-      @if (c.roll || c.vs) {
+      @if (c.targets; as targets) {
+        <!-- A multi-target attack (Twin Shot, Cleave): one column per target, everything at once. -->
+        <div class="targets" data-testid="announcement-targets" [style.grid-template-columns]="'repeat(' + targets.length + ', minmax(0, 1fr))'">
+          @for (t of targets; track $index) {
+            <div class="target tone-{{ t.tone }}" data-testid="announcement-target"
+                 [title]="t.name + ': ' + t.outcome + (t.detail ? ' — ' + t.detail : '') + (t.roll ? ' · ' + t.roll : '') + (t.vs ? ' vs ' + t.vs : '')">
+              <div class="target-head">
+                <span class="target-name">{{ t.name }}</span>
+                <span class="target-outcome">{{ t.outcome }}</span>
+                @if (t.detail) {<span class="target-detail">{{ t.detail }}</span>}
+              </div>
+              @if (t.roll || t.vs) {
+                <div class="target-roll">{{ t.roll }}@if (t.vs) {<span class="vs">{{ t.roll ? ' ' : '' }}vs {{ t.vs }}</span>}</div>
+              }
+            </div>
+          }
+        </div>
+      } @else if (c.roll || c.vs) {
         <div class="line roll" data-testid="announcement-roll" [title]="(c.roll ?? '') + (c.vs ? ' vs ' + c.vs : '')">
           {{ c.roll }}@if (c.vs) {<span class="vs">{{ c.roll ? ' ' : '' }}vs {{ c.vs }}</span>}
         </div>
       }
-      @if (c.detail) {
+      @if (c.detail && !c.targets) {
         <div class="line detail" [title]="c.detail">{{ c.detail }}</div>
       }
     </div>

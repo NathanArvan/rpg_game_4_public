@@ -70,6 +70,45 @@
 
 .vs { opacity: 0.8; }
 
+// A multi-target attack: a column per target under the title (who, the outcome, what it did; the roll below).
+.targets {
+  grid-column: 1 / -1;
+  display: grid;
+  column-gap: 10px;
+  font-size: 0.8rem;
+}
+
+.target {
+  min-width: 0;
+  padding-left: 6px;
+  border-left: 3px solid #9fa8da;
+}
+
+.target-head,
+.target-roll {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.target-name { font-weight: 600; }
+
+.target-outcome {
+  margin-left: 6px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.target-detail {
+  margin-left: 6px;
+  opacity: 0.9;
+}
+
+.target-roll {
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
 // The outcome's colour says what happened: a hit (red), a miss (grey), healing (green), a buff or reaction (blue), a
 // debuff (purple), something wasted (grey, italic), someone falling (dark red).
 .tone-hit { border-left-color: #e53935; .outcome { color: #ff8a80; } }
@@ -79,3 +118,8 @@
 .tone-debuff { border-left-color: #8e24aa; .outcome { color: #ce93d8; } }
 .tone-wasted { border-left-color: #757575; .outcome { color: #bdbdbd; font-style: italic; } }
 .tone-fall { border-left-color: #b71c1c; .outcome { color: #ff5252; } }
+
+// Each target's column is coloured by its own outcome.
+.target.tone-hit { border-left-color: #e53935; .target-outcome { color: #ff8a80; } }
+.target.tone-miss { border-left-color: #9e9e9e; .target-outcome { color: #e0e0e0; } }
+.target.tone-wasted { border-left-color: #757575; .target-outcome { color: #bdbdbd; font-style: italic; } }

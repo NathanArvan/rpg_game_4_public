@@ -4,7 +4,7 @@ import {
 } from '../../testing/builders';
 import {
   announceAttack, announceBleedout, announceCallOut, announceConditions, announceExpiries, announceFalls, announceHeal, announceHide,
-  announcePeriodic, announceReaction, announceSpotted, announceStabilize, announceTrigger, announceWastedAbility, rollParts,
+  announceMultiAttack, announcePeriodic, announceReaction, announceSpotted, announceStabilize, announceTrigger, announceWastedAbility, rollParts,
 } from './announcement';
 
 describe('announcement (the centre card)', () => {
@@ -16,6 +16,19 @@ describe('announcement (the centre card)', () => {
     expect(announceAttack(hit(), 'Power Strike')).toEqual({
       title: 'Mira → Goblin · Power Strike', roll: 'd20 14 + 3 accuracy = 17', vs: 'Dodge 12 = 12', outcome: 'HIT', detail: '6 damage', tone: 'hit',
     });
+  });
+
+  it('puts every target of a multi-target attack on one card, a column each, the outcome counted', () => {
+    const miss = makeAttack({ attackerName: 'Mira', targetName: 'Orc', hit: false, roll: makeRoll({ d20: 3, accuracy: 3, targetDodge: 12 }) });
+    expect(announceMultiAttack([hit(), miss], 'Twin Shot')).toEqual({
+      title: 'Mira → Goblin, Orc · Twin Shot', outcome: '1 HIT · 1 MISS', tone: 'hit',
+      targets: [
+        { name: 'Goblin', outcome: 'HIT', roll: 'd20 14 + 3 accuracy = 17', vs: 'Dodge 12 = 12', detail: '6 damage', tone: 'hit' },
+        { name: 'Orc', outcome: 'MISS', roll: 'd20 3 + 3 accuracy = 6', vs: 'Dodge 12 = 12', tone: 'miss' },
+      ],
+    });
+    expect(announceMultiAttack([hit(), hit({ targetName: 'Orc' })]).outcome).toBe('2 HITS');
+    expect(announceMultiAttack([miss, miss]).tone).toBe('miss');
   });
 
   it('names every modifier: the roll and dodge totals include them', () => {
