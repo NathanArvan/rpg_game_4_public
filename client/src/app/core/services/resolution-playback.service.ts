@@ -35,6 +35,11 @@ export type Sighting = 'shown' | 'ghost' | 'hidden';
 
 /** `localStorage` key for the playback speed a player picked (1, 1.5 or 2). */
 export const SPEED_STORAGE_KEY = 'rpg.playback.speed';
+/**
+ * `localStorage` key for a playback speed set by automated tests (E2E sets it to match the API's `Playback:Speed`, so
+ * they don't sit through every animation). Any number from 1 to 20; it wins over the player's pick on each load.
+ */
+export const SPEED_OVERRIDE_KEY = 'rpg.playback.speedOverride';
 /** The speeds offered to players during live playback. */
 export const PLAYER_SPEEDS = [1, 1.5, 2] as const;
 
@@ -515,9 +520,14 @@ export class ResolutionPlaybackService {
   }
 }
 
-/** The speed the player picked last time (1 when they never did, or it isn't one of `PLAYER_SPEEDS`). */
+/**
+ * The speed the player picked last time (1 when they never did, or it isn't one of `PLAYER_SPEEDS`), unless a test
+ * set `SPEED_OVERRIDE_KEY`.
+ */
 function loadSpeed(): number {
   try {
+    const override = Number(localStorage.getItem(SPEED_OVERRIDE_KEY));
+    if (override >= 1 && override <= 20) return override;
     const saved = Number(localStorage.getItem(SPEED_STORAGE_KEY));
     return (PLAYER_SPEEDS as readonly number[]).includes(saved) ? saved : 1;
   } catch {

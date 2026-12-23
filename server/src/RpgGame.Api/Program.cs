@@ -89,6 +89,8 @@ builder.Services.AddSingleton(DiceSetup.Create(builder.Configuration, builder.En
 builder.Services.AddScoped<IResolutionService, ResolutionService>();
 builder.Services.AddSingleton<IPlanningTimer, PlanningTimerService>();
 builder.Services.AddScoped<IViewerBroadcaster, ViewerBroadcaster>();
+// How fast clients are assumed to play rounds back: 1, or faster for E2E (Playback:Speed; Development and E2E only).
+builder.Services.AddSingleton(PlaybackPacing.Create(builder.Configuration, builder.Environment));
 builder.Services.AddScoped<IRoundOrchestrator, RoundOrchestrator>();
 builder.Services.AddScoped<IAiPlanningService, AiPlanningService>();
 builder.Services.AddSingleton(_ => RpgGame.Api.CombatProfiles.CombatProfileCatalog.FromAppDirectory());

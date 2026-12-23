@@ -1,6 +1,6 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
-import { ResolutionPlaybackService, SPEED_STORAGE_KEY } from './resolution-playback.service';
+import { ResolutionPlaybackService, SPEED_OVERRIDE_KEY, SPEED_STORAGE_KEY } from './resolution-playback.service';
 import { PLAYBACK_TIMING } from './playback-timeline';
 import { EncounterState } from '../../state/encounter/encounter.state';
 import { MapState } from '../../state/map/map.state';
@@ -213,6 +213,7 @@ describe('ResolutionPlaybackService', () => {
   describe('Skip and speed (live controls)', () => {
     afterEach(() => {
       localStorage.removeItem(SPEED_STORAGE_KEY);
+      localStorage.removeItem(SPEED_OVERRIDE_KEY);
       playback.setSpeed(1);
     });
 
@@ -251,6 +252,17 @@ describe('ResolutionPlaybackService', () => {
       localStorage.setItem(SPEED_STORAGE_KEY, '7');
       playback.restoreSpeed();
       expect(playback.speed()).toBe(1);
+    });
+
+    it("plays at a test's override speed (E2E), over the player's pick, from 1 to 20 only", () => {
+      localStorage.setItem(SPEED_STORAGE_KEY, '2');
+      localStorage.setItem(SPEED_OVERRIDE_KEY, '4');
+      playback.restoreSpeed();
+      expect(playback.speed()).toBe(4);
+
+      localStorage.setItem(SPEED_OVERRIDE_KEY, '50');
+      playback.restoreSpeed();
+      expect(playback.speed()).toBe(2);
     });
   });
   describe('review controls (Scene Lab)', () => {

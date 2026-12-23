@@ -6,9 +6,11 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests',
-  // Each test drives several browser contexts against one shared server; run them one at a time.
-  fullyParallel: false,
-  workers: 1,
+  // Tests run side by side against the one server: each registers its own users and opens its own session, and seeded
+  // dice depend only on the seed and the round number (DiceSetup.RoundSeededDice), so they don't see each other.
+  // E2E_WORKERS=1 runs them one at a time.
+  fullyParallel: true,
+  workers: Number(process.env.E2E_WORKERS ?? 3),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   timeout: 180_000,

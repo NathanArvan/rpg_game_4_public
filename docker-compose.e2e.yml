@@ -8,3 +8,5 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: E2E
       Dice__Seed: "1"
+      # Wait out round playback 4× faster: the E2E browsers play at 4× too (e2e/tests/support/actors.ts).
+      Playback__Speed: "4"
