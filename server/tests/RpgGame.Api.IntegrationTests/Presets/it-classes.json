@@ -1,0 +1,12 @@
+{
+  // Integration tests (H2.1): a level-10 Vanguard with Last Stand next to a manual goblin, so the trait's
+  // share crosses the wire and the class profile (with its traits) round-trips through Postgres.
+  "id": "it-classes",
+  "name": "IT: Classes",
+  "description": "Integration tests: a Vanguard 10 with Last Stand next to a manual Goblin.",
+  "order": 9,
+  "combatants": [
+    { "name": "Bram",   "side": "party", "class": "vanguard", "level": 10, "choices": { "10": "trait:last_stand" }, "at": [9, 9] },
+    { "name": "Goblin", "side": "enemy", "profile": "grunt", "hp": 10, "dodge": 10, "ai": false, "at": [9, 10] }
+  ]
+}

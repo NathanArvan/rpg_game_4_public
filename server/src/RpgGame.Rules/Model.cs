@@ -139,6 +139,12 @@ public sealed record CombatProfile(
     /// </summary>
     public IReadOnlyList<AffinityDefinition> Affinities { get; init; } = [];
 
+    /// <summary>
+    /// Always-on trait modifiers (H2.1, SPRINT_H2_1 T3): condition-style modifiers that never end, from class traits such
+    /// as Last Stand. Read as derived conditions through <see cref="Traits.Conditions"/>. None by default.
+    /// </summary>
+    public IReadOnlyList<TraitModifier> AlwaysOn { get; init; } = [];
+
     /// <summary>The loadout's ability with this id, or null.</summary>
     public AbilityDefinition? FindAbility(string? id) =>
         id is null ? null : Abilities.FirstOrDefault(a => a.Id == id);
@@ -151,7 +157,8 @@ public sealed record CombatProfile(
         && Dodge == other.Dodge && BaseDamage == other.BaseDamage && MaxAp == other.MaxAp
         && CanBeDowned == other.CanBeDowned && ConditionResist == other.ConditionResist
         && OpportunityAttacks == other.OpportunityAttacks && VisionRange == other.VisionRange && Perception == other.Perception
-        && Abilities.SequenceEqual(other.Abilities) && Affinities.SequenceEqual(other.Affinities);
+        && Abilities.SequenceEqual(other.Abilities) && Affinities.SequenceEqual(other.Affinities)
+        && AlwaysOn.SequenceEqual(other.AlwaysOn);
 
     public override int GetHashCode() =>
         HashCode.Combine(MaxHp, MovementRange, Speed, MeleeAccuracy, RangedAccuracy, Dodge, BaseDamage, HashCode.Combine(MaxAp, CanBeDowned, Abilities.Count));

@@ -38,6 +38,95 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Equal("skirmish", catalog.All[0].Id); // default in the menu
     }
 
+    // ----- Class combatants (H2.1, SPRINT_H2_1 K5) -----
+
+    [Fact]
+    public void ClassCombatant_IsBuiltFromItsClassLevelAndChoices()
+    {
+        Write("p.json", """
+            { "id": "p", "name": "P", "combatants": [
+                { "name": "Kestrel", "side": "party", "class": "ranger", "level": 4, "choices": { "2": "pinning_shot", "4": "trait:steady_aim" }, "at": [0, 0] },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [0, 1] } ] }
+            """);
+        var kestrel = Assert.Single(new BattlePresetCatalog(_dir, TestProfiles.Catalog).All).Combatants[0];
+        Assert.Equal(("ranger", "Ranger 4"), (kestrel.Profile.ProfileId, kestrel.Profile.ProfileName));
+        Assert.Equal(["twin_shot", "mark", "pinning_shot", "overwatch"], kestrel.Profile.Abilities!.Select(a => a.Id));
+        Assert.Equal(2 + 1 + 1, kestrel.Profile.RangedAccuracy); // base, level 3, Steady Aim
+        Assert.Equal(["keen_eyes", "steady_aim"], kestrel.Profile.Traits!.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void ClassCombatant_DefaultsToLevel1()
+    {
+        Write("p.json", """
+            { "id": "p", "name": "P", "combatants": [
+                { "name": "Bram", "side": "party", "class": "vanguard", "at": [0, 0] },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [0, 1] } ] }
+            """);
+        var bram = Assert.Single(new BattlePresetCatalog(_dir, TestProfiles.Catalog).All).Combatants[0];
+        Assert.Equal(("Vanguard 1", 24), (bram.Profile.ProfileName, bram.Profile.MaxHp));
+    }
+
+    [Fact]
+    public void ClassCombatant_OverridesApplyAfterTheBuild()
+    {
+        Write("p.json", """
+            { "id": "p", "name": "P", "combatants": [
+                { "name": "Bram", "side": "party", "class": "vanguard", "level": 3, "hp": 5, "dodge": 2, "abilities": ["dash"], "startHp": 4, "at": [0, 0] },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [0, 1] } ] }
+            """);
+        var bram = Assert.Single(new BattlePresetCatalog(_dir, TestProfiles.Catalog).All).Combatants[0];
+        Assert.Equal((5, 2, 2), (bram.Profile.MaxHp, bram.Profile.Dodge, bram.Profile.MeleeAccuracy)); // melee: base 1 + level 3
+        Assert.Equal(["dash"], bram.Profile.Abilities!.Select(a => a.Id));
+        Assert.Equal(4, bram.StartHp);
+        Assert.Equal("Vanguard 3", bram.Profile.ProfileName);
+    }
+
+    [Theory]
+    [InlineData("\"profile\": \"scout\", \"class\": \"ranger\"", "Hero: give 'profile' or 'class', not both or neither")]
+    [InlineData("\"hp\": 3", "Hero: give 'profile' or 'class', not both or neither")]
+    [InlineData("\"class\": \"paladin\"", "Hero: 'class' must name a class (got 'paladin')")]
+    [InlineData("\"class\": \"ranger\", \"level\": 12", "Hero: Ranger: level must be between 1 and 10")]
+    [InlineData("\"class\": \"ranger\", \"level\": 2, \"choices\": { \"2\": \"hide\" }", "Hero: Ranger 2: level 2 doesn't offer 'hide'")]
+    [InlineData("\"class\": \"ranger\", \"choices\": { \"two\": \"dash\" }", "'choices': 'two' isn't a level")]
+    [InlineData("\"profile\": \"scout\", \"level\": 2", "'level' and 'choices' need a 'class'")]
+    public void BrokenClassCombatant_FailsWithTheFileAndCombatant(string who, string expected)
+    {
+        Write("p.json", $$"""
+            { "id": "p", "name": "P", "combatants": [
+                { "name": "Hero", "side": "party", {{who}}, "at": [0, 0] },
+                { "name": "Goblin", "side": "enemy", "profile": "grunt", "at": [0, 1] } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog));
+        Assert.Contains("p.json", ex.Message);
+        Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void ClassMonster_IsRefused()
+    {
+        Write("p.json", """
+            { "id": "p", "name": "P", "combatants": [
+                { "name": "Hero", "side": "party", "profile": "scout", "at": [0, 0] },
+                { "name": "Rival", "side": "enemy", "class": "ranger", "at": [0, 1] } ] }
+            """);
+        Assert.Contains("Rival: 'class' is for party combatants (monsters keep profiles)",
+            Assert.Throws<InvalidDataException>(() => new BattlePresetCatalog(_dir, TestProfiles.Catalog)).Message);
+    }
+
+    [Fact]
+    public void ShippedClassPresets_BuildTheirClasses()
+    {
+        var all = BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog).All;
+        var classes = all.Single(p => p.Id == "classes");
+        Assert.Equal(["Vanguard 1", "Ranger 1"], classes.Combatants.Where(c => c.Side == "party").Select(c => c.Profile.ProfileName));
+        var veterans = all.Single(p => p.Id == "veterans");
+        var party = veterans.Combatants.Where(c => c.Side == "party").ToList();
+        Assert.Equal(["Vanguard 7", "Ranger 7"], party.Select(c => c.Profile.ProfileName));
+        Assert.Contains("bulwark", party[0].Profile.Abilities!.Select(a => a.Id));
+        Assert.Contains("volley", party[1].Profile.Abilities!.Select(a => a.Id));
+    }
+
     // ----- Maps (3M.2) -----
 
     private MapCatalog Maps()

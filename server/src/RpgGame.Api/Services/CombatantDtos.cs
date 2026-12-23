@@ -29,7 +29,8 @@ internal static class CombatantDtos
         LeyAffinities(c.Profile),
         CombatProfileMapping.VisionRange(c.Profile),
         CombatProfileMapping.Perception(c.Profile),
-        hidden);
+        hidden,
+        Traits(c.Profile));
 
     /// <param name="cooldowns">Abilities on cooldown at the start of the planning phase (3B.3); null = none.</param>
     /// <param name="conditions">Conditions at the start of the planning phase (3B.4); null = none.</param>
@@ -75,8 +76,13 @@ internal static class CombatantDtos
         CombatProfileMapping.VisionRange(c.Profile),
         CombatProfileMapping.Perception(c.Profile),
         Position: position is { } p ? new PositionDto(p.X, p.Y) : null,
-        IsHidden: hidden);
+        IsHidden: hidden,
+        Traits: Traits(c.Profile));
     }
+
+    /// <summary>The combatant's class traits (H2.1, SPRINT_H2_1 T4), for tooltips; none on profile combatants and older rows.</summary>
+    public static List<TraitDto> Traits(CombatProfileValues? profile) =>
+        (profile?.Traits ?? []).Select(t => new TraitDto(t.Id, t.Name, t.Description)).ToList();
 
     /// <summary>The combatant's ley affinities (3M.5), for tooltips and the client's Channeling preview; none on older rows.</summary>
     public static List<LeyAffinityDto> LeyAffinities(CombatProfileValues? profile) =>
@@ -98,6 +104,12 @@ internal static class CombatantDtos
         p.Id, p.Name, p.Description, p.Side, p.MaxHp, p.MovementRange, p.Speed,
         p.MeleeAccuracy, p.RangedAccuracy, p.Dodge, p.BaseDamage, p.MaxAp,
         p.Abilities.Select(a => new CombatProfileAbilityDto(a.Id, a.Name, a.Description, a.ApCost, a.Cooldown)).ToList());
+
+    /// <summary>A built profile (H2.1: a class's level-1 build) in the pick-list shape.</summary>
+    public static CombatProfileDto Profile(CombatProfileValues v, string description) => new(
+        v.ProfileId, v.ProfileName, description, "party", v.MaxHp, v.MovementRange, v.Speed,
+        v.MeleeAccuracy, v.RangedAccuracy, v.Dodge, v.BaseDamage, CombatProfileMapping.MaxAp(v),
+        (v.Abilities ?? []).Select(a => new CombatProfileAbilityDto(a.Id, a.Name, a.Description, a.ApCost, a.Cooldown)).ToList());
 
     /// <summary>The loadout stored on the combatant (3B.3); rows from before 3B.3 have none.</summary>
     public static List<AbilityDto> Abilities(CombatProfileValues? profile) =>

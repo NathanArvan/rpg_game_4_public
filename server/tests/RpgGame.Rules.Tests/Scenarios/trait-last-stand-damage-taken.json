@@ -1,0 +1,13 @@
+{
+  // H2.1 (SPRINT_H2_1 T3, T4): the Vanguard's Last Stand stand-in, an always-on "-1 damage taken", is a derived trait
+  // condition. The goblin rolls 5 and the Vanguard takes 4; the trait's share is reported on its own, named.
+  "description": "Traits: Last Stand takes 1 off each hit (5 → 4), reported apart from conditions",
+  "combatants": [
+    { "id": "Goblin", "side": "enemy", "at": [5, 5], "damage": "d6" },
+    { "id": "Vanguard", "side": "party", "hp": 24, "at": [6, 5],
+      "traits": [ { "id": "last_stand", "name": "Last Stand", "modifiers": { "damageTaken": { "flat": -1 } } } ] }
+  ],
+  "plans": { "Goblin": ["melee Vanguard"] },
+  "dice": [15, 5],
+  "expect": { "hp": { "Vanguard": 20 }, "events": ["t1 Goblin melee Vanguard: hit 4 (-1 Last Stand)"] }
+}

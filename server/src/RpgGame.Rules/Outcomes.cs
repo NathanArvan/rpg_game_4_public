@@ -355,6 +355,18 @@ public sealed record AttackRoll(int D20, int Accuracy, int TargetDodge)
 
     /// <summary>The part of <see cref="Accuracy"/> from attacking while Hidden from the target (SPRINT_3C H6): +2 or 0.</summary>
     public int AmbushAccuracy { get; init; }
+
+    /// <summary>The part of <see cref="Accuracy"/> from the attacker's always-on traits (SPRINT_H2_1 T4); not in <see cref="ConditionAccuracy"/>.</summary>
+    public int TraitAccuracy { get; init; }
+
+    /// <summary>The part of <see cref="TargetDodge"/> from the target's always-on traits (T4); not in <see cref="ConditionDodge"/>.</summary>
+    public int TraitDodge { get; init; }
+
+    /// <summary>Who to credit <see cref="TraitAccuracy"/> to: the trait's name, or "traits" for several. Null when it's 0.</summary>
+    public string? TraitAccuracyName { get; init; }
+
+    /// <summary>Who to credit <see cref="TraitDodge"/> to: the trait's name, or "traits" for several. Null when it's 0.</summary>
+    public string? TraitDodgeName { get; init; }
 }
 
 /// <param name="TargetHpBefore">Target HP at the start of this tick's attack phase.</param>
@@ -394,6 +406,15 @@ public sealed record AttackOutcome(
     /// damage taken from Channeling, signed. Not in <see cref="ConditionDamage"/>.
     /// </summary>
     public int ChannelingDamage { get; init; }
+
+    /// <summary>
+    /// How much always-on traits changed <see cref="Damage"/> (SPRINT_H2_1 T4): the attacker's damage dealt plus the target's
+    /// damage taken from traits, signed. Not in <see cref="ConditionDamage"/> or <see cref="ChannelingDamage"/>.
+    /// </summary>
+    public int TraitDamage { get; init; }
+
+    /// <summary>Who to credit <see cref="TraitDamage"/> to: the trait's name, or "traits" for several. Null when it's 0.</summary>
+    public string? TraitDamageName { get; init; }
 }
 
 /// <summary>One heal on one target (3B.3), resolved in the Attacks phase with the tick's damage.</summary>

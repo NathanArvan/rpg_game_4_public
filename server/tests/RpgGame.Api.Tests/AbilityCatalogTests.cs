@@ -247,6 +247,47 @@ public class AbilityCatalogTests : IDisposable
         Assert.Contains("'strike'", ex.Message);
     }
 
+    // ----- Upgrades (H2.1, SPRINT_H2_1 K4) -----
+
+    [Fact]
+    public void ShippedUpgrades_NameTheirBase_AndTheEngineNeverSeesTheField()
+    {
+        var catalog = TestProfiles.Catalog.Abilities;
+        Assert.Equal("twin_shot", catalog.BaseOf("twin_shot_2"));
+        Assert.Equal("Twin Shot II", catalog.Find("twin_shot_2")!.Name);
+        Assert.Null(catalog.BaseOf("twin_shot"));
+        Assert.True(catalog.Replaces("volley_2", "volley"));
+        Assert.False(catalog.Replaces("volley", "volley_2"));
+        // An upgrade is an ordinary ability in Rules, with its own numbers.
+        var rules = AbilityMapping.ToRules(catalog.Find("twin_shot_2")!);
+        Assert.Equal("twin_shot_2", rules.Id);
+    }
+
+    [Theory]
+    [InlineData("\"upgrades\": \"nothing\"", "'upgrades' names an unknown ability 'nothing'")]
+    [InlineData("\"upgrades\": \"strike_2\"", "goes round in a circle")]
+    public void BrokenUpgrade_StopsStartup(string upgrades, string expected)
+    {
+        var strike2 = Strike.Replace("\"id\": \"strike\"", "\"id\": \"strike_2\", \"upgrades\": \"strike\"");
+        var strike = Strike.Replace("\"id\": \"strike\"", $"\"id\": \"strike\", {upgrades}");
+        var path = Write("abilities.json", $$"""{ "abilities": [ {{strike}}, {{strike2}} ] }""");
+        Assert.Contains(expected, Assert.Throws<InvalidDataException>(() => AbilityCatalog.FromFile(path)).Message);
+    }
+
+    [Fact]
+    public void ProfileWithAnUpgrade_StopsStartup()
+    {
+        var strike2 = Strike.Replace("\"id\": \"strike\"", "\"id\": \"strike_2\", \"upgrades\": \"strike\"");
+        var abilities = AbilityCatalog.FromFile(Write("abilities.json", $$"""{ "abilities": [ {{Strike}}, {{strike2}} ] }"""));
+        var profiles = Write("profiles.json", """
+            { "profiles": [
+                { "id": "skirmisher", "name": "S", "hp": 1, "move": 1, "speed": 1, "dodge": 1, "damage": "d4", "abilities": ["strike_2"] },
+                { "id": "grunt", "name": "G", "hp": 1, "move": 1, "speed": 1, "dodge": 1, "damage": "d4" } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => CombatProfileCatalog.FromFile(profiles, abilities));
+        Assert.Contains("skirmisher: 'strike_2' is an upgrade (of 'strike')", ex.Message);
+    }
+
     [Fact]
     public void ProfileWithAnUnknownAbility_StopsStartup()
     {

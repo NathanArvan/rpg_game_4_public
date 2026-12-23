@@ -42,6 +42,7 @@
     <!-- Condition definitions (3B.4), also read at startup -->
     <Content Update="Conditions/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Update="Ley/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="Classes/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

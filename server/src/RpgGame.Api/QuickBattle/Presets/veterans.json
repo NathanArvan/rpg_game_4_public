@@ -1,0 +1,19 @@
+{
+  // H2.1 PR 1 (SPRINT_H2_1 K6): the same two classes at level 7, with set choices, against a tougher band, to show growth:
+  // more HP and accuracy, Shield Bash II, Twin Shot II, Bulwark, Volley, Overwatch, and the Ranger's second affinity.
+  "id": "veterans",
+  "name": "Veterans",
+  "description": "A level-7 Vanguard and Ranger (Bulwark, Volley, Shield Bash II, Twin Shot II) against an ogre and its goblins.",
+  "order": 18,
+  "combatants": [
+    { "name": "Bram",    "side": "party", "class": "vanguard", "level": 7,
+      "choices": { "2": "power_strike", "4": "battle_cry", "6": "shield_bash_2" }, "at": [9, 3] },
+    { "name": "Kestrel", "side": "party", "class": "ranger", "level": 7,
+      "choices": { "2": "pinning_shot", "4": "twin_shot_2", "6": "affinity:strider" }, "at": [11, 2] },
+    { "name": "Ogre",     "side": "enemy", "profile": "brute", "at": [10, 15] },
+    { "name": "Goblin 1", "side": "enemy", "profile": "grunt", "hp": 14, "dodge": 11, "at": [7, 14] },
+    { "name": "Goblin 2", "side": "enemy", "profile": "grunt", "hp": 14, "dodge": 11, "at": [13, 14] },
+    { "name": "Goblin 3", "side": "enemy", "profile": "grunt", "hp": 14, "dodge": 11, "abilities": ["twin_shot"], "at": [10, 17] },
+    { "name": "Goblin 4", "side": "enemy", "profile": "grunt", "hp": 14, "dodge": 11, "abilities": ["twin_shot"], "at": [5, 16] }
+  ]
+}

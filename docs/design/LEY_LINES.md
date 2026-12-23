@@ -204,6 +204,7 @@ Firebolt's `resonanceScaling` (ember at 2, Burning at 3) was the old way to make
 - **Enemies' ley use is visible:** their affinities are public, like the map, so tooltips can show what a goblin would get on a ley point. Revisited in 3C (hidden information).
 - **Tracker and tokens:** Channeling shows as a condition chip (a distinct ⚡ style), live during playback as people step on and off.
 - **Feed and timeline:** the bonus appears like any condition modifier ("+3 Channeling" in the roll details). Feed lines don't name Channeling every tick.
+- **Class traits use the same pattern (H2.1, `SPRINT_H2_1.md` T3–T4).** Always-on (kind-2) traits are derived, never-stored conditions with id `trait`, read by `ConditionMath` beside Channeling's. They're reported apart too: `AttackRoll.TraitAccuracy` / `TraitDodge` and `AttackOutcome.TraitDamage`, each with the trait's name, or "traits" for several. The feed adds them after Channeling's share, e.g. "for 4 damage (-1 Last Stand)". Damage taken layers conditions, then Channeling, then traits.
 - **Fog (3C.1):** ley points are always visible, as before.
 
 ## 9. Enemy AI (3M.5 minimum)

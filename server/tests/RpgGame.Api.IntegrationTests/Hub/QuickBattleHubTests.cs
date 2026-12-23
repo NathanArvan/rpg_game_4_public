@@ -371,4 +371,37 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
 
         ContractShape.AssertEventsMatch(_client.Events);
     }
+
+    [Fact]
+    public async Task A_class_combatant_carries_its_traits_and_their_share_over_the_wire()
+    {
+        var (battle, ids) = await StartAsync("it-classes");
+        var (bram, goblin) = (ids["Bram"], ids["Goblin"]);
+        var started = _client.All<EncounterStartedPayload>(Events.EncounterStarted).Single();
+        var bramDto = started.Combatants.Single(c => c.Id == bram);
+        Assert.Equal("Vanguard 10", bramDto.ProfileName);
+        Assert.Equal(["steadfast", "last_stand"], bramDto.Traits!.Select(t => t.Id));
+
+        // The GM's goblin hits Bram (d20 15 vs Dodge 11, Guarded +3) for d4 4, less 1 for Last Stand.
+        api.Dice.Script(15, 4);
+        await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Defend()), bram);
+        await _client.InvokeAsync(Methods.PlanEnemyAction, battle.JoinCode, goblin, Queue(Melee(bram)));
+        await _client.InvokeAsync(Methods.LockIn, battle.JoinCode);
+        await _client.InvokeAsync(Methods.LockInEnemies, battle.JoinCode);
+        Assert.Empty(_client.All<ActionRejectedPayload>(Events.ActionRejected).Select(r => r.Reason));
+
+        var round1 = await _client.NextAsync<ResolutionPayload>(Events.ResolutionCompleted);
+        var attack = Assert.Single(round1.Ticks.SelectMany(t => t.Attacks));
+        Assert.Equal((3, -1, "Last Stand"), (attack.Damage, attack.TraitDamage, attack.TraitDamageName));
+        Assert.Contains("for 3 damage (-1 Last Stand)", attack.FeedText);
+
+        // The stored profile kept its traits (Postgres JSON), so round 2's planning row still lists them.
+        var round2 = await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 2);
+        Assert.Equal(["steadfast", "last_stand"], round2.Combatants.Single(c => c.Id == bram).Traits!.Select(t => t.Id));
+        var stored = await api.InScopeAsync(async sp =>
+            await sp.GetRequiredService<AppDbContext>().EncounterCombatants.SingleAsync(c => c.Id == Guid.Parse(bram)));
+        Assert.Equal(-1, stored.Profile!.Traits!.Single(t => t.Id == "last_stand").Modifiers!.DamageTaken!.Flat);
+
+        ContractShape.AssertEventsMatch(_client.Events);
+    }
 }

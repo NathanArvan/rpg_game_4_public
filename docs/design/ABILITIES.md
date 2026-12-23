@@ -91,6 +91,7 @@ In Rules these are immutable records. `AbilityEffect` is an abstract record with
 - **Loadout:** a profile lists ability ids (`"abilities": ["power_strike", "mend"]`). Battle presets can replace the list for one combatant (`"abilities": [...]`). GM-added monsters get their profile's loadout.
 - **Snapshot:** when a combatant is created, the full definitions of its loadout are copied into `EncounterCombatant.Profile` (JSONB, new `Abilities` field). Rules receives them on `CombatProfile.Abilities`. The resolver never reads a catalog. It only uses what the combatant carries.
 - **Per-character choice** (a `character_abilities` join table, trees, points) is progression and stays deferred. Until then, a character's loadout is its profile's loadout.
+- **Upgrades (H2.1, `SPRINT_H2_1.md` K4):** an entry may carry `"upgrades": "<base id>"` (`twin_shot_2` → `twin_shot`, named "Twin Shot II"). An upgrade is an ordinary ability with its own numbers and cooldown. When a class choice picks it, it replaces its base in the loadout, in the base's slot. `AbilityCatalog` checks that the base exists and that there are no cycles. Profiles and a class's level-1 abilities can't list an upgrade. The field is stored on the snapshot but never reaches Rules.
 - There are no `spell_definitions` / `character_known_spells` tables left in the schema, so the roadmap's "drop or repurpose" item has nothing to do.
 
 ### A3. Teams move into the engine ✅

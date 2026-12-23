@@ -307,6 +307,28 @@
         }
       }
     },
+    "/api/classes": {
+      "get": {
+        "tags": [
+          "Classes"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClassSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/combat-profiles": {
       "get": {
         "tags": [
@@ -431,6 +453,111 @@
           "combatProfile": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClassAffinityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClassProficienciesDto": {
+        "type": "object",
+        "properties": {
+          "weapons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "armour": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClassSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "primaryAccuracy": {
+            "type": "string",
+            "nullable": true
+          },
+          "profile": {
+            "$ref": "#/components/schemas/CombatProfileDto"
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassTraitDto"
+            },
+            "nullable": true
+          },
+          "leyAffinities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassAffinityDto"
+            },
+            "nullable": true
+          },
+          "proficiencies": {
+            "$ref": "#/components/schemas/ClassProficienciesDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClassTraitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "standIn": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -699,6 +826,9 @@
     },
     {
       "name": "Characters"
+    },
+    {
+      "name": "Classes"
     },
     {
       "name": "CombatProfiles"

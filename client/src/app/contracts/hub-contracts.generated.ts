@@ -33,6 +33,12 @@ export interface LeyAffinityDto {
   healingDone: number;
 }
 
+export interface TraitDto {
+  id: string;
+  name: string;
+  description: string;
+}
+
 export interface AbilityTriggerDto {
   kind: string;
   range: number | null;
@@ -92,6 +98,7 @@ export interface CombatantDto {
   visionRange: number;
   perception: number;
   isHidden: boolean;
+  traits: TraitDto[] | null;
 }
 
 export interface ConditionDto {
@@ -302,6 +309,7 @@ export interface PlanningCombatantDto {
   perception: number;
   position: PositionDto | null;
   isHidden: boolean;
+  traits: TraitDto[] | null;
 }
 
 export interface PlayerLockedInPayload {
@@ -526,6 +534,8 @@ export interface AttackResult {
   conditionDamage: number;
   interceptedFromId: string | null;
   channelingDamage: number;
+  traitDamage: number;
+  traitDamageName: string | null;
 }
 
 export interface AttackRollDto {
@@ -539,6 +549,10 @@ export interface AttackRollDto {
   channelingDodge: number;
   heightAccuracy: number;
   ambushAccuracy: number;
+  traitAccuracy: number;
+  traitDodge: number;
+  traitAccuracyName: string | null;
+  traitDodgeName: string | null;
 }
 
 export interface EffectResult {

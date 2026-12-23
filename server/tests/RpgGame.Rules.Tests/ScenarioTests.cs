@@ -179,6 +179,9 @@ public partial class ScenarioTests
                     : throw new InvalidDataException($"{file}: combatant {c.Id} lists ability '{id}', which is neither in 'abilities' nor in Scenarios/library/abilities.json")).ToList(),
                 Affinities = (c.LeyAffinities ?? []).Select(id => affinities.TryGetValue(id, out var a) ? a
                     : throw new InvalidDataException($"{file}: combatant {c.Id} lists ley affinity '{id}', which is neither in 'affinities' nor in Scenarios/library/affinities.json")).ToList(),
+                AlwaysOn = (c.Traits ?? []).Select((t, i) => new TraitModifier(
+                    t.Id ?? $"trait{i + 1}", t.Name ?? t.Id ?? $"Trait {i + 1}",
+                    ToModifiers(t.Modifiers ?? new ModifiersDto(), $"{file}: combatant {c.Id} trait {i + 1}"))).ToList(),
             };
             // "status" sets a starting status (3B.5); the older "defeated": true means dead.
             var status = c.Status is { } st ? ParseStatus(st, $"{file}: combatant {c.Id} 'status'")
@@ -729,6 +732,12 @@ public partial class ScenarioTests
             result += $" ({a.ConditionDamage:+#;-#} conditions)";
         if (a.Hit && a.ChannelingDamage != 0)
             result += $" ({a.ChannelingDamage:+#;-#} channeling)";
+        if (a.Hit && a.TraitDamage != 0)
+            result += $" ({a.TraitDamage:+#;-#} {a.TraitDamageName})"; // SPRINT_H2_1 T4
+        if (a.Roll is { TraitAccuracy: not 0 } ta)
+            result += $" ({ta.TraitAccuracy:+#;-#} {ta.TraitAccuracyName} to hit)";
+        if (a.Roll is { TraitDodge: not 0 } td)
+            result += $" ({td.TraitDodge:+#;-#} {td.TraitDodgeName} dodge)";
         if (a.Roll is { HeightAccuracy: > 0 } roll)
             result += $" (+{roll.HeightAccuracy} high ground)"; // on a hit or a miss: it's part of the roll (SPRINT_3M M22)
         if (a.Roll is { AmbushAccuracy: > 0 } ambush)
@@ -992,6 +1001,15 @@ public partial class ScenarioTests
         public bool? Hidden { get; set; }
         /// <summary>Ley affinity ids (3M.5) from the scenario's 'affinities' block or the library.</summary>
         public List<string>? LeyAffinities { get; set; }
+        /// <summary>Always-on trait modifiers (H2.1, SPRINT_H2_1 T3): <c>{ "name": "Last Stand", "modifiers": { … } }</c>.</summary>
+        public List<TraitDto>? Traits { get; set; }
+    }
+
+    private sealed class TraitDto
+    {
+        public string? Id { get; set; }
+        public string? Name { get; set; }
+        public ModifiersDto? Modifiers { get; set; }
     }
 
     private sealed class ConfigDto

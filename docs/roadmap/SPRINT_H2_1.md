@@ -318,3 +318,47 @@ All eight chosen as recommended:
 6. **Stopgap rest:** a Rest button on the character screen until H2.4 (P6).
 7. **PR 4:** results, round claim, rejoin and AOF stay together.
 8. **H2.2 ordering:** PR 2 may land before the scoring AI; roadmap wording updated.
+
+---
+
+## What changed in PR 1
+
+Branch `feat/h2.1-classes-framework`: K1–K5, T1–T4, Vanguard and Ranger (K6), the **Classes** and **Veterans** Quick Battles, `GET /api/classes`, trait tooltips and wording.
+
+**Built as planned**
+- **Catalogs:** `Classes/traits.json` (`TraitCatalog`) and `Classes/classes.json` (`ClassCatalog`), loaded by `CombatProfileCatalog.FromAppDirectory()` after abilities, conditions and affinities and registered as Singletons. Startup validation names the class / trait and the field for every K1 / T1 case. Hook traits (kind 3) and world traits (kind 4) are refused with a message saying which PR brings them.
+- **Upgrades (K4):** `abilities.json` entries take `"upgrades"`. `AbilityCatalog` checks the base exists and that there are no cycles, and gains `BaseOf` / `Replaces`. A profile loadout that lists an upgrade stops startup. The field is kept on the stored `AbilityValues` and never reaches Rules.
+- **`CharacterBuild` (K3):** `Progression/CharacterBuild.cs`, `Build(BuildInput, ClassCatalog)`, in CP10's order. A missing choice takes the first option. A bad choice, or a level outside 1–10, throws `CharacterBuildException` naming the class and level. An upgrade takes its base's loadout slot. Injuries take max(1, ⌊max HP / 10⌋) each, at most 3. Tests pin both classes' level-1 rows and a level-10 golden profile each (`CharacterBuildTests`).
+- **Always-on traits (T3):** `CombatProfile.AlwaysOn` (`TraitModifier`, `TraitGate.Always` only until PR 2b). `Traits.Conditions(profile, hp)` builds one derived `ActiveCondition` per trait, with id `trait`. The resolver reads them wherever it reads Channeling: hit chance, damage dealt, damage taken (layered conditions → Channeling → traits) and periodic damage taken.
+- **Reporting (T4):** `AttackRoll.TraitAccuracy` / `TraitDodge` and `AttackOutcome.TraitDamage`. The feed adds " (−1 Last Stand)" after the damage, or " (+1 Sentinel)" after the target's name for accuracy, the same spot as high ground. When several traits contribute it says "traits". Lines without a trait don't change, and the characterization tests didn't move. In a fogged round, an unseen attacker's trait damage is cut like the rest of what the viewer doesn't know.
+- **Wire:** `traits: TraitDto[]` (id, name, description) on both combatant rows. The tracker's profile-name tooltip lists them one per line, and the token tooltip names them. `announcement.ts`' `rollParts` / `damageParts` name trait parts, so the timeline's details do too.
+- **Storage:** `CombatProfileValues.Traits` (`TraitValues`: id, name, description, modifiers, gate), null when none. Kind-1 traits are listed without modifiers. Migration `AddTraits` is snapshot only (29 migrations).
+- **Presets (K5):** a party combatant gives `profile` or `class` (+ `level`, default 1, + `choices`), never both. `class` is refused on enemies, and `level` / `choices` without a class are refused. Single-value overrides apply after the build.
+
+**Different from the plan**
+- **Wire trait names:** `RollDto` also carries `traitAccuracyName` / `traitDodgeName`, and `AttackResult` carries `traitDamageName`, so the card and timeline name the trait ("+ 1 Sentinel") exactly as the feed does. Without them, the client would have to work out which trait applied.
+- **Feed examples in T4:** the T4 examples use Steady Aim, but Steady Aim is a kind-1 trait. It's folded into ranged accuracy and is never named in the feed. Only kind-2 traits are named: in the shipped content that's Last Stand, plus whatever PR 2 / 2b add.
+- **Ranger base vision / perception:** 8 / 1 instead of the CP2 sketch's 10 / 2. Keen Eyes (+2 / +1) then gives the summary table's level-1 10 / 2. The sketch counted Keen Eyes twice.
+- **Veterans at level 7, not 6:** Bulwark and Volley are level-7 gains. At 6 the preset couldn't show either. Choices: Bram {2 Power Strike, 4 Battle Cry, 6 Shield Bash II}; Kestrel {2 Pinning Shot, 4 Twin Shot II, 6 Strider}. They face an Ogre (Brute) and four goblins (14 HP, Dodge 11; two with Twin Shot).
+- **Classes preset:** Vanguard 1 and Ranger 1 against three Grunts, not a copy of Skirmish's goblins.
+- **Content numbers picked while writing the files** (CP gives no number for these; tune them in Quick Battle):
+  - Bulwark: 2 AP, cooldown 3, Fortified for 1 round on self and allies within 1. Bulwark II: within 2, 2 rounds.
+  - Pinning Shot: 3 AP, cooldown 2, range 8, Slowed 1 round on a hit.
+  - Volley: 4 AP, cooldown 3, 3 targets within 8. Volley II: 4 targets.
+  - Aimed Shot: 3 AP, range 10.
+  - Shield Bash II: d8, cooldown 2. Intercept II: cooldown 1. Mark II: range 10, 2 rounds.
+- **Stand-ins:** Sentinel (+1 melee accuracy) and Deadeye (+1 ranged accuracy) ship as kind 1. `standIn` is only on `GET /api/classes` (`ClassTraitDto.standIn`), for the class picker in PR 3. The encounter tooltips show the description, which already says "(Later: …)".
+- **Garrote** (K6 content check) belongs to PR 2.
+
+**Tests**
+- Rules: `TraitTests` and two scenarios (`trait-last-stand-damage-taken`, `trait-stacks-with-conditions`). Scenario combatants take `traits`, and the event log adds the trait suffixes (`Scenarios/README.md`).
+- Api unit tests:
+  - `TraitCatalogTests`, `ClassCatalogTests`, `CharacterBuildTests`.
+  - Upgrade checks in `AbilityCatalogTests`.
+  - Class combatants in `BattlePresetCatalogTests`.
+  - `ResolutionServiceTraitTests`, which pins "Goblin strikes Bram for 4 damage (-1 Last Stand) (HP: …)" and "Bram strikes Goblin (+1 Sentinel) for 3 damage …".
+- Integration: `QuickBattleHubTests.A_class_combatant_carries_its_traits_and_their_share_over_the_wire`, with the `it-classes` preset. Traits round-trip through Postgres and arrive on the planning rows and the attack.
+- Client: the trait parts on the card, the trait tooltip helpers, and traits kept by `EncounterState`.
+- E2E (`quick-battle.spec.ts`):
+  - **Classes:** "Ranger 1" / "Vanguard 1" in the tracker, with trait tooltips.
+  - **Veterans:** Kestrel walks in and Volleys three enemies.

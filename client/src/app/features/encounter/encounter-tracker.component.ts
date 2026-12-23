@@ -11,6 +11,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ResolutionPlaybackService } from '../../core/services/resolution-playback.service';
 import { ActiveConditionDto } from '../../contracts/hub-contracts.generated';
 import { ConditionChipsComponent } from './condition-chips/condition-chips.component';
+import { traitsTooltip } from './condition-chips/condition-format';
 
 @Component({
   selector: 'app-encounter-tracker',
@@ -65,6 +66,12 @@ export class EncounterTrackerComponent {
   /** Standing, downed (with rounds left), stable or dead, as revealed by playback (3B.5). */
   statusOf(combatant: Combatant) {
     return this.playback.statusOf(combatant);
+  }
+
+  /** The profile name's tooltip: the round's budgets, then its class traits (H2.1, SPRINT_H2_1 T4), one per line. */
+  profileTitle(c: Combatant): string {
+    const traits = traitsTooltip(c.traits);
+    return `Moves ${c.movementRange} · ${c.maxAp} AP${traits ? `\n${traits}` : ''}`;
   }
 
   isMine(combatant: Combatant): boolean {

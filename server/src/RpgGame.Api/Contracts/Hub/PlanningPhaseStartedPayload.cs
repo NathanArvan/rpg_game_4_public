@@ -48,6 +48,7 @@ public record IntelDto(
 /// <param name="Position">Where it stands (3C PR 2): an enemy that came into view without moving is placed from this. Null
 /// off the map.</param>
 /// <param name="IsHidden">Hidden from its enemies (3C PR 4). Only its own side and the GM are ever sent a Hidden combatant.</param>
+/// <param name="Traits">Class traits (H2.1, SPRINT_H2_1 T4); empty for profile combatants.</param>
 public record PlanningCombatantDto(
     string Id,
     string UserId,
@@ -74,4 +75,5 @@ public record PlanningCombatantDto(
     int VisionRange = 8,
     int Perception = 0,
     PositionDto? Position = null,
-    bool IsHidden = false);
+    bool IsHidden = false,
+    IReadOnlyList<TraitDto>? Traits = null);

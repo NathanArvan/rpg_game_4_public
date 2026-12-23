@@ -389,6 +389,22 @@ The event log shows Channeling's share of a hit or a heal: `t1 Bruiser melee Gob
 picks the strongest ley cell among equally good destinations, and only uses an ability that requires Channeling from a ley
 cell.
 
+### Class traits (H2.1)
+
+A combatant's `"traits"` list gives it always-on modifiers, the kind-2 traits of `server/src/RpgGame.Api/Classes/traits.json`
+(kind-1 traits are folded into the profile numbers, so a scenario just writes those numbers):
+
+```jsonc
+"traits": [ { "id": "last_stand", "name": "Last Stand", "modifiers": { "damageTaken": { "flat": -1 } } },
+            { "id": "sentinel", "name": "Sentinel", "modifiers": { "accuracy": 1, "attackKind": "melee" } } ]
+```
+
+`modifiers` is the condition vocabulary limited to `accuracy`, `dodge`, `attackKind`, `damageDealt` and `damageTaken`. Traits
+never expire, aren't cleared by falling and can't be resisted. They add to conditions and Channeling (damage taken: conditions,
+then Channeling, then traits). The event log names their share after Channeling's, by the trait's name, or "traits" for
+several: `t1 Goblin melee Vanguard: hit 4 (-1 Last Stand)`, and for hit chance `(+1 Sentinel to hit)` / `(+1 Hide Armour
+dodge)`. See `trait-*.json`.
+
 ### `config` (optional)
 
 These override rule constants for this scenario only: `meleeReach` (default 1) and

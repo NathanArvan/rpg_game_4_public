@@ -291,7 +291,8 @@ internal sealed class ResolutionPayloadBuilder(
 
     private static AttackRollDto? RollDto(AttackRoll? r) => r is null ? null
         : new AttackRollDto(r.D20, r.Accuracy, r.TargetDodge, r.ConditionAccuracy, r.ConditionDodge, r.ReactionDodge,
-            r.ChannelingAccuracy, r.ChannelingDodge, r.HeightAccuracy, r.AmbushAccuracy);
+            r.ChannelingAccuracy, r.ChannelingDodge, r.HeightAccuracy, r.AmbushAccuracy,
+            r.TraitAccuracy, r.TraitDodge, r.TraitAccuracyName, r.TraitDodgeName);
 
     private AttackResult FullAttack(AttackOutcome a, string feedText) => new(
         a.AttackerId, NameOf(a.AttackerId),
@@ -307,7 +308,9 @@ internal sealed class ResolutionPayloadBuilder(
         a.MoveBonus,
         a.ConditionDamage,
         a.InterceptedFromId,
-        a.ChannelingDamage);
+        a.ChannelingDamage,
+        a.TraitDamage,
+        a.TraitDamageName);
 
     /// <summary>
     /// An attack, as the viewer saw it at <paramref name="moment"/> (V7): both sides seen → whole; neither → dropped; an
@@ -331,10 +334,12 @@ internal sealed class ResolutionPayloadBuilder(
             return FullAttack(a, ResolutionFeedFormatter.UnseenAttack(a, NameOf(a.TargetId))) with
             {
                 AttackerId = null, AttackerName = null, AbilityId = null, MoveBonus = 0, ConditionDamage = 0, ChannelingDamage = 0,
+                TraitDamage = 0, TraitDamageName = null,
                 InterceptedFromId = interceptedFrom,
                 Roll = a.Roll is { } hidden
                     ? new AttackRollDto(hidden.D20, hidden.Accuracy, hidden.TargetDodge, ConditionDodge: hidden.ConditionDodge,
-                        ReactionDodge: hidden.ReactionDodge, ChannelingDodge: hidden.ChannelingDodge)
+                        ReactionDodge: hidden.ReactionDodge, ChannelingDodge: hidden.ChannelingDodge,
+                        TraitDodge: hidden.TraitDodge, TraitDodgeName: hidden.TraitDodgeName)
                     : null,
             };
         }
@@ -344,9 +349,11 @@ internal sealed class ResolutionPayloadBuilder(
             TargetId = null, TargetName = null, Damage = 0, TargetNewHp = 0, TargetDefeated = false,
             TargetStatus = RulesWireMapping.ToWire(CombatantStatus.Standing), FinishingBlow = false,
             MoveBonus = 0, ConditionDamage = 0, ChannelingDamage = 0, InterceptedFromId = interceptedFrom,
+            TraitDamage = 0, TraitDamageName = null,
             Roll = a.Roll is { } own
                 ? new AttackRollDto(own.D20, own.Accuracy, 0, ConditionAccuracy: own.ConditionAccuracy,
-                    ChannelingAccuracy: own.ChannelingAccuracy, HeightAccuracy: own.HeightAccuracy)
+                    ChannelingAccuracy: own.ChannelingAccuracy, HeightAccuracy: own.HeightAccuracy,
+                    TraitAccuracy: own.TraitAccuracy, TraitAccuracyName: own.TraitAccuracyName)
                 : null,
         };
     }

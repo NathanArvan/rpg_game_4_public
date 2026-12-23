@@ -79,6 +79,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 });
                 // Ley affinities (3M.5), copied in like the loadout.
                 p.OwnsMany(v => v.LeyAffinities, la => la.OwnsOne(x => x.PerPower, ConfigureModifiers));
+                // Class traits (H2.1): always-on ones carry their modifiers.
+                p.OwnsMany(v => v.Traits, t => t.OwnsOne(x => x.Modifiers, ConfigureModifiers));
             });
         });
 

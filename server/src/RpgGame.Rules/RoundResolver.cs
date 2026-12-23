@@ -675,6 +675,8 @@ public static class RoundResolver
             InterceptedFromId: a.InterceptedFromId)
         {
             ChannelingDamage = a.ChannelingDamage,
+            TraitDamage = a.TraitDamage,
+            TraitDamageName = a.TraitDamageName,
         };
 
     /// <summary>
@@ -793,6 +795,10 @@ public static class RoundResolver
 
         /// <summary>How much Channeling changed the damage (SPRINT_3M M18 (d)).</summary>
         public int ChannelingDamage { get; init; }
+
+        /// <summary>How much always-on traits changed the damage, and who to credit (SPRINT_H2_1 T4).</summary>
+        public int TraitDamage { get; init; }
+        public string? TraitDamageName { get; init; }
     }
 
     private sealed record PendingHeal(
@@ -1192,6 +1198,7 @@ public static class RoundResolver
         bool hit = false, isCrit = false, finishing = false;
         int amount = 0, moveBonus = 0, conditionDamage = 0, channelingDamage = 0;
         AttackRoll? roll = null;
+        DamageShares traits = default;
         if (wasted == WastedReason.None)
         {
             // Downed or Stable before this tick's attacks: any hit kills, with no damage roll.
@@ -1202,8 +1209,13 @@ public static class RoundResolver
             // the attacker's at the power for this attack, the target's at its cell's power.
             var mods = new AttackConditions(
                 round.Conditions[attackerId], round.Conditions[targetId], tags ?? ConditionMath.AttackTags(ability, kind),
-                round.ChannelingFor(attackerId, ability), round.ChannelingFor(targetId, null));
-            (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage) = ComputeAttack(
+                round.ChannelingFor(attackerId, ability), round.ChannelingFor(targetId, null))
+            {
+                // Always-on traits (SPRINT_H2_1 T3), at each side's HP now (before the tick's netting).
+                AttackerTraits = round.TraitsFor(attackerId),
+                TargetTraits = round.TraitsFor(targetId),
+            };
+            (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage, traits) = ComputeAttack(
                 round.Combatants[attackerId], round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
                 mods, rollDamage: !finishing, cellsMoved, reactionDodge,
                 heightAccuracy: round.HeightAccuracy(attackerId, targetId), // where each stands now (M21 #6)
@@ -1214,6 +1226,8 @@ public static class RoundResolver
         return new PendingAttack(attackerId, targetId, type, wasted, hit, amount, isCrit, roll, finishing, ability?.Id, moveBonus, conditionDamage)
         {
             ChannelingDamage = channelingDamage,
+            TraitDamage = traits.Amount,
+            TraitDamageName = traits.Name,
         };
     }
 
@@ -1223,7 +1237,17 @@ public static class RoundResolver
     /// </summary>
     private sealed record AttackConditions(
         IReadOnlyList<ActiveCondition> Attacker, IReadOnlyList<ActiveCondition> Target, IReadOnlyCollection<string> SourceTags,
-        IReadOnlyList<ActiveCondition> AttackerChanneling, IReadOnlyList<ActiveCondition> TargetChanneling);
+        IReadOnlyList<ActiveCondition> AttackerChanneling, IReadOnlyList<ActiveCondition> TargetChanneling)
+    {
+        /// <summary>The attacker's derived always-on trait conditions (SPRINT_H2_1 T3), kept apart to be reported on their own.</summary>
+        public IReadOnlyList<ActiveCondition> AttackerTraits { get; init; } = [];
+
+        /// <summary>The target's derived always-on trait conditions.</summary>
+        public IReadOnlyList<ActiveCondition> TargetTraits { get; init; } = [];
+    }
+
+    /// <summary>A share of an attack's damage and who to credit it to (the trait's name, or "traits").</summary>
+    private readonly record struct DamageShares(int Amount, string? Name);
 
     /// <summary>
     /// Damage pipeline (DESIGN_SPIKE Decision 4). The slots exist so items, stats and crits can fill them in later without
@@ -1234,7 +1258,7 @@ public static class RoundResolver
     /// the part of the damage from <see cref="DamageSpec.BonusIfMoved"/>, before the multiplier.
     /// ConditionDamage is how much conditions changed the damage, signed (SPRINT_3B4 C4); ChannelingDamage how much
     /// Channeling did (the attacker's damage dealt and the target's damage taken).</returns>
-    private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage) ComputeAttack(
+    private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage, DamageShares Traits) ComputeAttack(
         CombatantState attacker, CombatantState target, AttackKind kind, DamageSpec spec, int accuracyBonus,
         IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0,
         int heightAccuracy = 0, int ambushAccuracy = 0)
@@ -1246,10 +1270,19 @@ public static class RoundResolver
             int channelingAccuracy = ConditionMath.AccuracyBonus(conditions.AttackerChanneling, kind);
             int conditionDodge = ConditionMath.DodgeBonus(conditions.Target, kind);
             int channelingDodge = ConditionMath.DodgeBonus(conditions.TargetChanneling, kind);
+            int traitAccuracy = ConditionMath.AccuracyBonus(conditions.AttackerTraits, kind);
+            int traitDodge = ConditionMath.DodgeBonus(conditions.TargetTraits, kind);
             int accuracy = (kind == AttackKind.Melee ? attacker.Profile.MeleeAccuracy : attacker.Profile.RangedAccuracy)
-                + accuracyBonus + conditionAccuracy + channelingAccuracy + heightAccuracy + ambushAccuracy;
-            roll = new AttackRoll(dice.RollD20(), accuracy, target.Profile.Dodge + conditionDodge + channelingDodge + reactionDodge)
+                + accuracyBonus + conditionAccuracy + channelingAccuracy + traitAccuracy + heightAccuracy + ambushAccuracy;
+            roll = new AttackRoll(dice.RollD20(), accuracy,
+                target.Profile.Dodge + conditionDodge + channelingDodge + traitDodge + reactionDodge)
             {
+                TraitAccuracy = traitAccuracy,
+                TraitDodge = traitDodge,
+                TraitAccuracyName = traitAccuracy == 0 ? null
+                    : Traits.Label(conditions.AttackerTraits.Where(c => ConditionMath.AccuracyBonus([c], kind) != 0)),
+                TraitDodgeName = traitDodge == 0 ? null
+                    : Traits.Label(conditions.TargetTraits.Where(c => ConditionMath.DodgeBonus([c], kind) != 0)),
                 ConditionAccuracy = conditionAccuracy,
                 ConditionDodge = conditionDodge,
                 ReactionDodge = reactionDodge,
@@ -1259,10 +1292,10 @@ public static class RoundResolver
                 AmbushAccuracy = ambushAccuracy,
             };
             if (roll.Total < roll.TargetDodge)
-                return (false, 0, false, roll, 0, 0, 0);
+                return (false, 0, false, roll, 0, 0, 0, default);
         }
         if (!rollDamage)
-            return (true, 0, false, roll, 0, 0, 0); // a finishing blow: the hit is what counts, conditions don't matter
+            return (true, 0, false, roll, 0, 0, 0, default); // a finishing blow: the hit is what counts, conditions don't matter
 
         int baseDamage = dice.Roll((spec.Die ?? attacker.Profile.BaseDamage).Sides);
         int statModifier = 0;                                // stats (deferred)
@@ -1271,23 +1304,33 @@ public static class RoundResolver
         int abilityModifier = spec.Bonus + moveBonus;        // abilities (3B.3), incl. Charge's bonus
         int conditionModifier = ConditionMath.DamageDealtBonus(conditions.Attacker, kind);            // attacker's conditions (3B.4)
         int channelingModifier = ConditionMath.DamageDealtBonus(conditions.AttackerChanneling, kind); // attacker Channeling (3M.5)
-        int totalDamage = (baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier + channelingModifier)
-            * spec.Multiplier;
+        int traitModifier = ConditionMath.DamageDealtBonus(conditions.AttackerTraits, kind);           // attacker's traits (H2.1)
+        int totalDamage = (baseDamage + statModifier + weaponBonus + abilityModifier + conditionModifier + channelingModifier
+                           + traitModifier) * spec.Multiplier;
 
         bool isCrit = false;                                 // crit system (3B+)
         if (isCrit) totalDamage *= 2;
 
         // The target's damage taken (3B.4): flat, then percent, rounded down, never below 0. Worked out with and without
         // the target's Channeling so each share can be reported.
-        int beforeConditions = totalDamage - (conditionModifier + channelingModifier) * spec.Multiplier;
+        // Then with the target's traits too (SPRINT_H2_1 T4), so their share is reported on its own as well.
+        int beforeConditions = totalDamage - (conditionModifier + channelingModifier + traitModifier) * spec.Multiplier;
         int dealt = Math.Max(0, totalDamage);
         int takenByConditions = ConditionMath.ApplyDamageTaken(dealt, conditions.Target, conditions.SourceTags);
-        int final = conditions.TargetChanneling.Count == 0
+        int takenWithChanneling = conditions.TargetChanneling.Count == 0
             ? takenByConditions
             : ConditionMath.ApplyDamageTaken(dealt, [.. conditions.Target, .. conditions.TargetChanneling], conditions.SourceTags);
-        int channelingDamage = channelingModifier * spec.Multiplier + (final - takenByConditions);
+        int final = conditions.TargetTraits.Count == 0
+            ? takenWithChanneling
+            : ConditionMath.ApplyDamageTaken(dealt, [.. conditions.Target, .. conditions.TargetChanneling, .. conditions.TargetTraits],
+                conditions.SourceTags);
+        int channelingDamage = channelingModifier * spec.Multiplier + (takenWithChanneling - takenByConditions);
+        int traitDamage = traitModifier * spec.Multiplier + (final - takenWithChanneling);
+        var traits = new DamageShares(traitDamage, traitDamage == 0 ? null : Traits.Label(
+            conditions.AttackerTraits.Where(c => ConditionMath.DamageDealtBonus([c], kind) != 0)
+                .Concat(conditions.TargetTraits.Where(c => c.Definition.Modifiers.DamageTaken is { } t && t.AppliesTo(conditions.SourceTags)))));
 
-        return (true, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage, channelingDamage);
+        return (true, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage - traitDamage, channelingDamage, traits);
     }
 
     // ----- Phase 3: Effects -----
@@ -1525,6 +1568,9 @@ public static class RoundResolver
             // Channeling where it stands now counts too (an affinity with a periodic effect, LEY_LINES.md §6).
             var channeling = round.ChannelingFor(c.Id, null);
             var conditions = channeling.Count == 0 ? round.Conditions[c.Id] : [.. round.Conditions[c.Id], .. channeling];
+            // Always-on traits change the damage taken too (Last Stand, SPRINT_H2_1 T3); they have no periodic effects.
+            var traits = round.TraitsFor(c.Id);
+            var takenBy = traits.Count == 0 ? conditions : [.. conditions, .. traits];
             foreach (var condition in conditions)
             {
                 if (condition.Definition.Modifiers.Periodic is not { } effect) continue;
@@ -1532,7 +1578,7 @@ public static class RoundResolver
                 int amount = raw, conditionDamage = 0;
                 if (effect.Kind == PeriodicKind.Damage)
                 {
-                    amount = ConditionMath.ApplyDamageTaken(raw, conditions, condition.Definition.Tags);
+                    amount = ConditionMath.ApplyDamageTaken(raw, takenBy, condition.Definition.Tags);
                     conditionDamage = amount - raw;
                 }
                 rolled.Add((c.Id, condition, effect, amount, conditionDamage));
@@ -1872,6 +1918,9 @@ public static class RoundResolver
             var affinities = Combatants[id].Profile.Affinities;
             return affinities.Count == 0 ? [] : Channeling.Conditions(affinities, ActionPower(id, ability));
         }
+
+        /// <summary>The derived always-on trait conditions on a combatant right now (SPRINT_H2_1 T3), at its live HP.</summary>
+        public IReadOnlyList<ActiveCondition> TraitsFor(string id) => Traits.Conditions(Combatants[id].Profile, Hp[id]);
 
         /// <summary>Its queued actions still run: standing since the start of the round.</summary>
         public bool CanAct(string id) => Acting.Contains(id);

@@ -25,9 +25,15 @@ public class AbilityValues
     public AbilityChanneledValues? Channeled { get; set; }
     /// <summary>It only does anything while its user is Channeling (3M.5): its effects are in <see cref="Channeled"/>.</summary>
     public bool RequiresChanneling { get; set; }
+    /// <summary>
+    /// The ability this one upgrades (H2.1, CLASSES_AND_PROGRESSION.md CP5): when a character's build gains it, it replaces
+    /// that ability in the loadout. Null for an ordinary ability. Never read by the rules engine.
+    /// </summary>
+    public string? Upgrades { get; set; }
 
     public AbilityValues Copy() => new()
     {
+        Upgrades = Upgrades,
         Activation = Activation,
         Trigger = Trigger?.Copy(),
         Channeled = Channeled?.Copy(),

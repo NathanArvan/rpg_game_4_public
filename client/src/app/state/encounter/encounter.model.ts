@@ -1,4 +1,4 @@
-import { AbilityDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult } from '../../contracts/hub-contracts.generated';
+import { AbilityDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult, TraitDto } from '../../contracts/hub-contracts.generated';
 
 /** Where a combatant stands in the fight (3B.5). Anyone not standing is out of the fight. */
 export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead';
@@ -55,6 +55,8 @@ export interface Combatant {
    * always one of yours (drawn translucent with a Hidden chip) or, for the GM, a lurking enemy.
    */
   isHidden: boolean;
+  /** Class traits (H2.1, SPRINT_H2_1 T4), for tooltips; empty for profile combatants. */
+  traits: TraitDto[];
 }
 
 /** Vision range for a combatant whose server DTO doesn't carry one (SPRINT_3C V3). */

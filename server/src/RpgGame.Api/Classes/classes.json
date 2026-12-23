@@ -1,0 +1,71 @@
+{
+  // Classes (H2.1, docs/roadmap/SPRINT_H2_1.md K1; docs/design/CLASSES_AND_PROGRESSION.md CP2, "The classes"). A character is a
+  // class at a level plus the choices it made; CharacterBuild turns that into a combat profile. Numbers are starting points,
+  // tuned in Quick Battle (the class presets) without reopening the design.
+  //
+  //   id, name, role, description   for the class picker
+  //   primaryAccuracy  "melee" | "ranged": the accuracy the gains at levels 3, 6 and 9 raise (checked: a typo guard)
+  //   base             level-1 values, profiles.json names: hp, move, speed, meleeAccuracy, rangedAccuracy, dodge, damage
+  //                    (a die; stands in for the weapon until H2.3), ap, visionRange (default 8), perception (default 0),
+  //                    conditionResist (default 0). Level-1 traits come on top (Keen Eyes' +2 vision), so the level-1
+  //                    profile is base + those traits
+  //   perLevel         added at every level after 1 (usually hp)
+  //   abilities        level-1 ability ids (abilities.json); never an upgrade
+  //   traits           level-1 trait ids (traits.json)
+  //   worldTraits      world traits (kind 4, H2.4): listed, skipped for now
+  //   leyAffinities    the class's ley affinity (Ley/affinities.json)
+  //   proficiencies    { "weapons": light | heavy | shield | ranged | focus, "armour": light | medium | heavy }: shown, used from H2.3
+  //   levels           every level "2" … "10", each { "gain": { fields, "abilities": [...], "traits": [...] } } and / or
+  //                    { "choice": [2-3 options] } ({} when only perLevel applies). An option is an ability id (an upgrade
+  //                    replaces its base in its slot), "trait:<id>" or "affinity:<id>" (a second affinity, not the class's
+  //                    own). A character that hasn't chosen gets the first option. An option that needs an effect kind
+  //                    not built yet (Taunt, Smoke, Cleanse) is left out until it exists
+  "classes": [
+    {
+      "id": "vanguard", "name": "Vanguard", "role": "Protector, holds the line",
+      "description": "Heavily armoured and hard to shift: stuns, shields allies and takes the blows meant for them.",
+      "primaryAccuracy": "melee",
+      "base": { "hp": 24, "move": 4, "speed": 8, "meleeAccuracy": 1, "rangedAccuracy": -2, "dodge": 10, "damage": "d6",
+                "ap": 4, "visionRange": 6, "perception": 0 },
+      "perLevel": { "hp": 4 },
+      "abilities": ["shield_bash", "intercept"],
+      "traits": ["steadfast"],
+      "leyAffinities": ["warden"],
+      "proficiencies": { "weapons": ["light", "heavy", "shield"], "armour": ["light", "medium", "heavy"] },
+      "levels": {
+        "2":  { "choice": ["parry", "stoneskin", "power_strike"] },
+        "3":  { "gain": { "abilities": ["brace"], "meleeAccuracy": 1 } },
+        "4":  { "choice": ["battle_cry", "hamstring", "trait:unyielding"] },
+        "5":  { "gain": { "ap": 1 } },
+        "6":  { "gain": { "meleeAccuracy": 1 }, "choice": ["shield_bash_2", "intercept_2", "affinity:ravager"] },
+        "7":  { "gain": { "abilities": ["bulwark"] } },
+        "8":  { "gain": { "dodge": 1 }, "choice": ["charge", "second_wind", "trait:sentinel"] },
+        "9":  { "gain": { "meleeAccuracy": 1 } },
+        "10": { "choice": ["bulwark_2", "trait:last_stand"] }
+      }
+    },
+    {
+      "id": "ranger", "name": "Ranger", "role": "Ranged damage and control",
+      "description": "Sharp-eyed and quick: shoots from a distance, marks and pins enemies, and covers the party with Overwatch.",
+      "primaryAccuracy": "ranged",
+      "base": { "hp": 14, "move": 6, "speed": 11, "meleeAccuracy": 0, "rangedAccuracy": 2, "dodge": 12, "damage": "d6",
+                "ap": 5, "visionRange": 8, "perception": 1 },
+      "perLevel": { "hp": 2 },
+      "abilities": ["twin_shot", "mark"],
+      "traits": ["keen_eyes"],
+      "leyAffinities": ["marksman"],
+      "proficiencies": { "weapons": ["ranged", "light"], "armour": ["light", "medium"] },
+      "levels": {
+        "2":  { "choice": ["dash", "entangle", "pinning_shot"] },
+        "3":  { "gain": { "abilities": ["overwatch"], "rangedAccuracy": 1 } },
+        "4":  { "choice": ["twin_shot_2", "mark_2", "trait:steady_aim"] },
+        "5":  { "gain": { "move": 1, "dodge": 1 } },
+        "6":  { "gain": { "rangedAccuracy": 1 }, "choice": ["hide", "haste", "affinity:strider"] },
+        "7":  { "gain": { "abilities": ["volley"] } },
+        "8":  { "gain": { "dodge": 1 }, "choice": ["overwatch_2", "aimed_shot", "trait:far_sight"] },
+        "9":  { "gain": { "rangedAccuracy": 1 } },
+        "10": { "choice": ["volley_2", "trait:deadeye"] }
+      }
+    }
+  ]
+}

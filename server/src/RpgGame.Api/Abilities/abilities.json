@@ -50,6 +50,9 @@
   //   requiresChanneling  optional (default false): the ability only does anything while Channeling. Its effects go in
   //               "channeled" ("effects" may be empty); planned, its user must end the moves before it on a ley cell;
   //               resolved off one (or under minPower), it's wasted and its cooldown still starts
+  //   upgrades    optional (H2.1, CLASSES_AND_PROGRESSION.md CP5): the id of the ability this one upgrades. When a character's
+  //               class build gains it, it replaces that ability in its loadout slot. Upgrades come only from class levels
+  //               (never a profile's or a class's level-1 abilities). Naming: base id + "_2", display name "… II"
   "abilities": [
     {
       "id": "power_strike", "name": "Power Strike",
@@ -240,6 +243,104 @@
       "trigger": { "kind": "ally_attacked", "range": 1 },
       "target": { "kind": "self" },
       "effects": [ { "kind": "redirect" } ]
+    }
+    ,
+    // ----- Class abilities (H2.1, CLASSES_AND_PROGRESSION.md "The classes"): Vanguard -----
+    {
+      "id": "shield_bash_2", "name": "Shield Bash II", "upgrades": "shield_bash",
+      "description": "A d8 shield blow: a hit Stuns the target for the rest of this round, so it's worth most early in your queue.",
+      "ap": 3, "cooldown": 2, "tags": ["melee"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "attack", "roll": "melee", "damage": { "die": "d8" } },
+        { "kind": "apply_condition", "condition": "stunned", "duration": 0 }
+      ]
+    },
+    {
+      "id": "intercept_2", "name": "Intercept II", "activation": "prepared", "upgrades": "intercept",
+      "description": "Ends your queue. Until the end of the round, take the first single-target attack an enemy makes on an adjacent ally. Ready again sooner.",
+      "ap": 1, "cooldown": 1, "tags": ["melee"],
+      "trigger": { "kind": "ally_attacked", "range": 1 },
+      "target": { "kind": "self" },
+      "effects": [ { "kind": "redirect" } ]
+    },
+    {
+      "id": "bulwark", "name": "Bulwark",
+      "description": "You and every adjacent ally take half damage until the end of next round.",
+      "ap": 2, "cooldown": 3, "tags": ["buff"],
+      "target": { "kind": "auto", "filter": "ally", "range": 1, "includeSelf": true },
+      "effects": [ { "kind": "apply_condition", "condition": "fortified", "duration": 1 } ]
+    },
+    {
+      "id": "bulwark_2", "name": "Bulwark II", "upgrades": "bulwark",
+      "description": "You and every ally within 2 cells take half damage for this round and the next two.",
+      "ap": 2, "cooldown": 3, "tags": ["buff"],
+      "target": { "kind": "auto", "filter": "ally", "range": 2, "includeSelf": true },
+      "effects": [ { "kind": "apply_condition", "condition": "fortified", "duration": 2 } ]
+    },
+    {
+      "id": "second_wind", "name": "Second Wind",
+      "description": "Catch your breath: heal yourself for d8 + 2.",
+      "ap": 2, "cooldown": 4, "tags": ["healing"],
+      "target": { "kind": "self" },
+      "effects": [ { "kind": "heal", "amount": { "die": "d8", "bonus": 2 } } ]
+    },
+    // ----- Ranger -----
+    {
+      "id": "pinning_shot", "name": "Pinning Shot",
+      "description": "A shot with your weapon at an enemy up to 8 cells away: a hit leaves it Slowed (2 less movement) next round.",
+      "ap": 3, "cooldown": 2, "tags": ["ranged"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 8 },
+      "effects": [
+        { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon" } },
+        { "kind": "apply_condition", "condition": "slowed", "duration": 1 }
+      ]
+    },
+    {
+      "id": "twin_shot_2", "name": "Twin Shot II", "upgrades": "twin_shot",
+      "description": "Two quick shots at up to two enemies within 8 cells: weapon damage +2 each.",
+      "ap": 3, "cooldown": 1, "tags": ["ranged"],
+      "target": { "kind": "combatants", "filter": "enemy", "range": 8, "count": 2 },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon", "bonus": 2 } } ]
+    },
+    {
+      "id": "mark_2", "name": "Mark II", "upgrades": "mark",
+      "description": "Mark an enemy up to 10 cells away: for this round and the next two it's easier to hit (-3 Dodge) and takes 2 extra damage per hit.",
+      "ap": 1, "cooldown": 2, "tags": ["debuff"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 10 },
+      "effects": [
+        { "kind": "apply_condition", "condition": "marked", "duration": 2 },
+        { "kind": "apply_condition", "condition": "exposed", "duration": 2 }
+      ]
+    },
+    {
+      "id": "volley", "name": "Volley",
+      "description": "A spread of arrows at up to three enemies within 8 cells, each with its own roll.",
+      "ap": 4, "cooldown": 3, "tags": ["ranged"],
+      "target": { "kind": "combatants", "filter": "enemy", "range": 8, "count": 3 },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon" } } ]
+    },
+    {
+      "id": "volley_2", "name": "Volley II", "upgrades": "volley",
+      "description": "A spread of arrows at up to four enemies within 8 cells, each with its own roll.",
+      "ap": 4, "cooldown": 3, "tags": ["ranged"],
+      "target": { "kind": "combatants", "filter": "enemy", "range": 8, "count": 4 },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon" } } ]
+    },
+    {
+      "id": "overwatch_2", "name": "Overwatch II", "activation": "prepared", "upgrades": "overwatch",
+      "description": "Ends your queue. Until the end of the round, shoot the first enemy that moves within 8 cells of you: weapon damage +2.",
+      "ap": 2, "cooldown": 1, "tags": ["ranged"],
+      "trigger": { "kind": "enemy_moves_within", "range": 8 },
+      "target": { "kind": "trigger" },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon", "bonus": 2 } } ]
+    },
+    {
+      "id": "aimed_shot", "name": "Aimed Shot",
+      "description": "Take your time: a shot at an enemy up to 10 cells away for weapon damage +6.",
+      "ap": 3, "cooldown": 2, "tags": ["ranged"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 10 },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon", "bonus": 6 } } ]
     }
   ]
 }

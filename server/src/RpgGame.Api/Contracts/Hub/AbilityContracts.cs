@@ -50,6 +50,16 @@ public record LeyAffinityDto(
     int CooldownReduction,
     int HealingDone);
 
+/// <summary>
+/// A class trait on a combatant (H2.1, SPRINT_H2_1 T4), for the tracker's and the token's tooltips. Profile-modifier traits are
+/// already in the combatant's numbers; always-on ones change rolls and are named in the feed.
+/// </summary>
+/// <param name="Description">What it does, in words.</param>
+public record TraitDto(
+    string Id,
+    string Name,
+    string Description);
+
 /// <summary>What sets off a prepared ability (3B.6 PR 2).</summary>
 /// <param name="Kind">"enemy_enters_reach", "enemy_moves_within", "attacked" or "ally_attacked".</param>
 /// <param name="Range">Cells, for "enemy_moves_within" and "ally_attacked".</param>

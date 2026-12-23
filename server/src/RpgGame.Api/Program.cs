@@ -94,6 +94,8 @@ builder.Services.AddScoped<IAiPlanningService, AiPlanningService>();
 builder.Services.AddSingleton(_ => RpgGame.Api.CombatProfiles.CombatProfileCatalog.FromAppDirectory());
 // Abilities (3B.3) are loaded with the profiles, which resolve their loadouts against them.
 builder.Services.AddSingleton(sp => sp.GetRequiredService<RpgGame.Api.CombatProfiles.CombatProfileCatalog>().Abilities);
+// Classes (H2.1, SPRINT_H2_1 K1), loaded with the profiles since they need the same ability and affinity catalogs.
+builder.Services.AddSingleton(sp => sp.GetRequiredService<RpgGame.Api.CombatProfiles.CombatProfileCatalog>().Classes);
 // Map files (3M.2), loaded before the presets, which can name one.
 builder.Services.AddSingleton(_ => RpgGame.Api.Maps.MapCatalog.FromAppDirectory());
 builder.Services.AddSingleton(sp => RpgGame.Api.QuickBattle.BattlePresetCatalog.FromAppDirectory(
