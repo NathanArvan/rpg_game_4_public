@@ -362,3 +362,55 @@ Branch `feat/h2.1-classes-framework`: K1–K5, T1–T4, Vanguard and Ranger (K6)
 - E2E (`quick-battle.spec.ts`):
   - **Classes:** "Ranger 1" / "Vanguard 1" in the tracker, with trait tooltips.
   - **Veterans:** Kestrel walks in and Volleys three enemies.
+
+---
+
+## What changed in PR 2
+
+Branch `feat/h2.1-class-content`: the Reaver, Rogue, Mystic and Arcanist, their 26 new abilities and 16 new traits, and a Quick Battle per class.
+
+**Built as planned**
+- **Classes:** all four in `Classes/classes.json`, each with every level 2–10 from CP's tables. Level-1 rows match CP's summary table, pinned by `CharacterBuildTests` along with a level-10 golden profile per class.
+- **Abilities (26):**
+  - Reaver: Power Strike II, Charge II, Sunder, Rampage, Rampage II, Cleave II.
+  - Rogue: Envenom II, Backstab, Garrote, Vanish, Vanish II, Shadowstep (Dash II).
+  - Mystic: Ward, Ward II, Mend II, Haste II, Mass Mend, Mass Mend II, Miracle.
+  - Arcanist: Firebolt II, Frost Lance (`water`), Arc and Arc II (`wind`), Ley Burst II, Hex II, Firestorm (`flame`).
+- **Traits:** kind 1 and 2 traits and stand-ins as in CP. Relentless (+1 move) and Slippery (+1 Dodge) ship as stand-ins until PR 2b gives them their Disengage hook (T6). Executioner and Assassin (+2 melee damage) are kind 2, so the feed names them. Lifeline (+1 Dodge) and Wellspring (+1 AP) are kind 1. Tend Wounds is in the Mystic's `worldTraits`.
+- **Content checks (K6):** Mass Mend II doesn't revive. Garrote uses Stunned with duration 0, which the condition copy accepts (Shield Bash already did).
+- **Presets:** **Class: Vanguard**, **Ranger**, **Reaver**, **Rogue**, **Mystic** and **Arcanist** (orders 17–22) replace **Classes**; **Veterans** moves to 23. Each pairs the class at level 1 with a partner:
+  - Vanguard: next to Kestrel, so Intercept has someone to cover.
+  - Ranger: the goblins start inside Twin Shot's and Mark's range.
+  - Reaver: the goblins start within Charge's run.
+  - Rogue: Woods map with fog, Wren starting Hidden by the hedge gap, as in Lurkers.
+  - Mystic: both allies start hurt, within Mend's range.
+  - Arcanist: Wellspring map, Ash next to the power-3 heart.
+
+**Different from the plan**
+- **Signature traits before PR 2b:** Bloodlust, Ambusher, Field Medic and Ley-Touched are `"comingSoon": true` traits. That's a new trait shape with no kind (kind 0): it's listed on the profile, so the tooltips show it, and it does nothing. The catalog refuses `comingSoon` together with an effect or with `standIn`. The description itself ends "(Coming soon.)", in every build, instead of the client adding it in dev builds only. `ClassTraitDto` gains `comingSoon` for PR 3's class picker. PR 2b swaps the flag for each trait's `hook`.
+- **Rampage is an `auto` ability with a move to a cell.** The catalog used to allow a move to a cell only on a `self` ability. The resolver already found an auto ability's targets after the tick's movement, and the client already sent cell abilities down Dash's flow, so the only change is that catalog check. It's pinned by a scenario (`ability-rampage-moves-then-hits-adjacent`) and shared plan-validation cases.
+- **Vanish** is a `self` move to a cell followed by `hide`, which needed no change (scenario `ability-vanish-moves-then-hides`). The enemy AI's Hide choice skips abilities that need a cell, so a monster given Vanish wouldn't plan it without one.
+- **Miracle heals d10 + 6, not 3d6:** damage and heal dice are a single die (`DamageDie`). The averages are close (11.5 against 10.5).
+- **Mystic level 8** offers two options (Stoneskin, Lifeline) until Cleanse's `remove_condition` effect exists (K2).
+- **Content numbers picked while writing the files** (CP gives no number for these; tune them in Quick Battle):
+  - Sunder: 3 AP, cooldown 2, Exposed 1 round on a hit.
+  - Rampage: 4 AP, cooldown 3, weapon die. Rampage II: 3 cells, +2.
+  - Backstab: 3 AP, cooldown 3. Garrote: 3 AP, cooldown 3.
+  - Vanish: 2 AP, cooldown 3, off the movement budget. Envenom II: Poisoned for 3 more rounds.
+  - Ward: 2 AP, cooldown 3, range 3, Fortified for 1 round (allies only, not self). Ward II: 2 rounds.
+  - Mass Mend: 3 AP, cooldown 3, self and allies within 2, d4 + 2. Miracle: 3 AP, cooldown 5, range 3.
+  - Frost Lance: 3 AP, cooldown 2, range 8, d6, Slowed 1 round. Arc: 3 AP, cooldown 2, range 6.
+  - Firestorm: 4 AP, cooldown 4, d8 on every enemy within 2 (ranged roll), Burning 1 round.
+
+**Tests**
+- Rules: the Rampage and Vanish scenarios.
+- Api unit tests:
+  - `CharacterBuildTests`: level-1 rows and level-10 goldens for the four classes. Every option of every level builds at level 10.
+  - `ClassCatalogTests`: six classes, each ley affinity in exactly one class, the Mystic's world trait.
+  - `TraitCatalogTests`: the coming-soon traits, and the new validation messages.
+  - `BattlePresetCatalogTests`: each class preset leads with its class at level 1, and the Rogue starts Hidden.
+- Shared: three Rampage rows in `contracts/plan-validation-cases.json`.
+- E2E (`quick-battle.spec.ts`):
+  - **Class: Vanguard** replaces the Classes test.
+  - **Class: Rogue:** "Rogue 1" starts Hidden, and Ambusher's tooltip says "(Coming soon.)".
+- Balance (A3): each preset was started and played for one round. Tuning by hand in Quick Battle is still to do.

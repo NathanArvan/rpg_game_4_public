@@ -128,9 +128,17 @@ public class PathfinderTests
         // M8 / Risks: Dijkstra over a 60×60 map, many times, stays cheap.
         var rows = Enumerable.Range(0, 60).Select(y => y % 6 == 3 ? new string('#', 59) + "." : new string('.', 60)).ToList();
         var map = BattleMap.Parse(rows);
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 200; i++) Assert.NotNull(Pathfinder.Path(map, P(0, 0), P(i % 60, 59)));
-        Assert.True(sw.ElapsedMilliseconds < 2000, $"200 paths took {sw.ElapsedMilliseconds} ms");
+        Assert.NotNull(Pathfinder.Path(map, P(0, 0), P(59, 59))); // warm up (JIT) outside the timing
+        // Wall-clock time on a shared CI runner is noisy (other tests run in parallel), and noise only adds time: time three
+        // batches and judge the fastest. A real slowdown makes every batch slow.
+        long best = long.MaxValue;
+        for (int batch = 0; batch < 3; batch++)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 200; i++) Assert.NotNull(Pathfinder.Path(map, P(0, 0), P(i % 60, 59)));
+            best = Math.Min(best, sw.ElapsedMilliseconds);
+        }
+        Assert.True(best < 2000, $"200 paths took {best} ms (fastest of 3 batches)");
     }
 
     private static GridPosition Cell(int[] xy) => new(xy[0], xy[1]);

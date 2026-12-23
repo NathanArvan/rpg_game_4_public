@@ -7,10 +7,13 @@ namespace RpgGame.Api.Classes;
 /// <summary>
 /// A class trait from <c>Classes/traits.json</c> (H2.1, SPRINT_H2_1 T1; CLASSES_AND_PROGRESSION.md CP7). Exactly one kind:
 /// a profile modifier (kind 1: <see cref="Profile"/> and / or <see cref="ProfilePerLevel"/>, folded into the build's numbers)
-/// or an always-on modifier (kind 2: <see cref="Modifiers"/>, applied by the rules engine as a derived condition).
+/// or an always-on modifier (kind 2: <see cref="Modifiers"/>, applied by the rules engine as a derived condition). A
+/// <see cref="ComingSoon"/> trait has no kind yet (0): a signature rule hook with no stand-in, inert until PR 2b builds it
+/// (SPRINT_H2_1 K6).
 /// </summary>
 /// <param name="StandIn">A later-level rule hook shipped as its bracketed stand-in (T2): shown in dev builds only.</param>
-public sealed record TraitDefinition(string Id, string Name, string Description, bool StandIn = false)
+/// <param name="ComingSoon">A rule hook not built yet and with no stand-in: listed on the profile, does nothing.</param>
+public sealed record TraitDefinition(string Id, string Name, string Description, bool StandIn = false, bool ComingSoon = false)
 {
     /// <summary>Kind 1: added to the profile once.</summary>
     public IReadOnlyDictionary<string, int> Profile { get; init; } = new Dictionary<string, int>();
@@ -21,8 +24,8 @@ public sealed record TraitDefinition(string Id, string Name, string Description,
     /// <summary>Kind 2: always-on modifiers (accuracy, dodge, damage dealt, damage taken); null for kind 1.</summary>
     public ModifierValues? Modifiers { get; init; }
 
-    /// <summary>1 (profile modifier) or 2 (always-on modifier).</summary>
-    public int Kind => Modifiers is null ? 1 : 2;
+    /// <summary>1 (profile modifier), 2 (always-on modifier) or 0 (<see cref="ComingSoon"/>: no effect yet).</summary>
+    public int Kind => ComingSoon ? 0 : Modifiers is null ? 1 : 2;
 
     /// <summary>The stored copy for a combatant's profile (T4): always-on traits carry their modifiers.</summary>
     public TraitValues ToValues() => new()
@@ -102,6 +105,14 @@ public sealed class TraitCatalog
         if (t.Hook is not null) Fail("rule hooks (kind 3) aren't built yet (SPRINT_H2_1 PR 2b); ship a stand-in with \"standIn\": true");
 
         bool profileKind = t.Profile is not null || t.ProfilePerLevel is not null;
+        if (t.ComingSoon == true)
+        {
+            // A signature hook waiting for PR 2b (SPRINT_H2_1 K6): no effect, and no stand-in to give it one.
+            if (profileKind || t.Modifiers is not null)
+                Fail("a 'comingSoon' trait has no effect yet; drop 'comingSoon' to give it one");
+            if (t.StandIn == true) Fail("a trait is either 'comingSoon' (no effect yet) or a 'standIn', not both");
+            return new TraitDefinition(t.Id!.Trim(), t.Name!.Trim(), t.Description!.Trim(), ComingSoon: true);
+        }
         if (profileKind == (t.Modifiers is not null))
             Fail("give exactly one kind: 'profile' / 'profilePerLevel' (a profile modifier) or 'modifiers' (always on)");
 
@@ -154,6 +165,7 @@ public sealed class TraitCatalog
         public string? Name { get; set; }
         public string? Description { get; set; }
         public bool? StandIn { get; set; }
+        public bool? ComingSoon { get; set; }
         public Dictionary<string, int>? Profile { get; set; }
         public Dictionary<string, int>? ProfilePerLevel { get; set; }
         public ConditionCatalog.ModifiersDto? Modifiers { get; set; }

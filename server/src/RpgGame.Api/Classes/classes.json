@@ -66,6 +66,99 @@
         "9":  { "gain": { "rangedAccuracy": 1 } },
         "10": { "choice": ["volley_2", "trait:deadeye"] }
       }
+    },
+    {
+      "id": "reaver", "name": "Reaver", "role": "Melee damage, charges in",
+      "description": "A heavy hitter who closes the distance fast: charges, cleaves and grows more dangerous the more it bleeds.",
+      "primaryAccuracy": "melee",
+      "base": { "hp": 22, "move": 5, "speed": 9, "meleeAccuracy": 2, "rangedAccuracy": -2, "dodge": 9, "damage": "d8",
+                "ap": 4, "visionRange": 6, "perception": 0 },
+      "perLevel": { "hp": 4 },
+      "abilities": ["power_strike", "charge"],
+      "traits": ["bloodlust"],
+      "leyAffinities": ["ravager"],
+      "proficiencies": { "weapons": ["heavy", "light"], "armour": ["light", "medium"] },
+      "levels": {
+        "2":  { "choice": ["hamstring", "battle_cry", "brace"] },
+        "3":  { "gain": { "abilities": ["cleave"], "meleeAccuracy": 1 } },
+        "4":  { "choice": ["power_strike_2", "charge_2", "trait:thick_skinned"] },
+        "5":  { "gain": { "ap": 1 } },
+        "6":  { "gain": { "meleeAccuracy": 1 }, "choice": ["sunder", "dash", "affinity:strider"] },
+        "7":  { "gain": { "abilities": ["rampage"] } },
+        "8":  { "gain": { "dodge": 1 }, "choice": ["cleave_2", "stoneskin", "trait:relentless"] },
+        "9":  { "gain": { "meleeAccuracy": 1 } },
+        "10": { "choice": ["rampage_2", "trait:executioner"] }
+      }
+    },
+    {
+      "id": "rogue", "name": "Rogue", "role": "Stealth, ambush, poison",
+      "description": "Fast and hard to pin down: hides, strikes from the shadows with poisoned blades and slips away again.",
+      "primaryAccuracy": "melee",
+      "base": { "hp": 14, "move": 7, "speed": 14, "meleeAccuracy": 2, "rangedAccuracy": 1, "dodge": 13, "damage": "d4",
+                "ap": 5, "visionRange": 8, "perception": 3 },
+      "perLevel": { "hp": 2 },
+      "abilities": ["hide", "envenom"],
+      "traits": ["ambusher"],
+      "leyAffinities": ["strider"],
+      "proficiencies": { "weapons": ["light", "ranged"], "armour": ["light"] },
+      "levels": {
+        "2":  { "choice": ["sap", "hamstring", "parry"] },
+        "3":  { "gain": { "abilities": ["dash"], "meleeAccuracy": 1 } },
+        "4":  { "choice": ["envenom_2", "mark", "trait:light_footed"] },
+        "5":  { "gain": { "move": 1, "dodge": 1 } },
+        "6":  { "gain": { "meleeAccuracy": 1 }, "choice": ["backstab", "trait:slippery", "affinity:ravager"] },
+        "7":  { "gain": { "abilities": ["vanish"] } },
+        "8":  { "gain": { "dodge": 1 }, "choice": ["shadowstep", "garrote", "trait:keen_senses"] },
+        "9":  { "gain": { "meleeAccuracy": 1 } },
+        "10": { "choice": ["vanish_2", "trait:assassin"] }
+      }
+    },
+    {
+      "id": "mystic", "name": "Mystic", "role": "Healer and support",
+      "description": "Keeps the party on its feet: heals, wards and hastens allies, and saps the enemy's strength.",
+      "primaryAccuracy": "melee",
+      "base": { "hp": 16, "move": 5, "speed": 10, "meleeAccuracy": 0, "rangedAccuracy": 0, "dodge": 11, "damage": "d4",
+                "ap": 4, "visionRange": 8, "perception": 1 },
+      "perLevel": { "hp": 3 },
+      "abilities": ["mend", "haste"],
+      "traits": ["field_medic"],
+      "worldTraits": ["tend_wounds"],
+      "leyAffinities": ["mender"],
+      "proficiencies": { "weapons": ["light", "focus"], "armour": ["light", "medium"] },
+      "levels": {
+        "2":  { "choice": ["battle_cry", "sap", "entangle"] },
+        "3":  { "gain": { "abilities": ["ward"], "meleeAccuracy": 1 } },
+        "4":  { "choice": ["mend_2", "haste_2", "trait:serene"] },
+        "5":  { "gain": { "ap": 1 } },
+        "6":  { "gain": { "meleeAccuracy": 1 }, "choice": ["hex", "ward_2", "affinity:warden"] },
+        "7":  { "gain": { "abilities": ["mass_mend"] } },
+        "8":  { "gain": { "dodge": 1 }, "choice": ["stoneskin", "trait:lifeline"] },
+        "9":  { "gain": { "meleeAccuracy": 1 } },
+        "10": { "choice": ["mass_mend_2", "miracle"] }
+      }
+    },
+    {
+      "id": "arcanist", "name": "Arcanist", "role": "Spells, conditions, ley power",
+      "description": "Fragile but far-reaching: burns, roots and stuns from a distance, and draws the most from ley points.",
+      "primaryAccuracy": "ranged",
+      "base": { "hp": 12, "move": 5, "speed": 10, "meleeAccuracy": -1, "rangedAccuracy": 1, "dodge": 11, "damage": "d4",
+                "ap": 4, "visionRange": 8, "perception": 0 },
+      "perLevel": { "hp": 2 },
+      "abilities": ["firebolt", "sap"],
+      "traits": ["ley_touched"],
+      "leyAffinities": ["adept"],
+      "proficiencies": { "weapons": ["focus"], "armour": ["light"] },
+      "levels": {
+        "2":  { "choice": ["entangle", "mark", "stoneskin"] },
+        "3":  { "gain": { "abilities": ["ley_burst"], "rangedAccuracy": 1 } },
+        "4":  { "choice": ["firebolt_2", "frost_lance", "trait:focus"] },
+        "5":  { "gain": { "ap": 1 } },
+        "6":  { "gain": { "rangedAccuracy": 1 }, "choice": ["arc", "haste", "affinity:mender"] },
+        "7":  { "gain": { "abilities": ["hex"] } },
+        "8":  { "gain": { "dodge": 1 }, "choice": ["ley_burst_2", "hex_2", "trait:wellspring"] },
+        "9":  { "gain": { "rangedAccuracy": 1 } },
+        "10": { "choice": ["firestorm", "arc_2"] }
+      }
     }
   ]
 }

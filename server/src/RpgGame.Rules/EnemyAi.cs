@@ -295,6 +295,7 @@ public static class EnemyAi
     private static AbilityDefinition? ChooseHide(EncounterState state, CombatantState self, GridPosition from)
     {
         var hide = self.Profile.Abilities.FirstOrDefault(a => a.Effects.OfType<HideEffect>().Any()
+            && !a.NeedsCell // Vanish moves first: the AI hides where it stands
             && Ready(state, self, a, self.Profile.MaxAp, from));
         if (hide is null) return null;
         bool seen = state.Combatants.Any(c => !c.IsDefeated && Relations.Between(self, c) == Relation.Enemy

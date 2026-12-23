@@ -1,0 +1,18 @@
+{
+  // H2.1 PR 2 (docs/roadmap/SPRINT_H2_1.md K6): one Quick Battle per class, each set up so the class's signature shows in
+  // the first rounds. Party combatants give "class" + optional "level" (default 1) + optional "choices"; overrides (hp,
+  // startHp, …) still apply on top of the build.
+  // Vanguard: Bram stands next to Kestrel, so Intercept (ready at the end of his queue) takes the first goblin swing at her;
+  // Shield Bash early in the queue Stuns a goblin before it acts. E2E: Bram is the first party combatant (planned first).
+  "id": "class-vanguard",
+  "name": "Class: Vanguard",
+  "description": "A level-1 Vanguard and Ranger against three goblins: Shield Bash, and Intercept the blows meant for your ally.",
+  "order": 17,
+  "combatants": [
+    { "name": "Bram",     "side": "party", "class": "vanguard", "at": [9, 4] },
+    { "name": "Kestrel",  "side": "party", "class": "ranger",   "at": [10, 3] },
+    { "name": "Goblin 1", "side": "enemy", "profile": "grunt", "at": [8, 10] },
+    { "name": "Goblin 2", "side": "enemy", "profile": "grunt", "at": [10, 10] },
+    { "name": "Goblin 3", "side": "enemy", "profile": "grunt", "at": [12, 10] }
+  ]
+}

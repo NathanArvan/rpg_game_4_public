@@ -341,6 +341,232 @@
       "ap": 3, "cooldown": 2, "tags": ["ranged"],
       "target": { "kind": "combatant", "filter": "enemy", "range": 10 },
       "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "weapon", "bonus": 6 } } ]
+    },
+    // ----- Reaver -----
+    {
+      "id": "power_strike_2", "name": "Power Strike II", "upgrades": "power_strike",
+      "description": "A crushing melee blow: weapon damage +6.",
+      "ap": 3, "cooldown": 2, "tags": ["melee"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
+      "effects": [ { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonus": 6 } } ]
+    },
+    {
+      "id": "charge_2", "name": "Charge II", "upgrades": "charge",
+      "description": "Run at an enemy up to 6 cells away (6 movement: rough ground and water cost 2 a cell) and strike in the same moment: weapon damage, +5 if you covered 2 or more cells. Uses your movement.",
+      "ap": 3, "cooldown": 2, "tags": ["melee", "movement"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 6 },
+      "effects": [
+        { "kind": "move", "to": "target", "maxCells": 6, "usesMovementBudget": true },
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonusIfMoved": { "minCells": 2, "bonus": 5 } } }
+      ]
+    },
+    {
+      "id": "sunder", "name": "Sunder",
+      "description": "A blow that splits armour: weapon damage, and a hit leaves the target Exposed (takes 2 extra damage per hit) until the end of next round.",
+      "ap": 3, "cooldown": 2, "tags": ["melee"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon" } },
+        { "kind": "apply_condition", "condition": "exposed", "duration": 1 }
+      ]
+    },
+    {
+      "id": "rampage", "name": "Rampage",
+      "description": "Charge up to 2 cells (on top of your movement), then strike every adjacent enemy, each with its own roll.",
+      "ap": 4, "cooldown": 3, "tags": ["melee", "movement"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "move", "to": "cell", "maxCells": 2, "usesMovementBudget": false },
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon" } }
+      ]
+    },
+    {
+      "id": "rampage_2", "name": "Rampage II", "upgrades": "rampage",
+      "description": "Charge up to 3 cells (on top of your movement), then strike every adjacent enemy, each with its own roll: weapon damage +2.",
+      "ap": 4, "cooldown": 3, "tags": ["melee", "movement"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "move", "to": "cell", "maxCells": 3, "usesMovementBudget": false },
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonus": 2 } }
+      ]
+    },
+    {
+      "id": "cleave_2", "name": "Cleave II", "upgrades": "cleave",
+      "description": "A wide swing that hits every adjacent enemy, each with its own roll: weapon damage +2.",
+      "ap": 3, "cooldown": 2, "tags": ["melee"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 1 },
+      "effects": [ { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonus": 2 } } ]
+    },
+    // ----- Rogue -----
+    {
+      "id": "envenom_2", "name": "Envenom II", "upgrades": "envenom",
+      "description": "A poisoned strike with your weapon: a hit leaves the target Poisoned (2 damage at the end of every round) for this round and the next three.",
+      "ap": 2, "cooldown": 2, "tags": ["melee", "poison"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon" } },
+        { "kind": "apply_condition", "condition": "poisoned", "duration": 3 }
+      ]
+    },
+    {
+      "id": "backstab", "name": "Backstab",
+      "description": "A blade between the ribs: weapon damage +4.",
+      "ap": 3, "cooldown": 3, "tags": ["melee"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
+      "effects": [ { "kind": "attack", "roll": "melee", "damage": { "die": "weapon", "bonus": 4 } } ]
+    },
+    {
+      "id": "garrote", "name": "Garrote",
+      "description": "A wire around the throat: weapon damage, and a hit Stuns the target for the rest of this round.",
+      "ap": 3, "cooldown": 3, "tags": ["melee"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon" } },
+        { "kind": "apply_condition", "condition": "stunned", "duration": 0 }
+      ]
+    },
+    {
+      "id": "vanish", "name": "Vanish",
+      "description": "Slip up to 2 cells away (on top of your movement), then Hide: Hidden from enemies until spotted or you attack. The Hide fails if an enemy can see where you end up.",
+      "ap": 2, "cooldown": 3, "tags": ["stealth", "movement"],
+      "target": { "kind": "self" },
+      "effects": [
+        { "kind": "move", "to": "cell", "maxCells": 2, "usesMovementBudget": false },
+        { "kind": "hide" }
+      ]
+    },
+    {
+      "id": "vanish_2", "name": "Vanish II", "upgrades": "vanish",
+      "description": "Slip up to 3 cells away (on top of your movement), then Hide: Hidden from enemies until spotted or you attack. The Hide fails if an enemy can see where you end up.",
+      "ap": 2, "cooldown": 1, "tags": ["stealth", "movement"],
+      "target": { "kind": "self" },
+      "effects": [
+        { "kind": "move", "to": "cell", "maxCells": 3, "usesMovementBudget": false },
+        { "kind": "hide" }
+      ]
+    },
+    {
+      "id": "shadowstep", "name": "Shadowstep", "upgrades": "dash",
+      "description": "Sprint up to 5 movement (5 cells on open ground), on top of your normal movement.",
+      "ap": 1, "cooldown": 2, "tags": ["movement"],
+      "target": { "kind": "self" },
+      "effects": [ { "kind": "move", "to": "cell", "maxCells": 5, "usesMovementBudget": false } ]
+    },
+    // ----- Mystic -----
+    {
+      "id": "ward", "name": "Ward",
+      "description": "Shield an ally within 3 cells: they take half damage until the end of next round.",
+      "ap": 2, "cooldown": 3, "tags": ["buff"],
+      "target": { "kind": "combatant", "filter": "ally", "range": 3 },
+      "effects": [ { "kind": "apply_condition", "condition": "fortified", "duration": 1 } ]
+    },
+    {
+      "id": "ward_2", "name": "Ward II", "upgrades": "ward",
+      "description": "Shield an ally within 3 cells: they take half damage for this round and the next two.",
+      "ap": 2, "cooldown": 3, "tags": ["buff"],
+      "target": { "kind": "combatant", "filter": "ally", "range": 3 },
+      "effects": [ { "kind": "apply_condition", "condition": "fortified", "duration": 2 } ]
+    },
+    {
+      "id": "mend_2", "name": "Mend II", "upgrades": "mend",
+      "description": "Heal an ally within 3 cells (or yourself) for d8 + 3. Brings a downed ally back on their feet. Cast on strong life ley energy (power 3, a life 2 point counts), it also leaves them Regenerating until the end of next round.",
+      "ap": 2, "cooldown": 2, "tags": ["healing", "life"],
+      "target": { "kind": "combatant", "filter": "ally", "range": 3, "includeSelf": true },
+      "effects": [ { "kind": "heal", "amount": { "die": "d8", "bonus": 3 } } ],
+      "channeled": { "minPower": 3, "aspect": "life",
+                     "effects": [ { "kind": "apply_condition", "condition": "regenerating", "duration": 1 } ] }
+    },
+    {
+      "id": "haste_2", "name": "Haste II", "upgrades": "haste",
+      "description": "You or an ally within 5 cells is Hasted (2 more movement and 1 more AP) for the next two rounds.",
+      "ap": 2, "cooldown": 3, "tags": ["buff"],
+      "target": { "kind": "combatant", "filter": "ally", "range": 5, "includeSelf": true },
+      "effects": [ { "kind": "apply_condition", "condition": "hasted", "duration": 2 } ]
+    },
+    {
+      "id": "mass_mend", "name": "Mass Mend",
+      "description": "Heal yourself and every standing ally within 2 cells for d4 + 2.",
+      "ap": 3, "cooldown": 3, "tags": ["healing", "life"],
+      "target": { "kind": "auto", "filter": "ally", "range": 2, "includeSelf": true },
+      "effects": [ { "kind": "heal", "amount": { "die": "d4", "bonus": 2 }, "canRevive": false } ]
+    },
+    {
+      "id": "mass_mend_2", "name": "Mass Mend II", "upgrades": "mass_mend",
+      "description": "Heal yourself and every standing ally within 3 cells for d4 + 2.",
+      "ap": 3, "cooldown": 3, "tags": ["healing", "life"],
+      "target": { "kind": "auto", "filter": "ally", "range": 3, "includeSelf": true },
+      "effects": [ { "kind": "heal", "amount": { "die": "d4", "bonus": 2 }, "canRevive": false } ]
+    },
+    {
+      "id": "miracle", "name": "Miracle",
+      "description": "Heal an ally within 3 cells (or yourself) for d10 + 6. Brings a downed ally back on their feet.",
+      "ap": 3, "cooldown": 5, "tags": ["healing", "life"],
+      "target": { "kind": "combatant", "filter": "ally", "range": 3, "includeSelf": true },
+      "effects": [ { "kind": "heal", "amount": { "die": "d10", "bonus": 6 } } ]
+    },
+    // ----- Arcanist -----
+    {
+      "id": "firebolt_2", "name": "Firebolt II", "upgrades": "firebolt",
+      "description": "A bolt of flame at a target up to 8 cells away: d10 + 1, and a hit sets it Burning until the end of next round. Cast on strong flame ley energy (power 3, a flame 2 point counts), it burns a round longer.",
+      "ap": 3, "cooldown": 1, "tags": ["flame", "ranged", "spell"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 8 },
+      "effects": [
+        { "kind": "attack", "roll": "ranged", "damage": { "die": "d10", "bonus": 1 } },
+        { "kind": "apply_condition", "condition": "burning", "duration": 1 }
+      ],
+      "channeled": { "minPower": 3, "aspect": "flame",
+                     "effects": [ { "kind": "apply_condition", "condition": "burning", "duration": 2, "requiresHit": true } ] }
+    },
+    {
+      "id": "frost_lance", "name": "Frost Lance",
+      "description": "A shard of ice at a target up to 8 cells away: d6, and a hit leaves it Slowed (2 less movement) next round.",
+      "ap": 3, "cooldown": 2, "tags": ["water", "ranged", "spell"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 8 },
+      "effects": [
+        { "kind": "attack", "roll": "ranged", "damage": { "die": "d6" } },
+        { "kind": "apply_condition", "condition": "slowed", "duration": 1 }
+      ]
+    },
+    {
+      "id": "arc", "name": "Arc",
+      "description": "Lightning leaps between up to two enemies within 6 cells: d6 each, each with its own roll.",
+      "ap": 3, "cooldown": 2, "tags": ["wind", "ranged", "spell"],
+      "target": { "kind": "combatants", "filter": "enemy", "range": 6, "count": 2 },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "d6" } } ]
+    },
+    {
+      "id": "arc_2", "name": "Arc II", "upgrades": "arc",
+      "description": "Lightning leaps between up to three enemies within 6 cells: d8 each, each with its own roll.",
+      "ap": 3, "cooldown": 2, "tags": ["wind", "ranged", "spell"],
+      "target": { "kind": "combatants", "filter": "enemy", "range": 6, "count": 3 },
+      "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "d8" } } ]
+    },
+    {
+      "id": "ley_burst_2", "name": "Ley Burst II", "upgrades": "ley_burst",
+      "description": "Only on a ley point: release its energy at every enemy within 2 cells for d6 + 2 (it can't miss).",
+      "ap": 2, "cooldown": 3, "tags": ["spell"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 2 },
+      "effects": [],
+      "requiresChanneling": true,
+      "channeled": { "minPower": 1,
+                     "effects": [ { "kind": "attack", "roll": "none", "damage": { "die": "d6", "bonus": 2 } } ] }
+    },
+    {
+      "id": "hex_2", "name": "Hex II", "upgrades": "hex",
+      "description": "Stuns an enemy up to 6 cells away for the rest of this round and all of the next (it skips that round). It can be resisted. Ready again sooner.",
+      "ap": 3, "cooldown": 3, "tags": ["debuff"],
+      "target": { "kind": "combatant", "filter": "enemy", "range": 6 },
+      "effects": [ { "kind": "apply_condition", "condition": "stunned", "duration": 1 } ]
+    },
+    {
+      "id": "firestorm", "name": "Firestorm",
+      "description": "Flames burst around you: every enemy within 2 cells takes d8, each with its own roll, and a hit sets it Burning until the end of next round.",
+      "ap": 4, "cooldown": 4, "tags": ["flame", "ranged", "spell"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 2 },
+      "effects": [
+        { "kind": "attack", "roll": "ranged", "damage": { "die": "d8" } },
+        { "kind": "apply_condition", "condition": "burning", "duration": 1 }
+      ]
     }
   ]
 }

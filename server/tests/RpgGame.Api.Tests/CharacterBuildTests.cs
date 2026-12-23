@@ -25,6 +25,10 @@ public class CharacterBuildTests
     [Theory]
     [InlineData("vanguard", "Vanguard 1", "24 4 8 1/-2 10 d6 4 6/0 resist 25", new[] { "shield_bash", "intercept" }, "warden", "steadfast")]
     [InlineData("ranger", "Ranger 1", "14 6 11 0/2 12 d6 5 10/2 resist 0", new[] { "twin_shot", "mark" }, "marksman", "keen_eyes")]
+    [InlineData("reaver", "Reaver 1", "22 5 9 2/-2 9 d8 4 6/0 resist 0", new[] { "power_strike", "charge" }, "ravager", "bloodlust")]
+    [InlineData("rogue", "Rogue 1", "14 7 14 2/1 13 d4 5 8/3 resist 0", new[] { "hide", "envenom" }, "strider", "ambusher")]
+    [InlineData("mystic", "Mystic 1", "16 5 10 0/0 11 d4 4 8/1 resist 0", new[] { "mend", "haste" }, "mender", "field_medic")]
+    [InlineData("arcanist", "Arcanist 1", "12 5 10 -1/1 11 d4 4 8/0 resist 0", new[] { "firebolt", "sap" }, "adept", "ley_touched")]
     public void Level1_MatchesTheSummaryTable(string id, string name, string row, string[] abilities, string affinity, string trait)
     {
         var v = Build(id, 1);
@@ -70,6 +74,85 @@ public class CharacterBuildTests
         Assert.Equal(["marksman", "strider"], v.LeyAffinities!.Select(a => a.Id));
         Assert.Equal(["keen_eyes"], v.Traits!.Select(t => t.Id));
         Assert.Empty(CombatProfileMapping.ToRules(v, "player").AlwaysOn);
+    }
+
+    [Fact]
+    public void Reaver10_Golden()
+    {
+        var v = Build("reaver", 10, new()
+        {
+            [2] = "brace", [4] = "power_strike_2", [6] = "sunder", [8] = "cleave_2", [10] = "trait:executioner",
+        });
+
+        // HP 22 + 4 × 9; melee +1 at 3, 6, 9; +1 AP at 5; +1 dodge at 8.
+        Assert.Equal("58 5 9 5/-2 10 d8 5 6/0 resist 0", Row(v));
+        Assert.Equal(["power_strike_2", "charge", "brace", "cleave_2", "sunder", "rampage"], v.Abilities!.Select(a => a.Id));
+        Assert.Equal(["bloodlust", "executioner"], v.Traits!.Select(t => t.Id));
+        // Bloodlust waits for its hook (PR 2b): listed, but only Executioner's stand-in is always on.
+        Assert.Equal(["executioner"], CombatProfileMapping.ToRules(v, "player").AlwaysOn.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void Rogue10_Golden()
+    {
+        var v = Build("rogue", 10, new()
+        {
+            [2] = "parry", [4] = "trait:light_footed", [6] = "trait:slippery", [8] = "shadowstep", [10] = "vanish_2",
+        });
+
+        // HP 14 + 2 × 9; +1 move, +1 dodge at 5, Light-Footed +1 move; +1 dodge at 8, Slippery +1 dodge.
+        Assert.Equal("32 9 14 5/1 16 d4 5 8/3 resist 0", Row(v));
+        // Shadowstep takes Dash's slot (gained at 3), Vanish II takes Vanish's.
+        Assert.Equal(["hide", "envenom", "parry", "shadowstep", "vanish_2"], v.Abilities!.Select(a => a.Id));
+        Assert.Equal(["ambusher", "light_footed", "slippery"], v.Traits!.Select(t => t.Id));
+        Assert.Empty(CombatProfileMapping.ToRules(v, "player").AlwaysOn);
+    }
+
+    [Fact]
+    public void Mystic10_Golden()
+    {
+        var v = Build("mystic", 10, new()
+        {
+            [2] = "entangle", [4] = "mend_2", [6] = "affinity:warden", [8] = "trait:lifeline", [10] = "miracle",
+        });
+
+        // HP 16 + 3 × 9; melee +1 at 3, 6, 9; +1 AP at 5; +1 dodge at 8, Lifeline's stand-in +1 dodge.
+        Assert.Equal("43 5 10 3/0 13 d4 5 8/1 resist 0", Row(v));
+        Assert.Equal(["mend_2", "haste", "entangle", "ward", "mass_mend", "miracle"], v.Abilities!.Select(a => a.Id));
+        Assert.Equal(["field_medic", "lifeline"], v.Traits!.Select(t => t.Id));
+        Assert.Equal(["mender", "warden"], v.LeyAffinities!.Select(a => a.Id));
+    }
+
+    [Fact]
+    public void Arcanist10_Golden()
+    {
+        var v = Build("arcanist", 10, new()
+        {
+            [2] = "stoneskin", [4] = "trait:focus", [6] = "arc", [8] = "hex_2", [10] = "arc_2",
+        });
+
+        // HP 12 + 2 × 9; ranged +1 at 3, 6, 9 and Focus +1; +1 AP at 5; +1 dodge at 8.
+        Assert.Equal("30 5 10 -1/5 12 d4 5 8/0 resist 0", Row(v));
+        Assert.Equal(["firebolt", "sap", "stoneskin", "ley_burst", "arc_2", "hex_2"], v.Abilities!.Select(a => a.Id));
+        Assert.Equal(["ley_touched", "focus"], v.Traits!.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void EveryClass_BuildsAtEveryLevel_WithEveryOption()
+    {
+        // Every option of every level builds (an upgrade with its base on the default path), so no class file can ship a
+        // choice a character can't take.
+        foreach (var c in Classes.All)
+            for (int level = 2; level <= ClassCatalog.MaxLevel; level++)
+                foreach (var option in c.Level(level).Choice)
+                {
+                    var choices = new Dictionary<int, string> { [level] = option };
+                    // An upgrade of an ability offered by an earlier choice needs that choice too.
+                    for (int earlier = 2; earlier < level; earlier++)
+                        if (Classes.Abilities.BaseOf(option) is { } b && c.Level(earlier).Choice.Contains(b)) choices[earlier] = b;
+                    var v = Build(c.Id, ClassCatalog.MaxLevel, choices);
+                    Assert.Equal($"{c.Name} {ClassCatalog.MaxLevel}", v.ProfileName);
+                }
     }
 
     // ----- Upgrades, defaults, bad choices -----

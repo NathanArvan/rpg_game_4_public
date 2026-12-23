@@ -1,0 +1,15 @@
+{
+  // H2.1 PR 2 (SPRINT_H2_1 K6): the Ranger. The goblins start 8 cells from Kestrel, inside Twin Shot's and Mark's range:
+  // Mark one, then Twin Shot it, while Bram holds the front. Overwatch comes at level 3 (see Veterans).
+  "id": "class-ranger",
+  "name": "Class: Ranger",
+  "description": "A level-1 Ranger and Vanguard against three goblins: Mark a goblin and Twin Shot it before it closes in.",
+  "order": 18,
+  "combatants": [
+    { "name": "Kestrel",  "side": "party", "class": "ranger",   "at": [10, 2] },
+    { "name": "Bram",     "side": "party", "class": "vanguard", "at": [10, 5] },
+    { "name": "Goblin 1", "side": "enemy", "profile": "grunt", "at": [7, 10] },
+    { "name": "Goblin 2", "side": "enemy", "profile": "grunt", "at": [10, 10] },
+    { "name": "Goblin 3", "side": "enemy", "profile": "grunt", "at": [13, 10] }
+  ]
+}

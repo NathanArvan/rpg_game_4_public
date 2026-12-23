@@ -1,0 +1,37 @@
+{
+  // H2.1 PR 2 (Rogue's Vanish): a "self" ability that moves to a cell, then Hides there in the Effects phase. At (1,7) the
+  // Goblin at (5,9) sees the Rogue; at (1,5), behind the wall on row 6, it doesn't, so the Hide works.
+  "description": "Vanish: move behind cover, then Hide",
+  "abilities": [
+    {
+      "id": "vanish", "name": "Vanish", "ap": 2, "cooldown": 3, "tags": ["stealth", "movement"],
+      "target": { "kind": "self" },
+      "effects": [
+        { "kind": "move", "to": "cell", "maxCells": 2, "usesMovementBudget": false },
+        { "kind": "hide" }
+      ]
+    }
+  ],
+  "terrain": [
+    "..........",
+    "..........",
+    "..........",
+    "..........",
+    "..........",
+    "..........",
+    "..#####...",
+    "..........",
+    "..........",
+    ".........."
+  ],
+  "combatants": [
+    { "id": "Rogue",  "side": "party", "at": [1, 7], "abilities": ["vanish"] },
+    { "id": "Goblin", "side": "enemy", "at": [5, 9] }
+  ],
+  "plans": { "Rogue": ["ability vanish 1,5"] },
+  "dice": [],
+  "expect": {
+    "positions": { "Rogue": [1, 5] },
+    "hidden": ["Rogue"]
+  }
+}

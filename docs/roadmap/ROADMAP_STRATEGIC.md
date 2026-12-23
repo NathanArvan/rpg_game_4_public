@@ -45,7 +45,7 @@ Docs only, no code. Each doc ends with locked decisions, as `ABILITIES.md` and t
 
 Also revisit: `DEFEAT_AND_INCAPACITATION.md` (what Downed / Dead means after a battle), `ABILITIES.md` A2 (loadouts come from class + level + choices + items instead of the profile), `LEY_LINES.md` §11 and the deferred internal magic sources in `MAGIC_SYSTEM.md` (whether classes carry ley affinities or a magic source).
 
-### 🔄 Slice H2.1 — Persistent Characters & Classes (PR 1 done)
+### 🔄 Slice H2.1 — Persistent Characters & Classes (PRs 1 and 2 done)
 
 Characters are built from a class at a level instead of picking a combat profile. Class catalog (JSON), with the first set of classes drawn from today's profiles. `Character` gains class, level and ability choices; its unused D&D fields go. A character's battle result is written back when an encounter ends. Quick Battle presets accept `class` + `level`. Sprint doc: `SPRINT_H2_1.md` (locked 2026-12-23). Planned as PRs 1, 2, 2b, 3 and 4 in `CLASSES_AND_PROGRESSION.md` (Slicing): classes playable in Quick Battle first, then the six classes' content, the signature trait hooks, persistent characters, and results saved once.
 
