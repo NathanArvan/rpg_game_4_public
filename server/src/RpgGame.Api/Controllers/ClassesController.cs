@@ -26,7 +26,7 @@ public class ClassesController(ClassCatalog classes) : ControllerBase
             c.Id, c.Name, c.Role, c.Description, c.PrimaryAccuracy,
             CombatantDtos.Profile(profile, c.Description),
             c.Traits.Select(classes.Traits.Find).OfType<TraitDefinition>()
-                .Select(t => new ClassTraitDto(t.Id, t.Name, t.Description, t.StandIn)).ToList(),
+                .Select(t => new ClassTraitDto(t.Id, t.Name, t.Description, t.StandIn, t.ComingSoon)).ToList(),
             c.LeyAffinities.Select(classes.Affinities.Find).OfType<RpgGame.Domain.Entities.AffinityValues>()
                 .Select(a => new ClassAffinityDto(a.Id, a.Name, a.Description)).ToList(),
             new ClassProficienciesDto(c.WeaponProficiencies, c.ArmourProficiencies));

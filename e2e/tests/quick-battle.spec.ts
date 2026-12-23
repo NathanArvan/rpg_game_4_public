@@ -328,9 +328,9 @@ test('Ambush: the Hidden goblins aren\'t on the party\'s screen (3C PR 4)', asyn
   await expect(tokenAt(page, 21, 11)).toHaveCount(0);
 });
 
-test('Classes: heroes built from a class show their class and level, with their traits in the tooltip (H2.1 PR 1)', async ({ browser }) => {
+test('Class: Vanguard: heroes built from a class show their class and level, with their traits in the tooltip (H2.1 PR 1)', async ({ browser }) => {
   const page = await newActor(browser);
-  await startQuickBattle(page, 'Classes');
+  await startQuickBattle(page, 'Class: Vanguard');
 
   const kestrel = page.locator('app-encounter-tracker tr', { hasText: 'Kestrel' }).locator('.profile-name');
   await expect(kestrel).toHaveText('Ranger 1');
@@ -341,6 +341,23 @@ test('Classes: heroes built from a class show their class and level, with their 
   // The class's level-1 abilities are on the action bar.
   await expect(page.locator('.action-bar')).toContainText('Planning for Bram');
   await expect(page.locator('.action-bar .ability-btn', { hasText: 'Shield Bash' })).toBeVisible();
+});
+
+test('Class: Rogue: the Rogue starts Hidden, and its signature trait waits for its hook (H2.1 PR 2)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Class: Rogue');
+  await fitMap(page);
+
+  const wrenRow = page.locator('app-encounter-tracker tr', { hasText: 'Wren' });
+  const wren = wrenRow.locator('.profile-name');
+  await expect(wren).toHaveText('Rogue 1');
+  await expect(wren).toHaveAttribute('title', /Ambusher: .*\(Coming soon\.\)/);
+  await expect(wrenRow.locator('[data-condition="hidden"]')).toContainText('Hidden');
+  await expect(tokenAt(page, 13, 3)).toHaveClass(/hidden-token/);
+  // The Rogue's level-1 abilities: Hide and Envenom.
+  await tokenAt(page, 13, 3).click();
+  await expect(page.locator('.action-bar')).toContainText('Planning for Wren');
+  await expect(page.locator('.action-bar .ability-btn', { hasText: 'Envenom' })).toBeVisible();
 });
 
 test('Veterans: the level-7 Ranger walks in and Volleys three enemies (H2.1 PR 1)', async ({ browser }) => {

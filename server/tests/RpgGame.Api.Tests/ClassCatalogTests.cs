@@ -50,7 +50,10 @@ public class ClassCatalogTests : IDisposable
     [Fact]
     public void ShippedClasses_Load_WithEveryLevel()
     {
-        Assert.Equal(["vanguard", "ranger"], Shipped.All.Select(c => c.Id));
+        Assert.Equal(["vanguard", "ranger", "reaver", "rogue", "mystic", "arcanist"], Shipped.All.Select(c => c.Id));
+        // Every ley affinity belongs to exactly one class (CP8).
+        Assert.Equal(Shipped.Affinities.All.Select(a => a.Id).Order(), Shipped.All.Select(c => c.LeyAffinities[0]).Order());
+        Assert.Equal(["tend_wounds"], Shipped.Find("mystic")!.WorldTraits);
         foreach (var c in Shipped.All)
         {
             Assert.Equal(Enumerable.Range(2, 9), c.Levels.Keys.Order());

@@ -22,7 +22,8 @@ public record ClassSummaryDto(
     ClassProficienciesDto Proficiencies);
 
 /// <param name="StandIn">A later rule hook shipped as a stand-in (SPRINT_H2_1 T2); the client shows it in dev builds only.</param>
-public record ClassTraitDto(string Id, string Name, string Description, bool StandIn);
+/// <param name="ComingSoon">A rule hook not built yet, with no stand-in: it does nothing for now (SPRINT_H2_1 K6).</param>
+public record ClassTraitDto(string Id, string Name, string Description, bool StandIn, bool ComingSoon);
 
 public record ClassAffinityDto(string Id, string Name, string Description);
 

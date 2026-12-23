@@ -1,0 +1,16 @@
+{
+  // H2.1 PR 2 (SPRINT_H2_1 K6): the Reaver. The goblins start 6 cells away, in Charge's reach (Grom's 5 movement gets him
+  // next to Goblin 2 at (10, 10)): Charge in for +3, then Power Strike next round. Bloodlust (+2 melee damage below half
+  // HP) is listed but does nothing until its hook (PR 2b); Sela keeps Grom standing.
+  "id": "class-reaver",
+  "name": "Class: Reaver",
+  "description": "A level-1 Reaver and Mystic against three goblins: Charge in, then Power Strike.",
+  "order": 19,
+  "combatants": [
+    { "name": "Grom",     "side": "party", "class": "reaver", "at": [10, 4] },
+    { "name": "Sela",     "side": "party", "class": "mystic", "at": [11, 2] },
+    { "name": "Goblin 1", "side": "enemy", "profile": "grunt", "at": [8, 10] },
+    { "name": "Goblin 2", "side": "enemy", "profile": "grunt", "at": [10, 10] },
+    { "name": "Goblin 3", "side": "enemy", "profile": "grunt", "at": [12, 10] }
+  ]
+}

@@ -73,6 +73,7 @@ export interface ClassTraitDto {
   name?: string | null;
   description?: string | null;
   standIn?: boolean;
+  comingSoon?: boolean;
 }
 
 export interface CombatProfileAbilityDto {

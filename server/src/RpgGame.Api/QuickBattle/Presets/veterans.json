@@ -4,7 +4,7 @@
   "id": "veterans",
   "name": "Veterans",
   "description": "A level-7 Vanguard and Ranger (Bulwark, Volley, Shield Bash II, Twin Shot II) against an ogre and its goblins.",
-  "order": 18,
+  "order": 23,
   "combatants": [
     { "name": "Bram",    "side": "party", "class": "vanguard", "level": 7,
       "choices": { "2": "power_strike", "4": "battle_cry", "6": "shield_bash_2" }, "at": [9, 3] },

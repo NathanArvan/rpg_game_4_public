@@ -28,7 +28,7 @@ public class BattlePresetCatalogTests : IDisposable
         Assert.Contains(catalog.All, p => p.Id == "rescue");
         Assert.Contains(catalog.All, p => p.Id == "reactions");
         Assert.Contains(catalog.All, p => p.Id == "open-field");
-        string[] fogged = ["fog", "ambush", "lurkers"]; // 3C PR 1, PR 4
+        string[] fogged = ["fog", "ambush", "lurkers", "class-rogue"]; // 3C PR 1, PR 4; H2.1 PR 2
         Assert.All(fogged, id => Assert.True(catalog.Find(id)!.FogOfWar));
         Assert.All(catalog.All.Where(p => !fogged.Contains(p.Id)), p => Assert.False(p.FogOfWar)); // the rest stay unfogged (V5)
         Assert.Contains(catalog.All, p => p.Id == "farmstead");
@@ -118,8 +118,15 @@ public class BattlePresetCatalogTests : IDisposable
     public void ShippedClassPresets_BuildTheirClasses()
     {
         var all = BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog).All;
-        var classes = all.Single(p => p.Id == "classes");
-        Assert.Equal(["Vanguard 1", "Ranger 1"], classes.Combatants.Where(c => c.Side == "party").Select(c => c.Profile.ProfileName));
+        // One preset per class (SPRINT_H2_1 K6), led by that class at level 1.
+        foreach (var id in new[] { "vanguard", "ranger", "reaver", "rogue", "mystic", "arcanist" })
+        {
+            var lead = all.Single(p => p.Id == $"class-{id}").Combatants.First(c => c.Side == "party");
+            Assert.Equal((id, 1), (lead.Profile.ProfileId, int.Parse(lead.Profile.ProfileName!.Split(' ')[1])));
+        }
+        // The Rogue starts Hidden.
+        var rogue = all.Single(p => p.Id == "class-rogue");
+        Assert.True(rogue.Combatants.First().Hidden);
         var veterans = all.Single(p => p.Id == "veterans");
         var party = veterans.Combatants.Where(c => c.Side == "party").ToList();
         Assert.Equal(["Vanguard 7", "Ranger 7"], party.Select(c => c.Profile.ProfileName));

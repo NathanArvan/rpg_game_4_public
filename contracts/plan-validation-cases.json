@@ -39,6 +39,8 @@
       "move": { "to": "target", "maxCells": 6, "usesMovementBudget": true } },
     "brace": { "name": "Brace", "apCost": 2, "cooldown": 1, "targeting": { "kind": "trigger", "count": null }, "move": null, "activation": "prepared" },
     "parry": { "name": "Parry", "apCost": 1, "cooldown": 1, "targeting": { "kind": "trigger", "count": null }, "move": null, "activation": "prepared" },
+    "rampage": { "name": "Rampage", "apCost": 4, "cooldown": 3, "targeting": { "kind": "auto", "count": null },
+      "move": { "to": "cell", "maxCells": 2, "usesMovementBudget": false } },
     "ley_burst": { "name": "Ley Burst", "apCost": 2, "cooldown": 3, "targeting": { "kind": "auto", "count": null }, "move": null, "requiresChanneling": true }
   },
   "cases": [
@@ -146,6 +148,9 @@
     { "name": "Dash stays on the grid", "start": [19, 0], "abilities": ["dash"], "queue": ["ability dash @20,0"],
       "expect": { "error": "Target cell is out of bounds (0–19, 0–19)." } },
     { "name": "Dash needs a cell", "abilities": ["dash"], "queue": ["ability dash"], "expect": { "error": "Dash needs a target cell." } },
+    { "name": "Rampage (auto, H2.1) moves to a cell off the budget", "abilities": ["rampage"], "queue": ["ability rampage @2,0"], "expect": { "ap": 4, "cells": 0 } },
+    { "name": "Rampage needs a cell", "abilities": ["rampage"], "queue": ["ability rampage"], "expect": { "error": "Rampage needs a target cell." } },
+    { "name": "Rampage doesn't take a target", "abilities": ["rampage"], "queue": ["ability rampage g @1,0"], "expect": { "error": "Rampage doesn't take a target." } },
     { "name": "Dash doesn't take a target", "abilities": ["dash"], "queue": ["ability dash g"], "expect": { "error": "Dash doesn't take a target." } },
     { "name": "Dash needs a starting position", "start": null, "abilities": ["dash"], "queue": ["ability dash @1,0"],
       "expect": { "error": "Current position not found." } },

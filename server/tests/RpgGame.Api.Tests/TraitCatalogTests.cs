@@ -48,6 +48,20 @@ public class TraitCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ComingSoonTraits_AreListedButDoNothing()
+    {
+        // The four signature hooks wait for SPRINT_H2_1 PR 2b with no stand-in (K6).
+        foreach (var id in new[] { "bloodlust", "ambusher", "field_medic", "ley_touched" })
+        {
+            var t = TestProfiles.Catalog.Classes.Traits.Find(id)!;
+            Assert.Equal((0, true, false), (t.Kind, t.ComingSoon, t.StandIn));
+            Assert.Empty(t.Profile);
+            Assert.EndsWith("(Coming soon.)", t.Description);
+            Assert.Empty(CombatProfileMapping.ToRules(new() { MaxHp = 20, BaseDamage = "d6", Traits = [t.ToValues()] }).AlwaysOn);
+        }
+    }
+
+    [Fact]
     public void ProfileModifierTraits_AreListedButNeverReachTheRulesEngine()
     {
         var keen = TestProfiles.Catalog.Classes.Traits.Find("keen_eyes")!.ToValues();
@@ -74,6 +88,9 @@ public class TraitCatalogTests : IDisposable
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "modifiers": { "dodge": 1, "attackKind": "thrown" } }""", "'attackKind' must be")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "hook": { "apCosts": { "stabilize": 1 } } }""", "rule hooks (kind 3)")]
     [InlineData("""{ "id": "x", "name": "X", "description": "d", "world": {} }""", "world traits (kind 4)")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "comingSoon": true, "profile": { "hp": 1 } }""", "a 'comingSoon' trait has no effect yet")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "comingSoon": true, "modifiers": { "dodge": 1 } }""", "a 'comingSoon' trait has no effect yet")]
+    [InlineData("""{ "id": "x", "name": "X", "description": "d", "comingSoon": true, "standIn": true }""", "either 'comingSoon'")]
     public void BrokenTrait_FailsWithTheFileAndTrait(string trait, string expected)
     {
         var path = Write($$"""{ "traits": [ {{trait}} ] }""");

@@ -12,6 +12,9 @@
   //   modifiers        kind 2, always on: the condition modifier vocabulary (conditions.json) limited to what an attack reads:
   //                    accuracy, dodge, attackKind, damageDealt, damageTaken. Applied by the rules engine as a derived
   //                    condition and named in the feed ("(-1 Last Stand)")
+  //   comingSoon       true instead of a kind: a signature rule hook (Bloodlust, Ambusher, Field Medic, Ley-Touched) that has
+  //                    no stand-in and does nothing until its hook is built (SPRINT_H2_1 PR 2b). Listed on the profile so
+  //                    tooltips show it; the description ends "(Coming soon.)"
   //   Rule hooks (kind 3, "hook") come in SPRINT_H2_1 PR 2b; world traits (kind 4) with the world map (H2.4).
   "traits": [
     // ----- Vanguard -----
@@ -55,6 +58,81 @@
       "id": "deadeye", "name": "Deadeye", "standIn": true,
       "description": "+1 ranged accuracy. (Later: +1 more to hit from high ground.)",
       "profile": { "rangedAccuracy": 1 }
+    },
+    // ----- Reaver -----
+    {
+      "id": "bloodlust", "name": "Bloodlust", "comingSoon": true,
+      "description": "+2 melee damage while below half HP. (Coming soon.)"
+    },
+    {
+      "id": "thick_skinned", "name": "Thick-Skinned",
+      "description": "+6 max HP.",
+      "profile": { "hp": 6 }
+    },
+    {
+      "id": "relentless", "name": "Relentless", "standIn": true,
+      "description": "+1 movement. (Later: Disengage costs 1 AP.)",
+      "profile": { "move": 1 }
+    },
+    {
+      "id": "executioner", "name": "Executioner", "standIn": true,
+      "description": "+2 melee damage. (Later: +3 damage against targets below half HP.)",
+      "modifiers": { "attackKind": "melee", "damageDealt": 2 }
+    },
+    // ----- Rogue -----
+    {
+      "id": "ambusher", "name": "Ambusher", "comingSoon": true,
+      "description": "+2 more to hit and +2 damage when attacking from hiding. (Coming soon.)"
+    },
+    {
+      "id": "light_footed", "name": "Light-Footed",
+      "description": "+1 movement.",
+      "profile": { "move": 1 }
+    },
+    {
+      "id": "slippery", "name": "Slippery", "standIn": true,
+      "description": "+1 Dodge. (Later: Disengage costs 1 AP.)",
+      "profile": { "dodge": 1 }
+    },
+    {
+      "id": "keen_senses", "name": "Keen Senses",
+      "description": "+2 perception.",
+      "profile": { "perception": 2 }
+    },
+    {
+      "id": "assassin", "name": "Assassin", "standIn": true,
+      "description": "+2 melee damage. (Later: the first attack from hiding each battle deals double damage.)",
+      "modifiers": { "attackKind": "melee", "damageDealt": 2 }
+    },
+    // ----- Mystic -----
+    {
+      "id": "field_medic", "name": "Field Medic", "comingSoon": true,
+      "description": "Stabilize costs 1 AP. (Coming soon.)"
+    },
+    {
+      "id": "serene", "name": "Serene",
+      "description": "+25 condition resist: shrugs off a harmful condition from an enemy one time in four.",
+      "profile": { "conditionResist": 25 }
+    },
+    {
+      "id": "lifeline", "name": "Lifeline", "standIn": true,
+      "description": "+1 Dodge. (Later: +2 range on heals.)",
+      "profile": { "dodge": 1 }
+    },
+    // ----- Arcanist -----
+    {
+      "id": "ley_touched", "name": "Ley-Touched", "comingSoon": true,
+      "description": "Channeling power +1 (at most 4). (Coming soon.)"
+    },
+    {
+      "id": "focus", "name": "Focus",
+      "description": "+1 ranged accuracy.",
+      "profile": { "rangedAccuracy": 1 }
+    },
+    {
+      "id": "wellspring", "name": "Wellspring", "standIn": true,
+      "description": "+1 AP. (Later: ley points can cut cooldowns by one more round.)",
+      "profile": { "ap": 1 }
     }
   ]
 }

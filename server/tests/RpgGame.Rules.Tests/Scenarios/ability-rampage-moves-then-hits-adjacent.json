@@ -1,0 +1,30 @@
+{
+  // H2.1 PR 2 (Reaver's Rampage): an "auto" ability with a move to a cell finds its targets where the move ends. The Reaver
+  // runs 2 cells to (7,5), next to both goblins in front, and strikes each with its own roll; the one behind (2,5) is out of
+  // reach. The move is on top of the movement budget.
+  "description": "Rampage: move to a cell, then hit every adjacent enemy",
+  "abilities": [
+    {
+      "id": "rampage", "name": "Rampage", "ap": 4, "cooldown": 3, "tags": ["melee", "movement"],
+      "target": { "kind": "auto", "filter": "enemy", "range": 1 },
+      "effects": [
+        { "kind": "move", "to": "cell", "maxCells": 2, "usesMovementBudget": false },
+        { "kind": "attack", "roll": "melee", "damage": { "die": "weapon" } }
+      ]
+    }
+  ],
+  "combatants": [
+    { "id": "Reaver", "side": "party", "at": [5, 5], "abilities": ["rampage"] },
+    { "id": "G1",     "side": "enemy", "at": [8, 5] },
+    { "id": "G2",     "side": "enemy", "at": [8, 6] },
+    { "id": "Behind", "side": "enemy", "at": [2, 5] }
+  ],
+  "plans": { "Reaver": ["ability rampage 7,5"] },
+  "dice": [11, 6, 11, 4],                // G1: hit for 6; G2: hit for 4
+  "expect": {
+    "positions": { "Reaver": [7, 5] },
+    "hp": { "G1": 14, "G2": 16, "Behind": 20 },
+    "abilityUses": [ { "tick": 1, "id": "Reaver", "ability": "rampage", "targets": ["G1", "G2"] } ],
+    "cooldowns": { "Reaver": { "rampage": 3 } }
+  }
+}

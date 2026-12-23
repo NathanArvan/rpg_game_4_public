@@ -213,7 +213,8 @@ public sealed class AbilityCatalog
         if (moves.Count > 1) Fail("an ability can move its caster only once (one \"move\" effect)");
         if (moves.FirstOrDefault() is { } move)
         {
-            if (move.To == "cell" && !self) Fail("a move to a \"cell\" needs a \"self\" target kind");
+            // A move to a cell then finds its targets where it ends (Rampage: auto, H2.1), or acts on the caster (Dash, Vanish).
+            if (move.To == "cell" && !self && kind != "auto") Fail("a move to a \"cell\" needs a \"self\" or \"auto\" target kind");
             if (move.To == "target" && kind != "combatant") Fail("a move to the \"target\" needs a \"combatant\" target kind");
         }
         if (moves.Count == 0 && effects.Any(e => e.Damage?.BonusIfMoved is not null))
