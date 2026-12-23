@@ -9,11 +9,15 @@ public class RoundOrchestrator(
     IRedisGameState redisState,
     IPlanningTimer timer,
     IViewerBroadcaster broadcaster,
-    ILogger<RoundOrchestrator> logger) : IRoundOrchestrator
+    ILogger<RoundOrchestrator> logger,
+    PlaybackPacing? pacing = null) : IRoundOrchestrator
 {
+    private readonly PlaybackPacing _pacing = pacing ?? PlaybackPacing.Normal;
+
     /// <summary>
     /// Wait for clients to play the round back before the next phase starts (and its planning timer runs): as long as
-    /// <see cref="PlaybackEstimate"/> says playback takes. Tests turn it off.
+    /// <see cref="PlaybackEstimate"/> says playback takes (÷ <see cref="PlaybackPacing.Speed"/>, which E2E raises). Tests
+    /// turn it off.
     /// </summary>
     internal bool WaitForPlayback { get; init; } = true;
 
@@ -32,7 +36,7 @@ public class RoundOrchestrator(
         await broadcaster.ResolutionCompletedAsync(sessionId, round);
 
         if (WaitForPlayback) // let clients play the round back before the next phase
-            await Task.Delay(PlaybackEstimate.For(resolution));
+            await Task.Delay(_pacing.Wait(PlaybackEstimate.For(resolution)));
 
         var winningSide = EncounterEndCheck.Evaluate(resolution.UpdatedCombatants);
         if (winningSide is not null)

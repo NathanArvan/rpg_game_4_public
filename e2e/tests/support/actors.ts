@@ -6,8 +6,16 @@ import { Browser, expect, Locator, Page } from '@playwright/test';
  * exactly like two people on two machines.
  */
 
+/**
+ * How fast rounds play back in the browser (the client's `rpg.playback.speedOverride`). Match the API's
+ * `Playback__Speed` (docker-compose.e2e.yml: 4), or the client finishes early and waits for the server anyway.
+ * `E2E_PLAYBACK_SPEED=1` watches rounds at normal speed.
+ */
+export const PLAYBACK_SPEED = Number(process.env.E2E_PLAYBACK_SPEED ?? 4);
+
 export async function newActor(browser: Browser): Promise<Page> {
   const context = await browser.newContext();
+  await context.addInitScript(speed => localStorage.setItem('rpg.playback.speedOverride', String(speed)), PLAYBACK_SPEED);
   const page = await context.newPage();
   page.on('pageerror', err => console.error(`[pageerror] ${err.message}`));
   await page.goto('/');
@@ -83,7 +91,8 @@ export function feedEntries(page: Page): Locator {
 }
 
 /**
- * How long a round's playback may run before the next planning phase opens (the server waits it out, at speed 1).
+ * How long a round's playback may run before the next planning phase opens (the server waits it out, at speed 1
+ * without `Playback__Speed`).
  * Each attack plays on its own (about 3 s with its card), so a busy round can take most of a minute. Also used for
  * a feed line that arrives during playback.
  */
