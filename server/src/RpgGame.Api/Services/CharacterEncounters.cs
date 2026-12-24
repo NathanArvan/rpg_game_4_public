@@ -25,6 +25,18 @@ internal static class CharacterEncounters
     public static async Task<Guid?> ActiveAsync(AppDbContext db, Guid characterId) =>
         (await ActiveAsync(db, [characterId])).TryGetValue(characterId, out var id) ? id : null;
 
+    /// <summary>
+    /// The characters, their rows locked until the caller's transaction ends: anyone else locking one of them waits for it.
+    /// In id order, so two battles sharing several characters can't each hold one the other needs.
+    /// </summary>
+    public static Task<List<Character>> LoadAndLockAsync(AppDbContext db, IReadOnlyCollection<Guid> characterIds)
+    {
+        var ids = characterIds.ToArray();
+        return db.Database.IsRelational()
+            ? db.Characters.FromSql($"""SELECT * FROM "Characters" WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE""").ToListAsync()
+            : db.Characters.Where(c => ids.Contains(c.Id)).ToListAsync();
+    }
+
     /// <summary>The refusal when a character is still fighting elsewhere (P5).</summary>
     public static string StillInBattle(string name) => $"{name} is still in a battle in another session.";
 }

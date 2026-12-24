@@ -294,4 +294,4 @@ Branch `feat/h2.2b-report-screens`: V1–V4. Client only; no API or contract cha
 
 **Tests:** specs for every component, `battle-format.spec.ts`, and E2E: Training Dummy goes from the overlay to the report to the filtered list and back to the battle; the lab's ending scenes.
 
-**Found on the way, not fixed:** two unrelated battles started at the same moment can make one fail with "Another battle took one of these characters just now. Try again." `StartEncounter`'s Serializable transaction (H2.1 PR 3) reports every serialization conflict that way. Retrying the transaction a few times would fix it.
+**Found on the way (fixed right after, in `fix/concurrent-battle-start`):** two unrelated battles started at the same moment can make one fail with "Another battle took one of these characters just now. Try again." `StartEncounter`'s Serializable transaction (H2.1 PR 3) reports every serialization conflict that way. The fix locks only the rows of the characters being taken, so unrelated battles no longer conflict.
