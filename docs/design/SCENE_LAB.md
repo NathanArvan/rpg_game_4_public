@@ -50,7 +50,7 @@ Playwright script can open the same view. `/preview` (the old sandbox) redirects
 ## Scenes
 
 A scene is a TypeScript module in `client/src/app/features/lab/scenes/` exporting a `LabScene` (`scene.model.ts`),
-listed in `scenes/index.ts`. Three kinds:
+listed in `scenes/index.ts`. Three kinds, plus endings (below):
 
 | Kind | Use it for | Has a round? |
 |---|---|---|
@@ -70,6 +70,10 @@ user ids), and, for events and rounds, the `resolution` (a `ResolutionPayload` w
 `ResolutionFeedFormatter` and the characterization tests), so the log reads like the real thing. `scenes.spec.ts`
 checks every scene (ids, everyone on the map, terrain and heights sized to it, a round only on events and rounds,
 round numbers that follow on).
+
+**Endings** (kind `ending`, H2.2b) show what comes after a battle: the result overlay on the board (`battle-end`), or the
+report page (`battle-report`, `battle-report-fogged`, with `showReport`). They give an `outcome` and a `report`, which the
+lab serves instead of the API; `scenes.spec.ts` checks that the report's numbers add up.
 
 **Scenes so far:** `elevation` (still: hill, mesa, ramp, ledge), `opportunity-attack` (event), `preview-field` (round:
 the old `/preview` board, a kitchen sink).

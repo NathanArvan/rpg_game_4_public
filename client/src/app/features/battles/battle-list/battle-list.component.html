@@ -1,0 +1,58 @@
+<main class="page">
+  <h1>Past battles</h1>
+  <a routerLink="/">← Back to Lobby</a>
+
+  <div class="filters">
+    <label>Outcome
+      <select data-testid="outcome-filter" (change)="filter({ outcome: $any($event.target).value })">
+        <option value="" [selected]="!outcome()">All</option>
+        @for (o of outcomes; track o.id) { <option [value]="o.id" [selected]="o.id === outcome()">{{ o.label }}</option> }
+      </select>
+    </label>
+    <label>Quick Battle
+      <select data-testid="preset-filter" (change)="filter({ preset: $any($event.target).value })">
+        <option value="" [selected]="!presetId()">All battles</option>
+        @for (p of presets(); track p.id) { <option [value]="p.id" [selected]="p.id === presetId()">{{ p.name }}</option> }
+      </select>
+    </label>
+  </div>
+
+  @if (problem()) {
+    <p class="problem">{{ problem() }} <button (click)="retry()">Retry</button></p>
+  } @else {
+    @if (list(); as l) {
+      @if (l.battles.length) {
+        <div class="scroll">
+          <table [class.loading]="loading()">
+            <thead>
+              <tr><th scope="col">Battle</th><th scope="col">Outcome</th><th scope="col">Rounds</th><th scope="col">Map</th><th scope="col">Your characters</th><th scope="col">Ended</th></tr>
+            </thead>
+            <tbody>
+              @for (b of l.battles; track b.encounterId) {
+                <tr>
+                  <th scope="row"><a [routerLink]="['/battles', b.encounterId]">{{ b.name }}</a></th>
+                  <td><span class="outcome" [class]="tone(b)">{{ label(b) }}</span></td>
+                  <td class="number">{{ b.rounds }}</td>
+                  <td>{{ b.mapName ?? '–' }}</td>
+                  <td>{{ b.myCharacters.length ? b.myCharacters.join(', ') : 'GM' }}</td>
+                  <td class="when">{{ b.endedAt | date: 'medium' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="empty">{{ filtered() ? 'No battles match these filters.' : 'No battles yet. Finish one and its report shows up here.' }}</p>
+      }
+      @if (l.page > 1 || hasOlder()) {
+        <div class="pages">
+          <button (click)="goTo(l.page - 1)" [disabled]="l.page <= 1 || loading()">← Newer</button>
+          <span>{{ range() }}</span>
+          <button (click)="goTo(l.page + 1)" [disabled]="!hasOlder() || loading()">Older →</button>
+        </div>
+      }
+    } @else {
+      <p>Loading…</p>
+    }
+  }
+</main>

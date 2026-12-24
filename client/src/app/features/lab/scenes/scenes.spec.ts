@@ -1,4 +1,5 @@
 import { SCENES } from './index';
+import { sideTotals } from '../../battles/battle-format';
 
 describe('Scene Lab scenes', () => {
   it('have unique, URL-safe ids', () => {
@@ -31,8 +32,27 @@ describe('Scene Lab scenes', () => {
       });
 
       it('plays a round only if it is an event or a round, and the round follows the scene', () => {
-        expect(!!scene.resolution).toBe(scene.kind !== 'still');
+        expect(!!scene.resolution).toBe(scene.kind === 'event' || scene.kind === 'round');
         if (scene.resolution) expect(scene.resolution.newRoundNumber).toBe(scene.roundNumber + 1);
+      });
+
+      it('has an outcome and a report only as an ending, with numbers that add up', () => {
+        expect(!!scene.outcome).toBe(scene.kind === 'ending');
+        expect(!!scene.report).toBe(scene.kind === 'ending');
+        if (!scene.report) return;
+        const { combatants, roundDetails } = scene.report;
+        const taken = (side: string) => combatants.filter(c => c.side === side).reduce((sum, c) => sum + c.stats.damageTaken, 0);
+        const against = (side: string) => combatants.filter(c => c.side === side).reduce((sum, c) => sum + c.stats.attacksAgainst, 0);
+        const party = sideTotals(combatants, 'party'), enemy = sideTotals(combatants, 'enemy');
+        expect([party.damageDealt, enemy.damageDealt]).toEqual([taken('enemy'), taken('party')]);
+        expect([party.attacksRolled, enemy.attacksRolled]).toEqual([against('enemy'), against('party')]);
+        for (const c of combatants) {
+          const rounds = roundDetails.flatMap(r => r.combatants).filter(r => r.id === c.id);
+          const sum = (of: (r: (typeof rounds)[number]) => number) => rounds.reduce((total, r) => total + of(r), 0);
+          expect([sum(r => r.damageDealt), sum(r => r.damageTaken), sum(r => r.healingDone), sum(r => r.falls)]).withContext(c.name)
+            .toEqual([c.stats.damageDealt, c.stats.damageTaken, c.stats.healingDone, c.stats.falls]);
+          if (!c.unseen) expect(c.endHp).withContext(c.name).toBe(c.startHp! - c.stats.damageTaken + c.stats.healingReceived);
+        }
       });
     });
   }

@@ -9,6 +9,7 @@
       <button [class.active]="activeFlow === 'player'" (click)="activeFlow = 'player'">Player</button>
       <button [class.active]="activeFlow === 'gm'" (click)="activeFlow = 'gm'">GM</button>
       <a routerLink="/character">My Characters</a>
+      <a routerLink="/battles">Past Battles</a>
       <button class="logout-btn" (click)="auth.logout()">Logout</button>
     </div>
 

@@ -12,6 +12,9 @@ import { loadCaptured, parseScene, saveCaptured, toSceneModule } from '../captur
 import { ReviewFocusService } from '../../../core/ux/review-focus.service';
 import { CameraLinkService } from '../../../core/ux/camera-link.service';
 import { copyOrDownload } from '../../../core/ux/clipboard';
+import { BattleReportViewComponent } from '../../battles/battle-report-view/battle-report-view.component';
+import { BattleReportService } from '../../../core/services/battle-report.service';
+import { LabBattleReportService } from '../lab-battle-report.service';
 import { LabScene, SCENE_KINDS } from '../scenes/scene.model';
 import { sceneSeedActions } from '../scene-seed';
 import { describeBeat } from '../beat-label';
@@ -35,11 +38,12 @@ export const LAB_SPEEDS = [0.25, 0.5, 1, 2] as const;
 @Component({
   selector: 'app-scene-lab',
   standalone: true,
-  imports: [CombatLayoutComponent, ComparePaneComponent],
+  imports: [CombatLayoutComponent, ComparePaneComponent, BattleReportViewComponent],
   templateUrl: './scene-lab.component.html',
   styleUrl: './scene-lab.component.scss',
   // Compare panes' cameras move together (each viewport finds this one).
-  providers: [CameraLinkService],
+  // The result overlay gets the scene's report instead of asking the API.
+  providers: [CameraLinkService, LabBattleReportService, { provide: BattleReportService, useExisting: LabBattleReportService }],
 })
 export class SceneLabComponent implements OnInit, OnDestroy {
   private readonly store = inject(Store);
@@ -51,6 +55,7 @@ export class SceneLabComponent implements OnInit, OnDestroy {
   readonly areas = UX_AREAS;
   readonly reviewFocus = inject(ReviewFocusService);
   readonly cameraLink = inject(CameraLinkService);
+  private readonly labReports = inject(LabBattleReportService);
 
   readonly kinds = SCENE_KINDS;
   readonly speeds = LAB_SPEEDS;
@@ -261,6 +266,7 @@ export class SceneLabComponent implements OnInit, OnDestroy {
 
   private seed(): void {
     this.seeded = true;
+    this.labReports.report = this.scene().report ?? null;
     this.store.dispatch(sceneSeedActions(this.scene()));
   }
 

@@ -12,6 +12,10 @@
   color: white;
 }
 
+.flow-tabs a {
+  margin-left: 12px;
+}
+
 .logout-btn {
   float: right;
 }

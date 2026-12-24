@@ -1,0 +1,28 @@
+:host { display: block; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 6px; font-size: 13px; color: #444; }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+.swatch.party { background: #1565c0; }
+.swatch.enemy { background: #c62828; }
+.fell-key { margin-right: 5px; font-style: normal; color: #555; }
+
+.scroll { overflow-x: auto; }
+svg { display: block; }
+.grid { stroke: #e3e3e8; stroke-width: 1; }
+.tick { font-size: 12px; fill: #666; font-variant-numeric: tabular-nums; }
+path.party { fill: #1565c0; }
+path.enemy { fill: #c62828; }
+.hit { fill: transparent; }
+.hit.active { fill: rgba(0, 0, 0, .06); }
+.round:focus { outline: none; }
+.round:focus-visible .hit { stroke: #1a237e; stroke-width: 2; }
+
+.readout { min-height: 1.4em; margin: 6px 0; font-size: 13px; }
+.hint { color: #666; }
+
+details { font-size: 13px; }
+summary { cursor: pointer; color: #444; }
+table { margin-top: 6px; border-collapse: collapse; }
+th, td { padding: 3px 12px 3px 0; text-align: right; font-variant-numeric: tabular-nums; }
+th { font-weight: 600; color: #555; }
+td.names, th:last-child { text-align: left; }

@@ -34,6 +34,29 @@ test('Training Dummy: play a Quick Battle to victory, then play again', async ({
 
   await expect(result.locator('.headline')).toHaveText('Victory');
 
+  // The overlay sums the battle up (H2.2b): one hit landed, and the Dummy had 1 HP.
+  const hero = result.locator('app-battle-summary tbody tr');
+  await expect(hero).toHaveCount(1);
+  await expect(hero.locator('td').first()).toHaveText('1');
+  await expect(hero.locator('td').nth(2)).toHaveText(/\d+%1 \/ \d+/);
+
+  // The full report, then the list of past battles and back into the report from there.
+  await page.getByRole('link', { name: /Full report/ }).click();
+  await expect(page).toHaveURL(/\/battles\/[0-9a-f-]{36}$/);
+  await expect(page.locator('app-battle-report-view .head')).toContainText('Victory');
+  await page.locator('[data-combatant=Dummy] .open').click();
+  await expect(page.locator('app-combatant-details')).toContainText('1 time');
+  await page.getByRole('link', { name: 'Past battles' }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await page.getByTestId('outcome-filter').selectOption('enemy');
+  await expect(page.locator('.empty')).toHaveText('No battles match these filters.');
+  await page.getByTestId('outcome-filter').selectOption('party');
+  await page.getByTestId('preset-filter').selectOption({ label: 'Training Dummy' });
+  await page.locator('tbody a').click();
+  await expect(page.locator('app-battle-report-view')).toBeVisible();
+
+  // The battle is still where it was left.
+  await page.getByRole('link', { name: 'Lobby' }).last().click();
   await page.getByRole('button', { name: 'Play again' }).click();
   await expect(result).toHaveCount(0);
   await expectPlanningRound(page, 1);

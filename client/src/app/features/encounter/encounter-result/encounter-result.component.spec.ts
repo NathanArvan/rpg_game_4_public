@@ -1,14 +1,17 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideStore, Store } from '@ngxs/store';
+import { of } from 'rxjs';
+import { BattleReportService } from '../../../core/services/battle-report.service';
 import { EncounterResultComponent } from './encounter-result.component';
 import { EncounterState } from '../../../state/encounter/encounter.state';
 import { FeedState } from '../../../state/feed/feed.state';
-import { EncounterEnded } from '../../../state/encounter/encounter.actions';
+import { EncounterEnded, EncounterStarted } from '../../../state/encounter/encounter.actions';
 import { QuickBattleService } from '../../../core/services/quick-battle.service';
 import { SessionState } from '../../../state/session/session.state';
 import { SetGmSession, SetQuickBattleSession } from '../../../state/session/session.actions';
 import { loadSession } from '../../../state/session/saved-session';
-import { makeCharacterResult } from '../../../testing/builders';
+import { makeBattleReport, makeCharacterResult } from '../../../testing/builders';
 
 describe('EncounterResultComponent', () => {
   let component: EncounterResultComponent;
@@ -24,6 +27,8 @@ describe('EncounterResultComponent', () => {
       providers: [
         provideStore([EncounterState, FeedState, SessionState]),
         { provide: QuickBattleService, useValue: quickBattle },
+        provideRouter([]),
+        { provide: BattleReportService, useValue: { get: (id: string) => of(makeBattleReport({ encounterId: id })) } },
       ],
     }).compileComponents();
 
@@ -90,6 +95,12 @@ describe('EncounterResultComponent', () => {
     const lines = [...fixture.nativeElement.querySelectorAll('.result')].map((li: HTMLElement) => li.textContent!.trim());
     expect(lines).toEqual(['Mira 12 / 14 HP', 'Bram 1 / 19 HP — injured (−2 max HP)']);
     expect(fixture.nativeElement.querySelector('.result.injured').textContent).toContain('Bram');
+  });
+
+  it('shows the battle\'s summary with a link to its report (H2.2b)', () => {
+    store.dispatch([new EncounterStarted('enc-9', []), new EncounterEnded('party', 3)]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-battle-summary .full-report').getAttribute('href')).toBe('/battles/enc-9');
   });
 
   it('lists nothing without characters (Quick Battle)', () => {

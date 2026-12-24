@@ -1,0 +1,43 @@
+<div class="legend">
+  <span><i class="swatch party"></i>Party</span>
+  <span><i class="swatch enemy"></i>Enemies</span>
+  @if (anyoneFell()) { <span><i class="fell-key">▼</i>Someone on that side fell</span> }
+</div>
+<div class="scroll">
+  <svg [attr.width]="width()" [attr.height]="height" role="group" aria-label="Damage dealt by each side, per round" (mouseleave)="active.set(null)">
+    @for (t of ticks(); track t.value) {
+      <line class="grid" [attr.x1]="plot.left" [attr.x2]="width()" [attr.y1]="t.y" [attr.y2]="t.y" />
+      <text class="tick" [attr.x]="plot.left - 8" [attr.y]="t.y + 4" text-anchor="end">{{ t.value }}</text>
+    }
+    @for (g of groups(); track g.round) {
+      <g class="round" tabindex="0" role="img" [attr.aria-label]="g.summary" [attr.data-round]="g.round"
+         (mouseenter)="active.set(g.round)" (focus)="active.set(g.round)" (blur)="active.set(null)">
+        <rect class="hit" [class.active]="active() === g.round" [attr.x]="g.x" [attr.y]="plot.top" [attr.width]="band()" [attr.height]="height - plot.top" />
+        @if (g.partyBar) { <path class="party" [attr.d]="g.partyBar" /> }
+        @if (g.enemyBar) { <path class="enemy" [attr.d]="g.enemyBar" /> }
+        @if (g.partyFell.length) { <path class="party fell" [attr.d]="g.partyMark" /> }
+        @if (g.enemyFell.length) { <path class="enemy fell" [attr.d]="g.enemyMark" /> }
+        <text class="tick" [attr.x]="g.middle" [attr.y]="baseline + 30" text-anchor="middle">{{ g.round }}</text>
+      </g>
+    }
+  </svg>
+</div>
+<p class="readout">
+  @if (readout(); as r) {
+    Round {{ r.round }}: <i class="swatch party"></i>party <strong>{{ r.party }}</strong>,
+    <i class="swatch enemy"></i>enemies <strong>{{ r.enemy }}</strong>@if (fellIn(r)) {<span> · fell: {{ fellIn(r) }}</span>}
+  } @else {
+    <span class="hint">Point at a round for its numbers.</span>
+  }
+</p>
+<details>
+  <summary>Show as a table</summary>
+  <table>
+    <thead><tr><th scope="col">Round</th><th scope="col">Party damage</th><th scope="col">Enemy damage</th><th scope="col">Fell</th></tr></thead>
+    <tbody>
+      @for (r of rounds(); track r.round) {
+        <tr><td>{{ r.round }}</td><td>{{ r.party }}</td><td>{{ r.enemy }}</td><td class="names">{{ fellIn(r) }}</td></tr>
+      }
+    </tbody>
+  </table>
+</details>

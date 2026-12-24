@@ -1,3 +1,4 @@
+import { BATTLE_END, BATTLE_REPORT, BATTLE_REPORT_FOGGED } from './battle-end.scene';
 import { BUSY_TICK } from './busy-tick.scene';
 import { ROUND_END } from './round-end.scene';
 import { ELEVATION } from './elevation.scene';
@@ -17,4 +18,7 @@ export const SCENES: readonly LabScene[] = [
   LONG_MARCH,
   OPPORTUNITY_ATTACK,
   PREVIEW_FIELD,
+  BATTLE_END,
+  BATTLE_REPORT,
+  BATTLE_REPORT_FOGGED,
 ];
