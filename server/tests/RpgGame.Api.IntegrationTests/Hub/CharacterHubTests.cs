@@ -128,6 +128,84 @@ public class CharacterHubTests(ApiFactory api) : IAsyncLifetime
         Assert.Equal(("Bram the Bold", "vanguard", "Vanguard 1"), (renamed!.Name, renamed.ClassId, renamed.Profile.Name));
     }
 
+    [Fact]
+    public async Task Unrelated_battles_can_all_start_at_the_same_moment()
+    {
+        var users = new List<HubClient>();
+        try
+        {
+            // Several goes, since a clash needs the starts to overlap.
+            for (var go = 0; go < 3; go++)
+            {
+                var starts = new List<(HubClient Gm, string JoinCode)>();
+                for (var i = 0; i < 6; i++)
+                {
+                    var gm = await HubClient.ConnectNewUserAsync(api);
+                    var player = await HubClient.ConnectNewUserAsync(api);
+                    users.AddRange([gm, player]);
+                    var joinCode = await NewSessionAsync(gm);
+                    await JoinWithNewCharacterAsync(player, joinCode, $"Hero {go}-{i}");
+                    starts.Add((gm, joinCode));
+                }
+                await Task.WhenAll(starts.Select(s => s.Gm.InvokeAsync(Methods.StartEncounter, s.JoinCode, null, false, null)));
+            }
+        }
+        finally
+        {
+            foreach (var user in users) await user.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Two_battles_starting_at_once_cannot_both_take_the_same_character()
+    {
+        var first = await NewSessionAsync(_gm);
+        var second = await NewSessionAsync(_otherGm);
+        var characterId = await JoinWithNewCharacterAsync(_player, first, "Mira");
+        await _player.InvokeAsync(Methods.JoinSession, second, "Mira's player", characterId.ToString());
+
+        var results = await Task.WhenAll(TryStartAsync(_gm, first), TryStartAsync(_otherGm, second));
+
+        Assert.Single(results, error => error is null);
+        Assert.Contains("Mira is still in a battle in another session.", Assert.Single(results, error => error is not null));
+        Assert.Equal(1, await ActiveBattlesOfAsync(characterId));
+    }
+
+    [Fact]
+    public async Task Starting_the_same_session_twice_at_once_starts_one_battle()
+    {
+        var joinCode = await NewSessionAsync(_gm);
+        var characterId = await JoinWithNewCharacterAsync(_player, joinCode, "Mira");
+
+        // Two connections: one connection's calls run one after the other.
+        await using var secondTab = await HubClient.ReconnectAsync(api, _gm);
+        var results = await Task.WhenAll(TryStartAsync(_gm, joinCode), TryStartAsync(secondTab, joinCode));
+
+        Assert.Single(results, error => error is null);
+        Assert.Contains("An encounter is already active for this session.", Assert.Single(results, error => error is not null));
+        Assert.Equal(1, await ActiveBattlesOfAsync(characterId));
+    }
+
+    private async Task<Guid> JoinWithNewCharacterAsync(HubClient player, string joinCode, string name)
+    {
+        using var http = player.Http(api);
+        var character = await (await http.PostAsJsonAsync("/api/characters", new CreateCharacterRequest(name, "ranger")))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<CharacterDto>();
+        await player.InvokeAsync(Methods.JoinSession, joinCode, $"{name}'s player", character!.Id.ToString());
+        return character.Id;
+    }
+
+    /// <summary>Null when the battle started, else why it was refused.</summary>
+    private static async Task<string?> TryStartAsync(HubClient gm, string joinCode)
+    {
+        try { await gm.InvokeAsync(Methods.StartEncounter, joinCode, null, false, null); return null; }
+        catch (HubException ex) { return ex.Message; }
+    }
+
+    private Task<int> ActiveBattlesOfAsync(Guid characterId) =>
+        api.InScopeAsync(sp => sp.GetRequiredService<AppDbContext>().EncounterCombatants
+            .CountAsync(c => c.CharacterId == characterId && c.Encounter.Status == RpgGame.Domain.Entities.EncounterStatus.Active));
+
     private Task<Guid> SessionIdAsync(string joinCode) =>
         api.InScopeAsync(async sp =>
             (await sp.GetRequiredService<AppDbContext>().GameSessions.SingleAsync(s => s.JoinCode == joinCode)).Id);

@@ -17,6 +17,8 @@ public class EncounterService(
     MapCatalog? maps = null) : IEncounterService
 {
 
+    private const string AlreadyActive = "An encounter is already active for this session.";
+
     public async Task<EncounterStartedResult> StartEncounterAsync(
         string joinCode, string userId, string? mapId = null, bool fogOfWar = false, string? intelSharing = null)
     {
@@ -39,7 +41,7 @@ public class EncounterService(
             .FirstOrDefaultAsync(e => e.GameSessionId == gameSession.Id && e.Status == EncounterStatus.Active);
 
         if (activeEncounter is not null)
-            throw new GameActionException("An encounter is already active for this session.");
+            throw new GameActionException(AlreadyActive);
 
         // The GM's map (3M.2, SPRINT_3M M7): a map file, or a blank 20×20 grid.
         MapDefinition? mapFile = null;
@@ -60,17 +62,16 @@ public class EncounterService(
             .Select(id => id!.Value)
             .ToList();
 
-        // The re-check (SPRINT_H2_1 P5) and the insert share one transaction: two GMs starting at once can't both take a
-        // character. Serializable makes Postgres refuse the second; the in-memory test database has no transactions.
-        await using var tx = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
-            : null;
+        // The re-check (SPRINT_H2_1 P5) and the insert share one transaction that holds the characters' rows: of two battles
+        // starting at once with the same character, the second waits here, then finds it busy. Battles that share no character
+        // don't affect each other. The in-memory test database has no transactions.
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync() : null;
 
-        var characterMap = await db.Characters
-            .Where(c => charIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id);
+        var characterMap = (await CharacterEncounters.LoadAndLockAsync(db, charIds)).ToDictionary(c => c.Id);
 
         var busy = await CharacterEncounters.ActiveAsync(db, characterMap.Keys.ToList());
+        if (busy.Count > 0 && await db.Encounters.AnyAsync(e => e.GameSessionId == gameSession.Id && e.Status == EncounterStatus.Active))
+            throw new GameActionException(AlreadyActive); // the same session, started twice at once
         if (busy.Count > 0)
             throw new GameActionException(CharacterEncounters.StillInBattle(characterMap[busy.Keys.First()].Name));
 
@@ -151,9 +152,11 @@ public class EncounterService(
             await db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
         }
-        catch (Exception ex) when (ex.GetBaseException() is Npgsql.PostgresException { SqlState: "40001" })
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
+            { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, TableName: "Encounters" })
         {
-            throw new GameActionException("Another battle took one of these characters just now. Try again.");
+            // The session's one-active-encounter index: started twice at once, with no character in common.
+            throw new GameActionException(AlreadyActive);
         }
 
         var battleMap = mapFile?.Map ?? RpgGame.Rules.BattleMap.Open(20, 20);
