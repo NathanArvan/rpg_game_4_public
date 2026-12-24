@@ -210,7 +210,14 @@ public sealed record PeriodicOutcome(
     int HpAfter,
     CombatantStatus Status,
     bool Fell = false,
-    int ConditionDamage = 0);
+    int ConditionDamage = 0)
+{
+    /// <summary>
+    /// Who put the condition on the bearer, or null when nobody did (Channeling). Battle reports credit the damage or healing
+    /// to them (SPRINT_H2_2B M4); it isn't sent to clients.
+    /// </summary>
+    public string? SourceId { get; init; }
+}
 
 /// <summary>A condition that ran out at the end of a round (3B.4).</summary>
 public sealed record ExpiredCondition(string CombatantId, string ConditionId);

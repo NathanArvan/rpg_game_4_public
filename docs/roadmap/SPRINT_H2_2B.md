@@ -265,4 +265,17 @@ A quick estimate from profiles alone (damage per round × durability, each side)
 
 ## What changed in PR 1
 
-(to be filled in)
+Branch `feat/h2.2b-battle-stats`: M1–M6, P1–P7. No screens yet: the reports are read over REST.
+
+**Built as planned**, except:
+- **P1, columns:** `PresetId`, `MapId`, `EndedAt` and `SetupHash` are on `Encounter` only, not repeated on `BattleReports` (the two are one to one). `BattleReports` has `WinningSide`, `Rounds`, `StatsVersion` and `Totals`. Names, sides and profiles come from `EncounterCombatants`, which already keep a snapshot.
+- **P1, seen enemies:** each fogged round also saves which enemies the party saw at any moment, from `RoundSightings`.
+- **P4:** `Encounter.RoundNumber` is the round being planned until the battle ends, then the last round. An abandoned battle says the round the GM ended it in, and its report's `Rounds` counts only the resolved ones.
+- **P7, "Unseen enemies":** the row has only the attacks these enemies made and took and the damage. It leaves out how many there were, their HP, abilities, AP and movement.
+- **P7, Quick Battle:** its user is the campaign's GM on paper but gets a player's view.
+- **M2, AP spent** is the cost of the queue, including actions never reached because the combatant fell.
+- **M7** (escapes) comes with H2.2 PR 3a.
+
+**A battle already under way at the deploy** gets no report: its first rounds were never counted.
+
+**Tests:** `BattleStatsTests`, `BattleReportTests`, `BattleReportHubTests`; every scenario also checks that HP before − taken + healed = HP after, and that damage dealt equals damage taken.

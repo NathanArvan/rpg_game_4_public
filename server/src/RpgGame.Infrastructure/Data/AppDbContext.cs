@@ -19,6 +19,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<Encounter> Encounters => Set<Encounter>();
     public DbSet<EncounterCombatant> EncounterCombatants => Set<EncounterCombatant>();
     public DbSet<GameEvent> GameEvents => Set<GameEvent>();
+    public DbSet<EncounterRoundStats> EncounterRoundStats => Set<EncounterRoundStats>();
+    public DbSet<BattleReport> BattleReports => Set<BattleReport>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -104,6 +106,23 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasOne(ge => ge.Encounter).WithMany()
              .HasForeignKey(ge => ge.EncounterId).OnDelete(DeleteBehavior.Cascade);
             e.Property(ge => ge.Payload).HasColumnType("jsonb");
+        });
+
+        // Battle reports (H2.2b, SPRINT_H2_2B P1).
+        builder.Entity<EncounterRoundStats>(e =>
+        {
+            e.HasKey(r => new { r.EncounterId, r.RoundNumber });
+            e.HasOne(r => r.Encounter).WithMany()
+             .HasForeignKey(r => r.EncounterId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(r => r.Stats).HasColumnType("jsonb");
+        });
+
+        builder.Entity<BattleReport>(e =>
+        {
+            e.HasKey(r => r.EncounterId);
+            e.HasOne(r => r.Encounter).WithOne()
+             .HasForeignKey<BattleReport>(r => r.EncounterId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(r => r.Totals).HasColumnType("jsonb");
         });
     }
 
