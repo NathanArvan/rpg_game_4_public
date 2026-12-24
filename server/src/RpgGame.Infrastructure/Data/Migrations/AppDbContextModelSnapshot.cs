@@ -154,6 +154,30 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("RpgGame.Domain.Entities.BattleReport", b =>
+                {
+                    b.Property<Guid>("EncounterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Rounds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StatsVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Totals")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("WinningSide")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("EncounterId");
+
+                    b.ToTable("BattleReports");
+                });
+
             modelBuilder.Entity("RpgGame.Domain.Entities.Campaign", b =>
                 {
                     b.Property<Guid>("Id")
@@ -265,8 +289,14 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.Property<string>("MapId")
                         .HasColumnType("text");
 
+                    b.Property<string>("PresetId")
+                        .HasColumnType("text");
+
                     b.Property<int>("RoundNumber")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SetupHash")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone");
@@ -323,6 +353,23 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("EncounterCombatants");
+                });
+
+            modelBuilder.Entity("RpgGame.Domain.Entities.EncounterRoundStats", b =>
+                {
+                    b.Property<Guid>("EncounterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Stats")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("EncounterId", "RoundNumber");
+
+                    b.ToTable("EncounterRoundStats");
                 });
 
             modelBuilder.Entity("RpgGame.Domain.Entities.GameEvent", b =>
@@ -495,6 +542,17 @@ namespace RpgGame.Infrastructure.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RpgGame.Domain.Entities.BattleReport", b =>
+                {
+                    b.HasOne("RpgGame.Domain.Entities.Encounter", "Encounter")
+                        .WithOne()
+                        .HasForeignKey("RpgGame.Domain.Entities.BattleReport", "EncounterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Encounter");
                 });
 
             modelBuilder.Entity("RpgGame.Domain.Entities.CampaignMember", b =>
@@ -1444,6 +1502,17 @@ namespace RpgGame.Infrastructure.Data.Migrations
                     b.Navigation("Encounter");
 
                     b.Navigation("Profile");
+                });
+
+            modelBuilder.Entity("RpgGame.Domain.Entities.EncounterRoundStats", b =>
+                {
+                    b.HasOne("RpgGame.Domain.Entities.Encounter", "Encounter")
+                        .WithMany()
+                        .HasForeignKey("EncounterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Encounter");
                 });
 
             modelBuilder.Entity("RpgGame.Domain.Entities.GameEvent", b =>

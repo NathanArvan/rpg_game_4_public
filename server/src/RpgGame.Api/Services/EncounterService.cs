@@ -448,6 +448,9 @@ public class EncounterService(
 
         var results = writeBack is null ? new List<CharacterResultDto>() : await writeBack();
 
+        // The battle report (H2.2b, SPRINT_H2_2B P2–P3), behind the same guard; abandoned battles get one too.
+        await Reports.BattleReportWriter.AddAsync(db, encounterId, winningSide);
+
         db.GameEvents.Add(new GameEvent
         {
             Id = Guid.NewGuid(),

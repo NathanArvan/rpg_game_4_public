@@ -1615,7 +1615,10 @@ public static class RoundResolver
             HpAfter: round.Hp[r.CombatantId],
             Status: round.Status[r.CombatantId],
             Fell: fell.Contains(r.CombatantId),
-            ConditionDamage: r.ConditionDamage)).ToList();
+            ConditionDamage: r.ConditionDamage)
+        {
+            SourceId = r.Condition.SourceId,
+        }).ToList();
     }
 
     /// <summary>

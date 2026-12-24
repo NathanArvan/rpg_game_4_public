@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RpgGame.Api.Conditions;
 using RpgGame.Api.Contracts.Hub;
 using RpgGame.Api.Models;
+using RpgGame.Api.Reports;
 using RpgGame.Domain.Entities;
 using RpgGame.Infrastructure.Data;
 using RpgGame.Rules;
@@ -92,11 +93,20 @@ public class ResolutionService(
             Payload = JsonSerializer.Serialize(new { p.CombatantId, p.ConditionId, p.Amount, NewHp = p.HpAfter }, _jsonOptions),
         }));
         logger.LogInformation("ResolveRound: writing {EventCount} GameEvents to DB", events.Count);
-        if (events.Count > 0)
+        db.GameEvents.AddRange(events);
+
+        // The round's numbers for the battle report (H2.2b, SPRINT_H2_2B P1), and the round the encounter is now in, so a
+        // battle the GM ends says which round it reached (P4).
+        var sightings = new Lazy<RoundSightings>(() => RoundSightings.Build(state, outcome));
+        db.EncounterRoundStats.Add(new EncounterRoundStats
         {
-            db.GameEvents.AddRange(events);
-            await db.SaveChangesAsync();
-        }
+            EncounterId = encounterId,
+            RoundNumber = roundNumber,
+            Stats = StoredRoundStats.Of(state, outcome, encounter.FogOfWar ? sightings.Value : null).ToJson(),
+        });
+        if (roundNumber == 1) encounter.SetupHash = SetupHash.Of(encounter, state);
+        encounter.RoundNumber = newRoundNumber;
+        await db.SaveChangesAsync();
         logger.LogInformation("ResolveRound: DB write complete");
 
         foreach (var (combatantId, record) in records)
@@ -160,7 +170,6 @@ public class ResolutionService(
         await redisState.ClearLockedInAsync(encounterIdStr);
 
         // Last known enemy positions (3C.2, SPRINT_3C S4, S6): fogged encounters only, one list per viewer key.
-        var sightings = new Lazy<RoundSightings>(() => RoundSightings.Build(state, outcome));
         if (activeEncounter is { FogOfWar: true })
         {
             var intel = await redisState.GetIntelAsync(encounterIdStr) ?? [];

@@ -22,6 +22,13 @@ public class Encounter
     /// party member sees) or "callout" (each player sees through their own characters, plus what allies Call Out).
     /// </summary>
     public string IntelSharing { get; set; } = IntelSharingModes.Shared;
+    /// <summary>The Quick Battle preset it came from (H2.2b), or null for a GM's encounter.</summary>
+    public string? PresetId { get; set; }
+    /// <summary>
+    /// A hash of how the battle started (combatants, HP, positions, map; SPRINT_H2_2B P5), set when round 1 resolves: battles
+    /// with the same hash were the same fight on paper. Null on encounters from before H2.2b.
+    /// </summary>
+    public string? SetupHash { get; set; }
     public GameSession GameSession { get; set; } = null!;
     public ICollection<EncounterCombatant> Combatants { get; set; } = [];
 }

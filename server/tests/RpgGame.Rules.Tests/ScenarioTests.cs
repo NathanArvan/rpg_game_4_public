@@ -52,6 +52,7 @@ public partial class ScenarioTests
             var expect = round.Expect ?? new ExpectDto();
             var roundFailures = Check(expect, outcome);
             CheckSightings(expect, state, outcome, roundFailures);
+            CheckStats(state, outcome, config, roundFailures);
             CheckAiPlans(ExpectedAiPlans(expect.Plans, file), aiPlans, roundFailures);
             var log = EventLog(outcome);
             CheckEvents(expect.Events, log, roundFailures);
@@ -67,6 +68,29 @@ public partial class ScenarioTests
 
         Assert.True(failures.Count == 0,
             $"{file}: {scenario.Description}\n  - " + string.Join("\n  - ", failures) + "\n  " + string.Join("\n  ", logs));
+    }
+
+    /// <summary>
+    /// Battle report numbers must add up in every scenario (SPRINT_H2_2B A1): each combatant's HP moves by exactly what it
+    /// took and got back, damage dealt is damage taken, and healing done is healing received.
+    /// </summary>
+    private static void CheckStats(EncounterState start, RoundOutcome outcome, RulesConfig config, List<string> failures)
+    {
+        var stats = BattleStats.OfRound(start, outcome, config);
+        foreach (var (id, s) in stats)
+        {
+            if (s.StartHp - s.DamageTaken + s.HealingReceived != s.EndHp)
+                failures.Add($"stats: {id} went {s.StartHp} → {s.EndHp} HP, but took {s.DamageTaken} and was healed {s.HealingReceived}");
+            if (s.D20Counts.Sum() != s.AttacksRolled) failures.Add($"stats: {id} has {s.D20Counts.Sum()} d20s for {s.AttacksRolled} rolls");
+        }
+        // Conditions a scenario starts someone with have no source, so nobody is credited for them.
+        bool sourceless = outcome.PeriodicEffects.Any(p => p.SourceId is null);
+        int dealt = stats.Values.Sum(s => s.DamageDealt + s.DamageToAllies), taken = stats.Values.Sum(s => s.DamageTaken);
+        if (sourceless ? dealt > taken : dealt != taken) failures.Add($"stats: {dealt} damage dealt, {taken} taken");
+        int done = stats.Values.Sum(s => s.HealingDone), received = stats.Values.Sum(s => s.HealingReceived);
+        if (sourceless ? done > received : done != received) failures.Add($"stats: {done} healing done, {received} received");
+        int falls = outcome.DefeatedThisRound.Count(id => stats[id].Falls == 0);
+        if (falls > 0) failures.Add($"stats: {falls} combatant(s) fell without a fall counted");
     }
 
     /// <summary>The rounds to play: the "rounds" list, or the one round written at the top level.</summary>

@@ -81,6 +81,90 @@
         }
       }
     },
+    "/api/battles": {
+      "get": {
+        "tags": [
+          "Battles"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "presetId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BattleListDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/battles/{encounterId}": {
+      "get": {
+        "tags": [
+          "Battles"
+        ],
+        "parameters": [
+          {
+            "name": "encounterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BattleReportDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns": {
       "post": {
         "tags": [
@@ -423,11 +507,459 @@
   },
   "components": {
     "schemas": {
+      "ActionStatsDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "uses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rolled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "wasted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "damage": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "healing": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "AuthResponse": {
         "type": "object",
         "properties": {
           "token": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleCombatantDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "side": {
+            "type": "string",
+            "nullable": true
+          },
+          "isMine": {
+            "type": "boolean"
+          },
+          "unseen": {
+            "type": "boolean"
+          },
+          "profileId": {
+            "type": "string",
+            "nullable": true
+          },
+          "profileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "startHp": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "endHp": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "maxHp": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "stats": {
+            "$ref": "#/components/schemas/BattleStatsDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleListDto": {
+        "type": "object",
+        "properties": {
+          "battles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BattleSummaryDto"
+            },
+            "nullable": true
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleReportDto": {
+        "type": "object",
+        "properties": {
+          "encounterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "presetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "mapId": {
+            "type": "string",
+            "nullable": true
+          },
+          "mapName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fogOfWar": {
+            "type": "boolean"
+          },
+          "winningSide": {
+            "type": "string",
+            "nullable": true
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "combatants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BattleCombatantDto"
+            },
+            "nullable": true
+          },
+          "roundDetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BattleRoundDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleRoundCombatantDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "damageDealt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "damageTaken": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "healingDone": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "falls": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleRoundDto": {
+        "type": "object",
+        "properties": {
+          "roundNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "combatants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BattleRoundCombatantDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleStatsDto": {
+        "type": "object",
+        "properties": {
+          "attacksRolled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expectedHits": {
+            "type": "number",
+            "format": "double"
+          },
+          "attacksWasted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WastedCountDto"
+            },
+            "nullable": true
+          },
+          "damageDealt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overkill": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "periodicDamage": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "damageToAllies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "biggestHit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fallsCaused": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "finishingBlows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "d20Average": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "d20Counts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "attacksAgainst": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missesAgainst": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expectedHitsAgainst": {
+            "type": "number",
+            "format": "double"
+          },
+          "damageTaken": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "falls": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attacksIntercepted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "damageIntercepted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "healingDone": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overheal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "healingReceived": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revives": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stabilizes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conditionsApplied": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conditionsResisted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "apAvailable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "apSpent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "apWasted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actionsBlocked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cellsMoved": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roundsStanding": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "opportunityAttacksMade": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "opportunityDamageDealt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "opportunityAttacksProvoked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "opportunityDamageTaken": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reactionsPrepared": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reactionsFired": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionStatsDto"
+            },
+            "nullable": true
+          },
+          "swings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwingDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleSummaryDto": {
+        "type": "object",
+        "properties": {
+          "encounterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "presetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "mapId": {
+            "type": "string",
+            "nullable": true
+          },
+          "mapName": {
+            "type": "string",
+            "nullable": true
+          },
+          "winningSide": {
+            "type": "string",
+            "nullable": true
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "myCharacters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },
@@ -815,6 +1347,32 @@
         },
         "additionalProperties": false
       },
+      "SwingDto": {
+        "type": "object",
+        "properties": {
+          "modifier": {
+            "type": "string",
+            "nullable": true
+          },
+          "hitsGained": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hitsLost": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hitsAvoided": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hitsSuffered": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "TokenRequest": {
         "type": "object",
         "properties": {
@@ -838,12 +1396,29 @@
           }
         },
         "additionalProperties": false
+      },
+      "WastedCountDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
   "tags": [
     {
       "name": "Auth"
+    },
+    {
+      "name": "Battles"
     },
     {
       "name": "Campaigns"

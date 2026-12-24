@@ -174,6 +174,10 @@ public class ResultsAndRejoinHubTests(ApiFactory api) : IAsyncLifetime
         var endedEvents = await api.InScopeAsync(async sp => await sp.GetRequiredService<AppDbContext>().GameEvents
             .Where(ev => ev.EncounterId == encounterId && ev.EventType == "encounter_ended").CountAsync());
         Assert.Equal(1, endedEvents);
+        // One battle report, by whoever ended it (SPRINT_H2_2B P2).
+        var report = await api.InScopeAsync(async sp => await sp.GetRequiredService<AppDbContext>().BattleReports
+            .Where(r => r.EncounterId == encounterId).Select(r => r.WinningSide).ToListAsync());
+        Assert.True(report.Count == 0 && ended.WinningSide == "abandoned" || report.SequenceEqual([ended.WinningSide]));
         if (ended.WinningSide == "abandoned")
         {
             // The GM won the race: the battle didn't count.

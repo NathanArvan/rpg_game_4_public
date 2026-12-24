@@ -74,7 +74,7 @@ As EA2, with these details:
 
 #### F4. Estimates share the resolver's maths
 
-The resolver's `ComputeAttack` is private and mixes the dice in. Extract the deterministic half into `Rules/AttackMath.cs`: `HitThreshold(attacker, target, attack, context)` (accuracy + high ground + ambush (+ trait hook) + conditions + Channeling + traits vs Dodge + conditions + Parry) and `DamageRange(...)` (die, bonus, multiplier, move bonus, damage dealt / taken, floors). The resolver calls it and adds the roll; the AI calls it and takes P(hit) = (21 − threshold) / 20 clamped to [0.05, 0.95] (natural 1 / 20 as the resolver treats them) and the die's mean. **The resolver's outcomes don't change**: every `RoundResolverTests`, scenario and characterization test stays green, which is the proof. Conditions' value (EA3) reads `ConditionMath` the same way.
+The resolver's `ComputeAttack` is private and mixes the dice in. Extract the deterministic half into `Rules/AttackMath.cs`: `HitThreshold(attacker, target, attack, context)` (accuracy + high ground + ambush (+ trait hook) + conditions + Channeling + traits vs Dodge + conditions + Parry) and `DamageRange(...)` (die, bonus, multiplier, move bonus, damage dealt / taken, floors). The resolver calls it and adds the roll; the AI calls it and takes P(hit) = (21 − threshold) / 20 clamped to [0, 1] (corrected 2026-12-24 from [0.05, 0.95]: the resolver has no natural 1 / 20 rule) and the die's mean. **The resolver's outcomes don't change**: every `RoundResolverTests`, scenario and characterization test stays green, which is the proof. Conditions' value (EA3) reads `ConditionMath` the same way.
 
 #### F5. Scoring and picking
 
@@ -256,7 +256,7 @@ Loads the preset like Quick Battle does (map, combatants, class builds, fog, hid
 
 #### H4. The report
 
-Plain text (and `--json`): win / loss / draw / retreat rates with a 95% interval, average rounds, per combatant (damage dealt, damage taken, times dropped, times it dropped someone), per ability (uses, hit rate, average damage). One line per preset when given several (`--all-class-presets`).
+Plain text (and `--json`), with the per-combatant and per-ability numbers from `BattleStats` (changed 2026-12-24, `SPRINT_H2_2B.md` D1: the same code as the saved battle reports, not the harness's own tallies): win / loss / draw / retreat rates with a 95% interval, average rounds, per combatant (damage dealt, damage taken, times dropped, times it dropped someone), per ability (uses, hit rate, average damage). One line per preset when given several (`--all-class-presets`).
 
 #### H5. In CI
 

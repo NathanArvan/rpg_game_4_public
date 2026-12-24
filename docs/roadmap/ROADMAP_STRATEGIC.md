@@ -68,6 +68,10 @@ Pulled in from hardening, because losing persistent progress isn't acceptable:
 
 Why now: class abilities will multiply the abilities in play. Under the current rule chain each new ability is another branch. Under scoring, an ability built from existing effect types needs no AI change, and a new mechanic adds one consideration.
 
+### 🔄 Slice H2.2b — Battle Reports (PR 1 done)
+
+Every battle leaves a saved report: damage, hit and dodge rates, dice, AP use and which modifiers mattered, per combatant. Shown when the battle ends and in a list of past battles, with short feedback on each character's choices. The AI-vs-AI harness uses the same numbers, which is the groundwork for a challenge rating. Four PRs: PR 1 (stats and saving) goes before H2.2, PRs 2–3 (screens, insights) alongside it, PR 4 (difficulty) after its harness. Sprint doc: `SPRINT_H2_2B.md` (locked 2026-12-24).
+
 ### ⬜ Slice H2.3 — Items & Inventory
 
 Item catalog (JSON). Equipment slots change profile values. Consumables are charged abilities, using AP like any ability. Charges used in battle are written back. Per-character (or party) inventory in Postgres. Equip and unequip outside battle. Victory loot.
