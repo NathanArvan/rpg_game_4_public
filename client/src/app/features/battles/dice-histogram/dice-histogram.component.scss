@@ -1,0 +1,8 @@
+svg { display: block; max-width: 100%; }
+.grid { stroke: #e3e3e8; stroke-width: 1; }
+.tick { font-size: 11px; fill: #666; font-variant-numeric: tabular-nums; }
+// Neutral: blue and red mean the party and the enemies.
+.bar { fill: #546e7a; }
+.bar.hovered { fill: #29434e; }
+.hit { fill: transparent; }
+.readout { min-height: 1.3em; margin: 2px 0 0; font-size: 12px; color: #444; }

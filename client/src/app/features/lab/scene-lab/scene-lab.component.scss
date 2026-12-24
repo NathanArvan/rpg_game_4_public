@@ -312,6 +312,15 @@
   }
 }
 
+.lab-page {
+  box-sizing: border-box;
+  height: 100%;
+  max-width: 932px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  overflow: auto;
+}
+
 .compare-grid {
   display: grid;
   grid-auto-rows: minmax(0, 1fr);

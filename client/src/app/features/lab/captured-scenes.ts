@@ -32,7 +32,7 @@ function checkScene(value: unknown): { scene: LabScene } | { error: string } {
   if (!s || typeof s !== 'object') return { error: 'Expected a scene object.' };
   if (typeof s.id !== 'string' || !/^[a-z0-9-]+$/.test(s.id)) return { error: 'The scene needs an id (lowercase letters, digits and dashes).' };
   if (typeof s.title !== 'string') return { error: 'The scene needs a title.' };
-  if (!SCENE_KINDS.some(k => k.kind === s.kind)) return { error: 'The scene needs a kind: still, event or round.' };
+  if (!SCENE_KINDS.some(k => k.kind === s.kind)) return { error: 'The scene needs a kind: still, event, round or ending.' };
   if (!s.map || typeof s.map.width !== 'number' || typeof s.map.height !== 'number') return { error: 'The scene needs a map with a width and height.' };
   if (!Array.isArray(s.combatants) || !Array.isArray(s.planning)) return { error: 'The scene needs combatants and planning rows.' };
   if (!s.positions || typeof s.positions !== 'object') return { error: 'The scene needs positions.' };

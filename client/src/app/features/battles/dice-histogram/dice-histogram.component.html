@@ -1,0 +1,16 @@
+<svg [attr.width]="width" [attr.height]="height" role="img" [attr.aria-label]="label()" (mouseleave)="hovered.set(null)">
+  @for (t of ticks(); track t.value) {
+    <line class="grid" [attr.x1]="plot.left" [attr.x2]="width" [attr.y1]="t.y" [attr.y2]="t.y" />
+    <text class="tick" [attr.x]="plot.left - 6" [attr.y]="t.y + 4" text-anchor="end">{{ t.value }}</text>
+  }
+  @for (b of bars(); track b.face) {
+    @if (b.count > 0) {
+      <rect class="bar" [class.hovered]="hovered() === b.face" [attr.x]="b.x + 2" [attr.y]="b.y" [attr.width]="plot.bar" [attr.height]="baseline - b.y" />
+    }
+    <rect class="hit" [attr.x]="b.x" [attr.y]="plot.top" [attr.width]="plot.band" [attr.height]="plot.height" (mouseenter)="hovered.set(b.face)" />
+  }
+  @for (face of labelled; track face) {
+    <text class="tick" [attr.x]="x(face) + plot.band / 2" [attr.y]="baseline + 14" text-anchor="middle">{{ face }}</text>
+  }
+</svg>
+<p class="readout">{{ readout() }}</p>

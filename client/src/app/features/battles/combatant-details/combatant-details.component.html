@@ -1,0 +1,47 @@
+<div class="details">
+  @for (g of groups(); track g.title) {
+    <section>
+      <h4>{{ g.title }}</h4>
+      <dl>
+        @for (line of g.lines; track line.label) { <div><dt>{{ line.label }}</dt><dd>{{ line.value }}</dd></div> }
+      </dl>
+    </section>
+  }
+
+  @if (stats().attacksRolled > 0) {
+    <section class="dice">
+      <h4>Attack dice</h4>
+      <p>Average {{ decimal(stats().d20Average) }} (10.5 is average luck)</p>
+      <app-dice-histogram [counts]="stats().d20Counts" />
+    </section>
+  }
+
+  @if (swings().length) {
+    <section class="swings">
+      <h4>What made the difference</h4>
+      <ul>
+        @for (line of swings(); track line) { <li>{{ line }}</li> }
+      </ul>
+    </section>
+  }
+</div>
+
+@if (stats().actions.length) {
+  <table class="actions">
+    <thead>
+      <tr><th scope="col">Action</th><th scope="col">Used</th><th scope="col">Hits</th><th scope="col">Wasted</th><th scope="col">Damage</th><th scope="col">Healing</th></tr>
+    </thead>
+    <tbody>
+      @for (a of stats().actions; track a.id) {
+        <tr>
+          <th scope="row">{{ a.name }}</th>
+          <td>{{ a.uses }}</td>
+          <td>{{ percent(a.hits, a.rolled) }} <small>{{ counts(a.hits, a.rolled) }}</small></td>
+          <td>{{ a.wasted }}</td>
+          <td>{{ a.damage }}</td>
+          <td>{{ a.healing }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

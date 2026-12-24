@@ -88,6 +88,11 @@ export class EncounterState {
   }
 
   @Selector()
+  static encounterId(state: EncounterStateModel): string | null {
+    return state.encounterId;
+  }
+
+  @Selector()
   static active(state: EncounterStateModel): boolean {
     return state.active;
   }

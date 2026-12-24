@@ -137,15 +137,19 @@
   </aside>
 
   <main class="lab-board">
-    @if (compareArea(); as area) {
-      <div class="compare-grid" [style.grid-template-columns]="'repeat(' + compareColumns() + ', minmax(0, 1fr))'" data-testid="lab-comparison">
-        @for (pane of panes(); track pane.id) {
-          <app-compare-pane [area]="area" [variantId]="pane.id" [letter]="pane.letter" [base]="variants.all()"
-                            [isGm]="isGm()" [myUserId]="myUserId()"></app-compare-pane>
-        }
-      </div>
+    @if (scene().showReport && scene().report; as report) {
+      <div class="lab-page"><app-battle-report-view [report]="report"></app-battle-report-view></div>
     } @else {
-      <app-combat-layout [isGm]="isGm()" [joinCode]="'LAB'" [myUserId]="myUserId()"></app-combat-layout>
+      @if (compareArea(); as area) {
+        <div class="compare-grid" [style.grid-template-columns]="'repeat(' + compareColumns() + ', minmax(0, 1fr))'" data-testid="lab-comparison">
+          @for (pane of panes(); track pane.id) {
+            <app-compare-pane [area]="area" [variantId]="pane.id" [letter]="pane.letter" [base]="variants.all()"
+                              [isGm]="isGm()" [myUserId]="myUserId()"></app-compare-pane>
+          }
+        </div>
+      } @else {
+        <app-combat-layout [isGm]="isGm()" [joinCode]="'LAB'" [myUserId]="myUserId()"></app-combat-layout>
+      }
     }
   </main>
 </div>

@@ -56,7 +56,8 @@ for (const scene of scenes) {
       await page.goto(url);
       await page.waitForSelector('[data-testid=lab-title]');
       if (beat !== null) await page.waitForSelector(`[data-testid=lab-beat-${beat}].current`, { timeout: 15_000 });
-      if ((args.camera ?? 'fit') === 'fit') await page.locator('.lab-board button', { hasText: /^Fit$/ }).first().click();
+      const fit = page.locator('.lab-board button', { hasText: /^Fit$/ }).first(); // a report scene has no map
+      if ((args.camera ?? 'fit') === 'fit' && await fit.count()) await fit.click({ force: true }); // an ending's overlay covers it
       await page.waitForTimeout(beat !== null ? 700 : 400); // tokens glide, auras and floating text appear, the canvas draws
       const file = `${scene}__${compare ?? 'board'}__${beat === null ? 'start' : `beat-${beat}`}.png`;
       await page.locator('.lab-board').screenshot({ path: join(out, file) });

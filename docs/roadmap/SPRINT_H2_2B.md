@@ -279,3 +279,19 @@ Branch `feat/h2.2b-battle-stats`: M1–M6, P1–P7. No screens yet: the reports 
 **A battle already under way at the deploy** gets no report: its first rounds were never counted.
 
 **Tests:** `BattleStatsTests`, `BattleReportTests`, `BattleReportHubTests`; every scenario also checks that HP before − taken + healed = HP after, and that damage dealt equals damage taken.
+
+## What changed in PR 2
+
+Branch `feat/h2.2b-report-screens`: V1–V4. Client only; no API or contract change.
+
+**Built as planned**, plus:
+- **V1:** the summary also covers abandoned battles. If no round was counted there's no report, and the overlay says so. A tie for a highlight names everyone.
+- **V2:** the filters and page are in the URL, so Back returns to the same list. The preset names come over the hub, so if it's unreachable the preset filter offers only "All battles" and the list still works.
+- **V3:** sorting works within each side, and "Unseen enemies" stays last. In a fogged report a note says what the enemies' totals leave out. The chart has a table view; a combatant's details leave out everything at zero.
+- **V4:** a new scene kind, `ending`: `/lab?scene=battle-end`, `battle-report` and `battle-report-fogged`. `scenes.spec.ts` checks that their numbers add up.
+
+**Not built:** insights (PR 3).
+
+**Tests:** specs for every component, `battle-format.spec.ts`, and E2E: Training Dummy goes from the overlay to the report to the filtered list and back to the battle; the lab's ending scenes.
+
+**Found on the way, not fixed:** two unrelated battles started at the same moment can make one fail with "Another battle took one of these characters just now. Try again." `StartEncounter`'s Serializable transaction (H2.1 PR 3) reports every serialization conflict that way. Retrying the transaction a few times would fix it.

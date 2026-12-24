@@ -41,6 +41,7 @@ import {
   TickResult, BlockedActionResult, UnusedReactionDto, WatchingResult, CharacterResultDto, EncounterSnapshot,
   RejoinSessionResult } from '../contracts/hub-contracts.generated';
 import { Combatant } from '../state/encounter/encounter.model';
+import { ActionStats, BattleCombatant, BattleReport, BattleStats, BattleSummary } from '../features/battles/battle.model';
 
 // --- Abilities ---
 
@@ -463,5 +464,66 @@ export function makeRejoinResult(overrides: Partial<RejoinSessionResult> = {}): 
     players: [{ userId: 'me', displayName: 'Ann', characterId: 'ch1', isOnline: true }],
     quickBattlePresetId: null, encounter: makeSnapshot(),
     ...overrides,
+  };
+}
+
+// --- Battle reports (H2.2b) ---
+
+/** A combatant's stats; all zero. */
+export function makeBattleStats(overrides: Partial<BattleStats> = {}): BattleStats {
+  return {
+    attacksRolled: 0, hits: 0, expectedHits: 0, attacksWasted: [],
+    damageDealt: 0, overkill: 0, periodicDamage: 0, damageToAllies: 0, biggestHit: 0, fallsCaused: 0, finishingBlows: 0,
+    d20Average: null, d20Counts: Array(20).fill(0),
+    attacksAgainst: 0, missesAgainst: 0, expectedHitsAgainst: 0, damageTaken: 0, falls: 0, attacksIntercepted: 0, damageIntercepted: 0,
+    healingDone: 0, overheal: 0, healingReceived: 0, revives: 0, stabilizes: 0, conditionsApplied: 0, conditionsResisted: 0,
+    apAvailable: 0, apSpent: 0, apWasted: 0, actionsBlocked: 0, cellsMoved: 0, roundsStanding: 0,
+    opportunityAttacksMade: 0, opportunityDamageDealt: 0, opportunityAttacksProvoked: 0, opportunityDamageTaken: 0,
+    reactionsPrepared: 0, reactionsFired: 0, actions: [], swings: [],
+    ...overrides,
+  };
+}
+
+/** The dice part of a combatant's stats, from its attack d20s. */
+export function diceStats(...d20s: number[]): Pick<BattleStats, 'attacksRolled' | 'd20Average' | 'd20Counts'> {
+  const total = d20s.reduce((sum, d) => sum + d, 0);
+  return {
+    attacksRolled: d20s.length,
+    d20Average: d20s.length ? Math.round(total * 10 / d20s.length) / 10 : null,
+    d20Counts: Array.from({ length: 20 }, (_, i) => d20s.filter(d => d === i + 1).length),
+  };
+}
+
+export function makeActionStats(overrides: Partial<ActionStats> = {}): ActionStats {
+  const id = overrides.id ?? 'melee_attack';
+  return { id, name: id, uses: 0, rolled: 0, hits: 0, wasted: 0, damage: 0, healing: 0, ...overrides };
+}
+
+/** A report row: a party member at full HP; `stats` may be partial. */
+export function makeBattleCombatant(
+  overrides: Partial<Omit<BattleCombatant, 'stats'>> & { stats?: Partial<BattleStats> } = {},
+): BattleCombatant {
+  const { stats, ...rest } = overrides;
+  const id = rest.id ?? 'hero';
+  return {
+    id, name: id, side: 'party', isMine: false, unseen: false, profileId: 'skirmisher', profileName: 'Skirmisher', status: 'standing',
+    startHp: 10, endHp: 10, maxHp: 10, ...rest, stats: makeBattleStats(stats),
+  };
+}
+
+/** A finished battle's report: one hero who won in a round. */
+export function makeBattleReport(overrides: Partial<BattleReport> = {}): BattleReport {
+  return {
+    encounterId: 'enc-1', name: 'Campaign', presetId: null, mapId: null, mapName: null, fogOfWar: false, winningSide: 'party', rounds: 1,
+    startedAt: '2026-12-24T18:00:00Z', endedAt: '2026-12-24T18:10:00Z', combatants: [makeBattleCombatant()], roundDetails: [],
+    ...overrides,
+  };
+}
+
+/** A row of the past battles list. */
+export function makeBattleSummary(overrides: Partial<BattleSummary> = {}): BattleSummary {
+  return {
+    encounterId: 'enc-1', name: 'Campaign', presetId: null, mapId: null, mapName: null, winningSide: 'party', rounds: 3,
+    endedAt: '2026-12-24T18:10:00Z', myCharacters: ['Mira'], ...overrides,
   };
 }

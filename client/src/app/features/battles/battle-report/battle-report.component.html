@@ -1,0 +1,10 @@
+<main class="page">
+  <nav><a routerLink="/battles">← Past battles</a> <a routerLink="/">Lobby</a></nav>
+  @if (report(); as r) {
+    <app-battle-report-view [report]="r" />
+  } @else if (problem()) {
+    <p class="problem">{{ problem() }} <button (click)="retry()">Retry</button></p>
+  } @else {
+    <p>Loading…</p>
+  }
+</main>

@@ -1,0 +1,76 @@
+<header class="head" [class]="tone()">
+  <h1>{{ report().name }}</h1>
+  <p>
+    <strong class="outcome">{{ outcome() }}</strong>
+    after {{ plural(report().rounds, 'round') }}
+    @if (report().mapName) { · {{ report().mapName }} }
+    · {{ report().endedAt | date: 'medium' }}
+  </p>
+</header>
+
+<div class="overview">
+<section aria-labelledby="sides-title">
+  <h2 id="sides-title">Both sides</h2>
+  <table class="comparison">
+    <thead><tr><td></td><th scope="col"><i class="swatch party"></i>Party</th><th scope="col"><i class="swatch enemy"></i>Enemies</th></tr></thead>
+    <tbody>
+      @for (row of comparison(); track row.label) {
+        <tr><th scope="row">{{ row.label }}</th><td>{{ row.party }}</td><td>{{ row.enemy }}</td></tr>
+      }
+    </tbody>
+  </table>
+  @if (hasUnseen()) {
+    <p class="note">Your side never saw some of the enemies. Their attacks and damage are counted; their wasted attacks, healing and falls aren't.</p>
+  }
+</section>
+
+<section aria-labelledby="rounds-title">
+  <h2 id="rounds-title">Damage dealt per round</h2>
+  <app-round-damage-chart [rounds]="rounds()" />
+</section>
+</div>
+
+<section aria-labelledby="combatants-title">
+  <h2 id="combatants-title">Combatants</h2>
+  <div class="scroll">
+    <table class="combatants">
+      <thead>
+        <tr>
+          <th scope="col" [attr.aria-sort]="ariaSort('name')"><button (click)="sortBy('name')">Name{{ arrow('name') }}</button></th>
+          @for (col of columns; track col.key) {
+            <th scope="col" [attr.aria-sort]="ariaSort(col.key)">
+              <button (click)="sortBy(col.key)" [title]="col.title" [attr.data-sort]="col.key">{{ col.label }}{{ arrow(col.key) }}</button>
+            </th>
+          }
+        </tr>
+      </thead>
+      @for (s of sides(); track s.side) {
+        @if (s.rows.length) {
+          <tbody [attr.data-side]="s.side">
+            <tr class="side"><th scope="rowgroup" colspan="8"><i class="swatch" [class]="s.side"></i>{{ s.label }}</th></tr>
+            @for (c of s.rows; track c.id) {
+              <tr class="combatant" (click)="toggle(c)" [attr.data-combatant]="c.name">
+                <th scope="row">
+                  <button class="open" [attr.aria-expanded]="openIds().has(c.id)">
+                    <span class="caret" aria-hidden="true">{{ openIds().has(c.id) ? '▾' : '▸' }}</span>{{ c.name }}
+                  </button>
+                  <small>{{ c.profileName }}@if (c.isMine) { · you}@if (endLabel(c)) { · {{ endLabel(c) }}}</small>
+                </th>
+                <td>{{ c.stats.damageDealt }}</td>
+                <td>{{ c.stats.damageTaken }}</td>
+                <td>{{ percent(c.stats.hits, c.stats.attacksRolled) }}<small>{{ counts(c.stats.hits, c.stats.attacksRolled) }}</small></td>
+                <td>{{ percent(c.stats.missesAgainst, c.stats.attacksAgainst) }}<small>{{ counts(c.stats.missesAgainst, c.stats.attacksAgainst) }}</small></td>
+                <td>{{ decimal(c.stats.d20Average) }}</td>
+                <td>{{ c.unseen ? '–' : c.stats.healingDone }}</td>
+                <td>{{ c.unseen ? '–' : c.stats.falls }}</td>
+              </tr>
+              @if (openIds().has(c.id)) {
+                <tr class="opened"><td colspan="8"><app-combatant-details [combatant]="c" /></td></tr>
+              }
+            }
+          </tbody>
+        }
+      }
+    </table>
+  </div>
+</section>

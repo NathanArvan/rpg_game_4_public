@@ -1,3 +1,5 @@
+import { BattleReport } from '../../battles/battle.model';
+import { EncounterOutcome } from '../../../state/encounter/encounter.model';
 import { CombatantDto, PlanningCombatantDto, ResolutionPayload } from '../../../contracts/hub-contracts.generated';
 import { MapDetails, Position } from '../../../state/map/map.state.model';
 
@@ -6,13 +8,15 @@ import { MapDetails, Position } from '../../../state/map/map.state.model';
  * - `still`: a board with nothing happening (terrain, elevation, fog, ley points) — review how mechanics look.
  * - `event`: one thing happening (an opportunity attack, a spell landing) — review one cue on its own.
  * - `round`: a whole round with several actors — review how it reads when a lot happens at once.
+ * - `ending`: a battle that's over (H2.2b): the result overlay on the board, or the report page.
  */
-export type SceneKind = 'still' | 'event' | 'round';
+export type SceneKind = 'still' | 'event' | 'round' | 'ending';
 
 export const SCENE_KINDS: readonly { kind: SceneKind; label: string }[] = [
   { kind: 'still', label: 'Still scenes' },
   { kind: 'event', label: 'Single events' },
   { kind: 'round', label: 'Full rounds' },
+  { kind: 'ending', label: 'After the battle' },
 ];
 
 export interface SceneMap {
@@ -52,4 +56,10 @@ export interface LabScene {
   defaultView?: 'player' | 'gm';
   /** The round to play back (its `newRoundNumber` is `roundNumber + 1`); none for a still scene. */
   resolution?: ResolutionPayload;
+  /** An ending: how the battle ended (shows the result overlay). */
+  outcome?: EncounterOutcome;
+  /** An ending: the battle's report, which the lab serves instead of the API. */
+  report?: BattleReport;
+  /** An ending: show the report page instead of the board. */
+  showReport?: boolean;
 }

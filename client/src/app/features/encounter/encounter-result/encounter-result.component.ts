@@ -7,23 +7,26 @@ import { EncounterState } from '../../../state/encounter/encounter.state';
 import { QuickBattleService } from '../../../core/services/quick-battle.service';
 import { SessionState } from '../../../state/session/session.state';
 import { ForgetSession } from '../../../state/session/session.actions';
+import { BattleSummaryComponent } from '../../battles/battle-summary/battle-summary.component';
 import { CharacterResultDto } from '../../../contracts/hub-contracts.generated';
 
 /** Overlay shown over the battlefield once the server broadcasts EncounterEnded. */
 @Component({
   selector: 'app-encounter-result',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, BattleSummaryComponent],
   templateUrl: './encounter-result.component.html',
   styleUrl: './encounter-result.component.scss',
 })
 export class EncounterResultComponent {
   @Input() isGm = false;
 
+  encounterId$: Observable<string | null>;
   outcome$: Observable<EncounterOutcome | null>;
   quickBattlePresetId$: Observable<string | null>;
 
   constructor(private store: Store, private quickBattle: QuickBattleService) {
+    this.encounterId$ = store.select(EncounterState.encounterId);
     this.outcome$ = store.select(EncounterState.outcome);
     this.quickBattlePresetId$ = store.select(SessionState.quickBattlePresetId);
   }

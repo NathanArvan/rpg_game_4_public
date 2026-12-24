@@ -1,0 +1,40 @@
+@if (report(); as r) {
+  @if (highlights().length) {
+    <ul class="highlights">
+      @for (h of highlights(); track h.label) { <li>{{ h.label }}: <strong>{{ h.names }}, {{ h.value }}</strong></li> }
+    </ul>
+  }
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Party</th>
+        <th scope="col" title="Damage dealt to enemies">Dealt</th>
+        <th scope="col" title="Damage taken">Taken</th>
+        <th scope="col" title="Hits out of the attacks they rolled">Hit %</th>
+        <th scope="col" title="Misses out of the attacks rolled against them">Dodge %</th>
+        <th scope="col" title="Average attack d20 (10.5 is average luck)">Avg d20</th>
+        <th scope="col" title="HP they gave back">Healing</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (c of party(); track c.id) {
+        <tr [attr.data-combatant]="c.name">
+          <th scope="row">{{ c.name }}</th>
+          <td>{{ c.stats.damageDealt }}</td>
+          <td>{{ c.stats.damageTaken }}</td>
+          <td>{{ percent(c.stats.hits, c.stats.attacksRolled) }}<small>{{ counts(c.stats.hits, c.stats.attacksRolled) }}</small></td>
+          <td>{{ percent(c.stats.missesAgainst, c.stats.attacksAgainst) }}<small>{{ counts(c.stats.missesAgainst, c.stats.attacksAgainst) }}</small></td>
+          <td>{{ decimal(c.stats.d20Average) }}</td>
+          <td>{{ c.stats.healingDone }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <a class="full-report" [routerLink]="['/battles', r.encounterId]">📊 Full report</a>
+} @else if (state() === 'loading') {
+  <p class="status">Loading the battle report…</p>
+} @else if (state() === 'failed') {
+  <p class="status">The battle report didn't load. <button class="retry" (click)="retry()">Retry</button></p>
+} @else {
+  <p class="status">There's no report: no round was counted.</p>
+}

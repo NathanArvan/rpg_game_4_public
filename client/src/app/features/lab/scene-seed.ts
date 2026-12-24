@@ -1,4 +1,4 @@
-import { ClearEncounter, EncounterStarted, PlanningPhaseStarted, PlayerLockedIn } from '../../state/encounter/encounter.actions';
+import { ClearEncounter, EncounterEnded, EncounterStarted, PlanningPhaseStarted, PlayerLockedIn } from '../../state/encounter/encounter.actions';
 import { AddFeedBatch, ClearFeed } from '../../state/feed/feed.actions';
 import { MapInitialized } from '../../state/map/map.actions';
 import { TERRAIN_TYPES } from '../../testing/builders';
@@ -21,5 +21,6 @@ export function sceneSeedActions(scene: LabScene): object[] {
     new PlanningPhaseStarted(scene.roundNumber, 0, scene.planning),
     ...(scene.feed?.length ? [new AddFeedBatch(scene.feed)] : []),
     ...(scene.lockedIn ?? []).map(name => new PlayerLockedIn(name)),
+    ...(scene.outcome ? [new EncounterEnded(scene.outcome.winningSide, scene.outcome.finalRoundNumber, scene.outcome.results)] : []),
   ];
 }
