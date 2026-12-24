@@ -30,6 +30,7 @@
       }
     </tbody>
   </table>
+  @if (insights().length) { <app-insight-list class="insights" [insights]="insights()" /> }
   <a class="full-report" [routerLink]="['/battles', r.encounterId]">📊 Full report</a>
 } @else if (state() === 'loading') {
   <p class="status">Loading the battle report…</p>

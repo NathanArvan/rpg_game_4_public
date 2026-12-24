@@ -30,6 +30,20 @@
 </section>
 </div>
 
+@if (withInsights().length) {
+  <section class="insights" aria-labelledby="insights-title">
+    <h2 id="insights-title">What stood out</h2>
+    <div class="cards">
+      @for (c of withInsights(); track c.id) {
+        <div [attr.data-insights]="c.name">
+          <h3>{{ c.name }}</h3>
+          <app-insight-list [insights]="c.insights" />
+        </div>
+      }
+    </div>
+  </section>
+}
+
 <section aria-labelledby="combatants-title">
   <h2 id="combatants-title">Combatants</h2>
   <div class="scroll">

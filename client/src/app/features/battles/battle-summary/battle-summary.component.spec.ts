@@ -40,6 +40,18 @@ describe('BattleSummaryComponent', () => {
     expect(el().querySelector('.full-report')!.getAttribute('href')).toBe('/battles/enc-1');
   });
 
+  it('gives each character\'s most telling insight, by name', () => {
+    reports.get.and.returnValue(of(makeBattleReport({ combatants: [
+      makeBattleCombatant({ name: 'Mira', insights: [
+        { rule: 'unused_heal', tone: 'bad', text: 'Never used Mend; Bram fell in round 3.' }, { rule: 'luck', tone: 'neutral', text: 'Second.' },
+      ] }),
+      makeBattleCombatant({ id: 'bram', name: 'Bram' }),
+    ] })));
+    show();
+    const lines = [...el().querySelectorAll('app-insight-list li')].map(li => li.querySelector('.text')!.textContent);
+    expect(lines).toEqual(['Mira: Never used Mend; Bram fell in round 3.']);
+  });
+
   it('offers a retry when loading fails, and shows the report once it works', () => {
     reports.get.and.returnValue(failure(500));
     show();

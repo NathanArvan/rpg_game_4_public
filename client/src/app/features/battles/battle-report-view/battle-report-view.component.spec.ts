@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { makeBattleReport } from '../../../testing/builders';
 import { BATTLE_REPORT, BATTLE_REPORT_FOGGED } from '../../lab/scenes/battle-end.scene';
 import { BattleReport } from '../battle.model';
 import { BattleReportViewComponent } from './battle-report-view.component';
@@ -22,6 +23,18 @@ describe('BattleReportViewComponent', () => {
     expect(text(el().querySelector('.comparison tbody tr'))).toBe('Damage dealt6445');
     expect(text(el().querySelectorAll('.comparison tbody tr')[1])).toBe('Hits62% (13 / 21)58% (11 / 19)');
     expect(el().querySelector('.note')).toBeNull();
+  });
+
+  it('lists what stood out for each character who has something', async () => {
+    await show(BATTLE_REPORT.report!);
+    const cards = [...el().querySelectorAll('[data-insights]')];
+    expect(cards.map(c => c.getAttribute('data-insights'))).toEqual(['Kestrel', 'Bram']);
+    expect(text(cards[0])).toContain('High ground turned 2 misses into hits.');
+  });
+
+  it('leaves the section out when nothing did', async () => {
+    await show(makeBattleReport());
+    expect(el().querySelector('.insights')).toBeNull();
   });
 
   it('sorts within each side: highest first, then lowest, then the battle\'s order', async () => {

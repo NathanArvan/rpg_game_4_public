@@ -1,0 +1,8 @@
+<ul>
+  @for (i of insights(); track $index) {
+    <li [class]="i.tone">
+      <span class="mark" role="img" [attr.aria-label]="marks[i.tone].label" [title]="marks[i.tone].label">{{ marks[i.tone].icon }}</span>
+      <span class="text">{{ i.text }}</span>
+    </li>
+  }
+</ul>

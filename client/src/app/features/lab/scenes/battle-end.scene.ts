@@ -23,6 +23,7 @@ const roundDetails: BattleRound[] = ROUNDS.map((round, i) => ({
 const PARTY = [
   makeBattleCombatant({
     id: 'kestrel', name: 'Kestrel', isMine: true, profileId: 'ranger', profileName: 'Ranger 3', startHp: 20, endHp: 15, maxHp: 20,
+    insights: [{ rule: 'decisive_modifier', tone: 'good', text: 'High ground turned 2 misses into hits.' }],
     stats: {
       ...diceStats(14, 9, 17, 3, 12, 18, 11, 20, 6, 15), hits: 7, expectedHits: 6.1, damageDealt: 38, overkill: 3, biggestHit: 9, fallsCaused: 4,
       attacksWasted: [{ reason: 'no_line_of_sight', count: 1 }],
@@ -37,11 +38,15 @@ const PARTY = [
   }),
   makeBattleCombatant({
     id: 'bram', name: 'Bram', profileId: 'vanguard', profileName: 'Vanguard 3', startHp: 29, endHp: 7, maxHp: 29,
+    insights: [
+      { rule: 'provoked_attacks', tone: 'bad', text: 'Provoked 2 opportunity attacks, for 5 damage.' },
+      { rule: 'unused_ability', tone: 'neutral', text: 'Never used Cleave in 4 rounds.' },
+    ],
     stats: {
       ...diceStats(8, 13, 2, 16, 11, 5, 19), hits: 3, expectedHits: 3.9, damageDealt: 16, biggestHit: 7, fallsCaused: 1,
       attacksAgainst: 9, missesAgainst: 2, expectedHitsAgainst: 4.9, damageTaken: 34, falls: 1, healingReceived: 12,
       attacksIntercepted: 1, damageIntercepted: 5,
-      apAvailable: 16, apSpent: 16, cellsMoved: 6, roundsStanding: 4, opportunityAttacksMade: 1,
+      apAvailable: 16, apSpent: 16, cellsMoved: 6, roundsStanding: 4, opportunityAttacksMade: 1, opportunityAttacksProvoked: 2, opportunityDamageTaken: 5,
       actions: [
         action({ id: 'power_strike', name: 'Power Strike', uses: 3, rolled: 3, hits: 2, damage: 11 }),
         action({ id: 'melee_attack', name: 'Melee attack', uses: 3, rolled: 3, hits: 1, damage: 5 }),
@@ -78,7 +83,7 @@ const ENEMIES = [
     ...diceStats(11, 17, 6), hits: 2, expectedHits: 1.5, damageDealt: 7, biggestHit: 5, attacksAgainst: 3, missesAgainst: 1, expectedHitsAgainst: 1.8, damageTaken: 10, falls: 1,
   } }),
   enemy('ogre', 'Ogre', 'Brute', 28, { stats: {
-    ...diceStats(15, 19, 3, 7, 12), hits: 3, expectedHits: 2.4, damageDealt: 20, biggestHit: 9, fallsCaused: 1, attacksAgainst: 7, missesAgainst: 3, expectedHitsAgainst: 4.1, damageTaken: 28, falls: 1,
+    ...diceStats(15, 19, 3, 7, 12), hits: 3, expectedHits: 2.4, damageDealt: 20, biggestHit: 9, opportunityAttacksMade: 2, opportunityDamageDealt: 5, fallsCaused: 1, attacksAgainst: 7, missesAgainst: 3, expectedHitsAgainst: 4.1, damageTaken: 28, falls: 1,
   } }),
 ];
 const LOOKOUT_STATS = {
@@ -144,6 +149,7 @@ export const BATTLE_REPORT: LabScene = {
   lookFor: [
     'Can you see when the battle turned (Bram fell in round 3, the Shaman in round 4)?',
     'Is it clear whether Bram played badly or rolled badly?',
+    'Does "What stood out" tell each player something they can use?',
     'Do the details read as answers rather than a wall of numbers?',
   ],
   report: FULL,

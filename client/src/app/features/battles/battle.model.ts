@@ -1,5 +1,5 @@
 import {
-  ActionStatsDto, BattleCombatantDto, BattleListDto, BattleReportDto, BattleRoundCombatantDto, BattleRoundDto, BattleStatsDto,
+  ActionStatsDto, BattleCombatantDto, BattleInsightDto, BattleListDto, BattleReportDto, BattleRoundCombatantDto, BattleRoundDto, BattleStatsDto,
   BattleSummaryDto, SwingDto, WastedCountDto,
 } from '../../contracts/api-contracts.generated';
 
@@ -13,6 +13,8 @@ type With<T, O> = Omit<Solid<T>, keyof O> & O;
 export type ActionStats = Solid<ActionStatsDto>;
 export type Swing = Solid<SwingDto>;
 export type WastedCount = Solid<WastedCountDto>;
+/** A line about a party character's choices (I1); `tone` is what it says about them. */
+export type Insight = With<BattleInsightDto, { tone: 'good' | 'bad' | 'neutral' }>;
 export type RoundCombatant = Solid<BattleRoundCombatantDto>;
 
 export type BattleStats = With<BattleStatsDto, {
@@ -33,6 +35,8 @@ export type BattleCombatant = With<BattleCombatantDto, {
   endHp: number | null;
   maxHp: number | null;
   stats: BattleStats;
+  /** Up to three, the most telling first; none for enemies. */
+  insights: Insight[];
 }>;
 
 export type BattleRound = With<BattleRoundDto, { combatants: RoundCombatant[] }>;
