@@ -507,7 +507,7 @@ export function makeBattleCombatant(
   const id = rest.id ?? 'hero';
   return {
     id, name: id, side: 'party', isMine: false, unseen: false, profileId: 'skirmisher', profileName: 'Skirmisher', status: 'standing',
-    startHp: 10, endHp: 10, maxHp: 10, ...rest, stats: makeBattleStats(stats),
+    startHp: 10, endHp: 10, maxHp: 10, insights: [], ...rest, stats: makeBattleStats(stats),
   };
 }
 

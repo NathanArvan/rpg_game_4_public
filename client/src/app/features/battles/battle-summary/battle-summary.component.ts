@@ -3,16 +3,18 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 import { BattleReportService } from '../../../core/services/battle-report.service';
 import { BattleReport } from '../battle.model';
+import { InsightListComponent } from '../insight-list/insight-list.component';
 import { counts, decimal, highlights, percent } from '../battle-format';
 
 /**
- * The end-of-battle overlay's numbers (H2.2b, SPRINT_H2_2B V1): the party's table, a few highlights and the way to the full
+ * The end-of-battle overlay's numbers (H2.2b, SPRINT_H2_2B V1): the party's table, a few highlights, each character's
+ * most telling insight and the way to the full
  * report. It loads by itself, so the overlay never waits for it.
  */
 @Component({
   selector: 'app-battle-summary',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, InsightListComponent],
   templateUrl: './battle-summary.component.html',
   styleUrl: './battle-summary.component.scss',
 })
@@ -29,6 +31,9 @@ export class BattleSummaryComponent {
   });
   readonly party = computed(() => this.report()?.combatants.filter(c => c.side === 'party') ?? []);
   readonly highlights = computed(() => highlights(this.party()));
+
+  /** Each character's most telling insight; the report has the rest. */
+  readonly insights = computed(() => this.party().flatMap(c => c.insights.slice(0, 1).map(i => ({ ...i, text: `${c.name}: ${i.text}` }))));
 
   readonly percent = percent;
   readonly counts = counts;

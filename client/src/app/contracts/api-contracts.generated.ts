@@ -47,6 +47,13 @@ export interface BattleCombatantDto {
   /** @format int32 */
   maxHp?: number | null;
   stats?: BattleStatsDto;
+  insights?: BattleInsightDto[] | null;
+}
+
+export interface BattleInsightDto {
+  rule?: string | null;
+  tone?: string | null;
+  text?: string | null;
 }
 
 export interface BattleListDto {

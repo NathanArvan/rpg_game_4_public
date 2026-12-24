@@ -1,0 +1,18 @@
+:host { display: block; }
+
+ul { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; color: #333; }
+
+.mark {
+  flex: none;
+  width: 18px;
+  line-height: 18px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: #444;
+  background: #e8e8ee;
+  border-radius: 50%;
+}
+.good .mark { color: #1b5e20; background: #d9efda; }
+.bad .mark { color: #7a4100; background: #ffe3bf; }

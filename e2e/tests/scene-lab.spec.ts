@@ -35,6 +35,9 @@ test('Scene Lab: scenes, beats, compare mode and focus', async ({ page }) => {
 test('Scene Lab: the end of a battle and its report, with no server (H2.2b)', async ({ page }) => {
   await page.goto('/lab?scene=battle-end');
   await expect(page.locator('.result-card app-battle-summary tbody tr')).toHaveCount(3);
+  await expect(page.locator('.result-card app-insight-list')).toContainText('Kestrel: High ground turned 2 misses into hits.');
+  await page.getByTestId('lab-scene-battle-report').click();
+  await expect(page.locator('[data-insights=Bram] li')).toHaveCount(2); // the report has them all (PR 3)
   await page.getByTestId('lab-scene-battle-report-fogged').click();
   await expect(page.locator('app-battle-report-view [data-combatant="Unseen enemies"]')).toBeVisible();
 });

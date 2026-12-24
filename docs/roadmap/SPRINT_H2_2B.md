@@ -295,3 +295,33 @@ Branch `feat/h2.2b-report-screens`: V1–V4. Client only; no API or contract cha
 **Tests:** specs for every component, `battle-format.spec.ts`, and E2E: Training Dummy goes from the overlay to the report to the filtered list and back to the battle; the lab's ending scenes.
 
 **Found on the way (fixed right after, in `fix/concurrent-battle-start`):** two unrelated battles started at the same moment can make one fail with "Another battle took one of these characters just now. Try again." `StartEncounter`'s Serializable transaction (H2.1 PR 3) reports every serialization conflict that way. The fix locks only the rows of the characters being taken, so unrelated battles no longer conflict.
+
+---
+
+## What changed in PR 3
+
+Branch `feat/h2.2b-insights`: I1–I3. No migration and no new counters, so battles saved since PR 1 get insights too.
+
+**Thresholds** (`Api/Reports/BattleInsights.cs`; starting points, tune them there):
+
+| Rule | Shown from |
+|---|---|
+| Wasted attacks | 2, and a quarter of the attacks |
+| Unspent AP | 4 AP, and a fifth of what they had |
+| Unused heal | an ally fell in a round the healer started standing |
+| Unused ability | 4 rounds standing (all unused ones in one line, low weight) |
+| Provoked attacks | 2 that did some damage |
+| Decisive modifier | 2 results; only the one that decided the most |
+| Prepared reactions | 2 prepared: never fired, or (good) fired 2+ and two thirds of the time |
+| Overheal | 4 HP, and a third of the healing |
+| Overkill | 6 damage, and a third of it (neutral) |
+| Luck | 6 rolls, and 1.5 hits off (neutral) |
+
+**Differences from I2:**
+- Overheal and prepared reactions are counted per character, not per ability. So the line is "9 of 16 healing went over max HP", without the ability's name, and a reaction is named only if the character used just one kind.
+- Attacks that can't miss (Ley Burst) aren't counted as attacks, so for someone who landed one the wasted line leaves out "of 7".
+- Each line has a **tone** (good / bad / neutral), shown as an icon with a name, not only a colour.
+- The end-of-battle overlay shows each character's first line; the report page shows up to three under "What stood out".
+- Enemies get none, for the GM too.
+
+**Tests:** `BattleInsightsTests` (each rule at and below its threshold, the wording, the top three, the whole party's shown to everyone), the hub test's duel, client specs, and the lab's ending scenes in the E2E.

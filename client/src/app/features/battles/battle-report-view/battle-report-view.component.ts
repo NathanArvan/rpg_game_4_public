@@ -4,6 +4,7 @@ import { BattleCombatant, BattleReport } from '../battle.model';
 import {
   SideTotals, SortKey, counts, decimal, endLabel, outcomeLabel, outcomeTone, percent, plural, roundDamage, sideTotals, sortCombatants,
 } from '../battle-format';
+import { InsightListComponent } from '../insight-list/insight-list.component';
 import { CombatantDetailsComponent } from '../combatant-details/combatant-details.component';
 import { RoundDamageChartComponent } from '../round-damage-chart/round-damage-chart.component';
 
@@ -11,7 +12,7 @@ import { RoundDamageChartComponent } from '../round-damage-chart/round-damage-ch
 @Component({
   selector: 'app-battle-report-view',
   standalone: true,
-  imports: [DatePipe, CombatantDetailsComponent, RoundDamageChartComponent],
+  imports: [DatePipe, InsightListComponent, CombatantDetailsComponent, RoundDamageChartComponent],
   templateUrl: './battle-report-view.component.html',
   styleUrl: './battle-report-view.component.scss',
 })
@@ -35,6 +36,7 @@ export class BattleReportViewComponent {
   readonly outcome = computed(() => outcomeLabel(this.report().winningSide, this.fought()));
   readonly tone = computed(() => outcomeTone(this.report().winningSide));
   readonly rounds = computed(() => roundDamage(this.report()));
+  readonly withInsights = computed(() => this.report().combatants.filter(c => c.insights.length > 0));
   readonly hasUnseen = computed(() => this.report().combatants.some(c => c.unseen));
 
   readonly sides = computed(() => (['party', 'enemy'] as const).map(side => {

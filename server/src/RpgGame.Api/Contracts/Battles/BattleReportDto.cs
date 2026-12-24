@@ -22,9 +22,15 @@ public record BattleReportDto(
 /// <param name="Side"><c>party</c> or <c>enemy</c>.</param>
 /// <param name="Status">At the end: <c>standing</c>, <c>downed</c>, <c>stable</c> or <c>dead</c>. Null for "Unseen enemies",
 /// like its HP and profile.</param>
+/// <param name="Insights">Up to three lines about a party character's choices, the most telling first (I1); empty for enemies.</param>
 public record BattleCombatantDto(
     string Id, string Name, string Side, bool IsMine, bool Unseen, string? ProfileId, string? ProfileName, string? Status,
-    int? StartHp, int? EndHp, int? MaxHp, BattleStatsDto Stats);
+    int? StartHp, int? EndHp, int? MaxHp, BattleStatsDto Stats, IReadOnlyList<BattleInsightDto> Insights);
+
+/// <param name="Rule">Which rule it came from, e.g. <c>wasted_attacks</c> (<c>BattleInsights</c>).</param>
+/// <param name="Tone"><c>good</c>, <c>bad</c> or <c>neutral</c>.</param>
+/// <param name="Text">"High ground turned 2 misses into hits."</param>
+public record BattleInsightDto(string Rule, string Tone, string Text);
 
 /// <summary>One round, by combatant (the same ids as the report's).</summary>
 public record BattleRoundDto(int RoundNumber, IReadOnlyList<BattleRoundCombatantDto> Combatants);

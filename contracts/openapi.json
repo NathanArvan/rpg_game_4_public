@@ -605,6 +605,31 @@
           },
           "stats": {
             "$ref": "#/components/schemas/BattleStatsDto"
+          },
+          "insights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BattleInsightDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BattleInsightDto": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "nullable": true
+          },
+          "tone": {
+            "type": "string",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -86,6 +86,8 @@ public class BattleReportHubTests(ApiFactory api) : IAsyncLifetime
         Assert.Equal((2, 2, 10, 15.0, 1), (hero.Stats.AttacksRolled, hero.Stats.Hits, hero.Stats.DamageDealt, hero.Stats.D20Average, hero.Stats.FallsCaused));
         Assert.Equal((10, 0, "dead", 10), (goblin.StartHp, goblin.EndHp, goblin.Status, goblin.Stats.DamageTaken));
         Assert.Equal("Melee attack", Assert.Single(hero.Stats.Actions).Name);
+        Assert.Equal($"Left {hero.Stats.ApAvailable - 4} of {hero.Stats.ApAvailable} AP unspent.", Assert.Single(hero.Insights).Text); // two 2-AP attacks
+        Assert.Empty(goblin.Insights);
         Assert.Equal([4, 6], report.RoundDetails.Select(r => r.Combatants.Single(c => c.Id == hero.Id).DamageDealt));
 
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(_stranger, id));

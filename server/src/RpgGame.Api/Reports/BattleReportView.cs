@@ -26,8 +26,12 @@ internal static class BattleReportView
             : fought.Where(c => !ViewerScope.IsParty(c.CombatantType) && !totals.SeenEnemies.Contains(c.Id.ToString()))
                 .Select(c => c.Id.ToString()).ToHashSet();
 
+        // Everyone who may open the report gets every party character's insights (I1). They're about the party's own numbers
+        // only, so they give nothing away about the enemies.
+        var party = fought.Where(c => ViewerScope.IsParty(c.CombatantType)).ToList();
         var rows = fought.Where(c => !unseen.Contains(c.Id.ToString()))
-            .Select(c => Row(c, totals.Combatants[c.Id.ToString()], userId)).ToList();
+            .Select(c => Row(c, totals.Combatants[c.Id.ToString()], userId,
+                party.Contains(c) ? BattleInsights.For(c, totals, party, rounds) : [])).ToList();
         if (unseen.Count > 0) rows.Add(UnseenRow(unseen.Select(id => totals.Combatants[id])));
 
         var details = rounds.Select(r =>
@@ -41,12 +45,12 @@ internal static class BattleReportView
         return (rows, details);
     }
 
-    private static BattleCombatantDto Row(EncounterCombatant c, CombatantStats stats, string userId)
+    private static BattleCombatantDto Row(EncounterCombatant c, CombatantStats stats, string userId, IReadOnlyList<BattleInsightDto> insights)
     {
         bool party = ViewerScope.IsParty(c.CombatantType);
         return new BattleCombatantDto(c.Id.ToString(), c.CharacterName, party ? "party" : "enemy", party && c.UserId == userId,
             Unseen: false, c.Profile?.ProfileId, c.Profile?.ProfileName, RulesWireMapping.ToWire(stats.EndStatus),
-            stats.StartHp, stats.EndHp, stats.MaxHp, ToDto(stats, id => c.Profile?.Abilities?.FirstOrDefault(a => a.Id == id)?.Name));
+            stats.StartHp, stats.EndHp, stats.MaxHp, ToDto(stats, id => c.Profile?.Abilities?.FirstOrDefault(a => a.Id == id)?.Name), insights);
     }
 
     /// <summary>
@@ -65,7 +69,7 @@ internal static class BattleReportView
                 DamageTaken = e.DamageTaken,
             });
         return new BattleCombatantDto(UnseenId, "Unseen enemies", "enemy", IsMine: false, Unseen: true, null, null, null, null, null, null,
-            ToDto(felt, _ => null));
+            ToDto(felt, _ => null), []);
     }
 
     private static BattleRoundCombatantDto RoundRow(string id, IReadOnlyList<CombatantStats> stats) => new(id,

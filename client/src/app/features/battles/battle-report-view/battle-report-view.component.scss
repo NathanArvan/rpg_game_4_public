@@ -24,6 +24,9 @@ small { display: block; font-size: 12px; font-weight: normal; color: #666; }
 .comparison th[scope=row] { padding-left: 0; text-align: left; font-weight: normal; color: #555; }
 .comparison tbody tr { border-top: 1px solid #e3e3e8; }
 
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px 28px; }
+.cards h3 { margin: 0 0 6px; font-size: 1em; }
+
 .scroll { overflow-x: auto; }
 .combatants { width: 100%; }
 .combatants th, .combatants td { padding: 7px 10px; text-align: right; vertical-align: top; }
