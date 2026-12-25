@@ -282,6 +282,20 @@ public class ResolutionViewFilterTests
     }
 
     [Fact]
+    public void AnEnemysEscape_IsReportedOnlyToWhoSawIt()
+    {
+        // SPRINT_H2_2 E8
+        var plans = new Dictionary<string, IReadOnlyList<PlannedAction>> { [Gob] = [PlannedAction.Escape()] };
+        var seen = Play(new EncounterState(20, 3, [Party(Hero, "Hero", 16, 1), Enemy(Gob, "Goblin", 19, 1)]), plans);
+        Assert.Equal("Goblin escapes off the map", Assert.Single(seen.Player.Ticks[0].Escapes!).FeedText);
+
+        var unseen = Play(new EncounterState(20, 3, [Party(Hero, "Hero", 0, 1), Enemy(Gob, "Goblin", 19, 1)]), plans);
+        Assert.Null(unseen.Player.Ticks[0].Escapes);
+        Assert.Equal(new EscapeResultDto(Gob, "Goblin", null, "Goblin escapes off the map"), Assert.Single(unseen.Gm.Ticks[0].Escapes!));
+        Assert.DoesNotContain(unseen.Player.UpdatedCombatants, c => c.Id == Gob);
+    }
+
+    [Fact]
     public void AnAllysCallOut_ReachesTheViewer_WithWhatItSaw()
     {
         // 3C.2, SPRINT_3C S2: the Ally sees the Goblin, the Hero doesn't; the Ally's report names it on the Hero's screen.

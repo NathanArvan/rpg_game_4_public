@@ -1,0 +1,17 @@
+{
+  "description": "An attack in the same tick lands before an Escape: Runner is dropped and stays; Lucky, missed, gets away",
+  "combatants": [
+    { "id": "Runner", "side": "party", "hp": 3, "maxHp": 20, "downs": true, "at": [0, 5] },
+    { "id": "Lucky",  "side": "party", "hp": 3, "maxHp": 20, "downs": true, "at": [0, 9] },
+    { "id": "Goblin", "side": "enemy", "at": [1, 5] },
+    { "id": "Orc",    "side": "enemy", "at": [1, 9] }
+  ],
+  "plans": { "Runner": ["escape"], "Lucky": ["escape"], "Goblin": ["melee Runner"], "Orc": ["melee Lucky"] },
+  "dice": [15, 5, 2],
+  "expect": {
+    "positions": { "Runner": [0, 5] },
+    "status": { "Runner": "downed", "Lucky": "escaped" },
+    "hp": { "Lucky": 3 },
+    "events": ["t1 Runner escapes: wasted fell", "t1 Lucky escapes"]
+  }
+}

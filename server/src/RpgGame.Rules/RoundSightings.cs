@@ -113,6 +113,12 @@ public sealed class RoundSightings
             // Hiding (the Effects phase) and spotting (the end of the tick) count from the start of the next tick.
             foreach (var h in tick.Hides.Where(h => h.Success)) hidden.Add(h.CombatantId);
             foreach (var spot in tick.Spotted) hidden.Remove(spot.HiddenId);
+            // Whoever escaped (SPRINT_H2_2 E4) is off the map from the start of the next tick.
+            foreach (var e in tick.Escapes.Where(e => e.Success))
+            {
+                positions[e.CombatantId] = null;
+                SetStatus(e.CombatantId, CombatantStatus.Escaped);
+            }
         }
         return sightings;
     }

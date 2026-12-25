@@ -1,10 +1,10 @@
 import { AttackResult, HealResult, MovementResult, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
 import {
-  makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeHide, makeRevealed, makeSpotted,
+  makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeEscape, makeHide, makeRevealed, makeSpotted,
   makeExpiredCondition, makeHeal, makeMove, makeRoll, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeStaminaChange, makeTick, makeUnusedReaction, makeWatching,
 } from '../../testing/builders';
 import timingFile from '../../../../../contracts/playback-timing.json';
-import { PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
+import { PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, buildTimeline, offBoard, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
 
 const move = (id: string, path: [number, number][], wasBlocked = false): MovementResult =>
   makeMove({ combatantId: id, path: path.map(([x, y]) => ({ x, y })), wasBlocked });
@@ -59,6 +59,33 @@ describe('playback timeline', () => {
     const effects = phaseOf(beats, 'effects');
     expect(effects.floats).toEqual([{ combatantId: 'k', text: '📣', kind: 'status' }]);
     expect(effects.feed).toContain('Kestrel calls out: Goblin at (3, 4)');
+  });
+
+  describe('escape (SPRINT_H2_2 E8)', () => {
+    const round = payload(tick(0, { escapes: [
+      makeEscape({ combatantId: 'g', combatantName: 'Goblin', feedText: 'Goblin escapes off the map' }),
+      makeEscape({ combatantId: 'b', combatantName: 'Bram', wastedReason: 'fell', feedText: "Bram can't escape — knocked down first" }),
+    ] }));
+
+    it('plays each as an exchange: the escaper leaves the map, a failed one says why', () => {
+      const beats = buildTimeline(round).filter(b => b.phase === 'effects');
+      expect(beats.map(b => b.step)).toEqual(['lead', 'announce', 'impact', 'log', 'lead', 'announce', 'log']);
+      expect(beats[1].announce).toEqual(jasmine.objectContaining({ title: '🏃 Goblin escapes', tone: 'buff' }));
+      expect(beats[2].exits).toEqual(['g']);
+      expect(beats[2].statuses).toEqual({ g: { status: 'escaped', bleedoutRoundsLeft: 0 } });
+      expect(beats[5].announce).toEqual(jasmine.objectContaining({ title: 'Bram · Escape', outcome: 'went down first', tone: 'wasted' }));
+      expect(beats[6].feed).toEqual(["Bram can't escape — knocked down first"]);
+    });
+
+    it('leaves the escaper without a position after the round, and the one who failed where it was', () => {
+      expect(positionsAfterResolution({ g: { x: 0, y: 3 }, b: { x: 5, y: 0 } }, round.ticks)).toEqual({ b: { x: 5, y: 0 } });
+    });
+
+    it('goes straight out from an edge, and diagonally from a corner', () => {
+      expect(offBoard({ x: 0, y: 3 }, 20, 10)).toEqual({ x: -1, y: 3 });
+      expect(offBoard({ x: 7, y: 9 }, 20, 10)).toEqual({ x: 7, y: 10 });
+      expect(offBoard({ x: 19, y: 0 }, 20, 10)).toEqual({ x: 20, y: -1 });
+    });
   });
 
   describe('hiding (3C PR 4)', () => {

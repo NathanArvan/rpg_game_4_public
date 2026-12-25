@@ -334,6 +334,7 @@ public partial class ScenarioTests
         ActionType.RangedAttack => $"\"ranged {a.TargetCombatantId}\"",
         ActionType.Stabilize => $"\"stabilize {a.TargetCombatantId}\"",
         ActionType.CallOut => "\"call_out\"",
+        ActionType.Escape => "\"escape\"",
         ActionType.Ability => $"\"ability {a.AbilityId}{(a.TargetCombatantIds is { } ids ? " " + string.Join(",", ids) : a.TargetCell is { } c ? $" {c.X},{c.Y}" : a.TargetCombatantId is null ? "" : " " + a.TargetCombatantId)}\"",
         _ => "\"defend\"",
     };
@@ -380,8 +381,10 @@ public partial class ScenarioTests
             return PlannedAction.Defend();
         if (text.Trim().Equals("call_out", StringComparison.OrdinalIgnoreCase))
             return PlannedAction.CallOut();
+        if (text.Trim().Equals("escape", StringComparison.OrdinalIgnoreCase))
+            return PlannedAction.Escape();
         throw new FormatException(
-            $"{where}: can't parse action \"{text}\". Use \"move X,Y\", \"disengage X,Y\", \"melee ID\", \"ranged ID\", \"stabilize ID\", \"ability ABILITY [TARGET[,TARGET…] | X,Y]\", \"call_out\" or \"defend\".");
+            $"{where}: can't parse action \"{text}\". Use \"move X,Y\", \"disengage X,Y\", \"melee ID\", \"ranged ID\", \"stabilize ID\", \"ability ABILITY [TARGET[,TARGET…] | X,Y]\", \"call_out\", \"escape\" or \"defend\".");
     }
 
     /// <summary>An inline ability definition, in the same shape as the server's abilities.json (3B.3).</summary>
@@ -743,6 +746,9 @@ public partial class ScenarioTests
                 log.Add(sc.Automatic ? $"{at} {sc.HiddenId} spotted by {sc.SpotterId} (adjacent)"
                     : sc.Success ? $"{at} {sc.SpotterId} spots {sc.HiddenId}: {sc.Total} ≥ {RulesConfig.SpotDifficulty}"
                     : $"{at} {sc.SpotterId} fails to spot {sc.HiddenId}: {sc.Total} < {RulesConfig.SpotDifficulty}");
+            // Escape (H2.2): "t1 Goblin escapes" / "t1 Goblin escapes: wasted fell".
+            foreach (var e in t.Escapes)
+                log.Add($"{at} {e.CombatantId} escapes{(e.Success ? "" : $": wasted {Snake(e.WastedReason)}")}");
             // Stamina rules: "t1 Hero stamina 12 to 9", "t1 Hero stamina 2 to -1, staggered".
             foreach (var s in t.Stamina)
                 log.Add($"{at} {s.CombatantId} stamina {s.Before} to {s.After}{(s.Staggered ? ", staggered" : s.Winded ? ", winded" : "")}");
@@ -786,7 +792,8 @@ public partial class ScenarioTests
         "defend" => ActionType.Defend,
         "stabilize" => ActionType.Stabilize,
         "call_out" => ActionType.CallOut,
-        _ => throw new InvalidDataException($"{where}: '{type}' isn't a basic action (move, disengage, melee, ranged, defend, stabilize, call_out)"),
+        "escape" => ActionType.Escape,
+        _ => throw new InvalidDataException($"{where}: '{type}' isn't a basic action (move, disengage, melee, ranged, defend, stabilize, call_out, escape)"),
     };
 
     private static string AttackResult(AttackOutcome a)

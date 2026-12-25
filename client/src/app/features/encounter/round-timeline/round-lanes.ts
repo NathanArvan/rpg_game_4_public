@@ -11,11 +11,11 @@ import { describeDuration } from '../condition-chips/condition-format';
  * Pure, so it's easy to test; RoundTimelineComponent renders it.
  */
 
-export type SlotKind = 'move' | 'disengage' | 'melee_attack' | 'ranged_attack' | 'defend' | 'stabilize' | 'ability' | 'call_out' | 'idle' | 'lost';
+export type SlotKind = 'move' | 'disengage' | 'melee_attack' | 'ranged_attack' | 'defend' | 'stabilize' | 'ability' | 'call_out' | 'escape' | 'idle' | 'lost';
 
 /** What happened. 'none' = nothing to report (idle, lost). */
 export type SlotOutcome =
-  'moved' | 'stayed' | 'blocked' | 'hit' | 'miss' | 'wasted' | 'defended' | 'stabilized' | 'healed' | 'stopped' | 'watching' | 'none';
+  'moved' | 'stayed' | 'blocked' | 'hit' | 'miss' | 'wasted' | 'defended' | 'stabilized' | 'healed' | 'escaped' | 'stopped' | 'watching' | 'none';
 
 export interface LaneSlot {
   tick: number;
@@ -56,6 +56,7 @@ const ICONS: Record<SlotKind, string> = {
   stabilize: '✚',
   ability: '✦',
   call_out: '📣',
+  escape: '🏃',
   idle: '·',
   lost: '✕',
 };
@@ -68,6 +69,7 @@ const ACTION_NAMES: Record<string, string> = {
   defend: 'Defend',
   stabilize: 'Stabilize',
   call_out: 'Call Out',
+  escape: 'Escape',
 };
 
 /**
@@ -232,6 +234,13 @@ export function buildLanes(payload: ResolutionPayload, order: string[] = []): La
         const call = (tick.callOuts ?? []).find(c => c.callerId === q.combatantId);
         if (!call) return lost();
         return slot(i, kind, action.apCost, 'none', label, call.feedText + '.');
+      }
+
+      // Escape (H2.2): gone, or why not.
+      if (kind === 'escape') {
+        const left = (tick.escapes ?? []).find(e => e.combatantId === q.combatantId);
+        if (!left) return lost();
+        return slot(i, kind, action.apCost, left.wastedReason ? 'wasted' : 'escaped', label, left.feedText + '.');
       }
 
       // defend

@@ -15,7 +15,7 @@ namespace RpgGame.Api.Services;
 /// <item>seen or reported earlier in the round → an entry where it was then (replacing an older one);</item>
 /// <item>an older entry (not refreshed this round) goes when a source sees its cell at the end of the round (it's empty:
 /// the enemy would be seen) or after <see cref="RulesConfig.IntelExpiryRounds"/> rounds;</item>
-/// <item>an enemy last seen dead leaves no entry.</item>
+/// <item>an enemy last seen dead or escaping leaves no entry.</item>
 /// </list>
 /// An entry gathered this round can be targeted in the next planning phase (S5).
 /// </remarks>
@@ -41,7 +41,7 @@ internal static class IntelTracker
         var names = start.Combatants.ToDictionary(c => c.Id, c => c.Name);
         var old = existing.ToDictionary(e => e.CombatantId, StringComparer.Ordinal);
 
-        // The latest news per enemy this round: (tick, order within the tick) and the entry it makes (null = seen dead).
+        // The latest news per enemy this round: (tick, order within the tick) and the entry it makes (null = seen dead or escaping).
         var latest = new Dictionary<string, ((int Tick, int Order) At, IntelEntry? Entry)>(StringComparer.Ordinal);
         void Offer(string id, (int, int) at, IntelEntry? entry)
         {
@@ -62,12 +62,16 @@ internal static class IntelTracker
                         : new IntelEntry(enemy.Id, enemy.Name, new Position(cell.X, cell.Y), round, t, Seen));
                 }
             }
+            // An enemy seen escaping, or called out as it went, is gone: no ghost (SPRINT_H2_2 E8).
+            var escapes = outcome.Ticks[t].Escapes.Where(e => e.Success).Select(e => e.CombatantId).ToHashSet(StringComparer.Ordinal);
+            foreach (var id in escapes.Where(id => sightings.Seen(sources, id, Moment.Attack(t))))
+                Offer(id, (t, int.MaxValue), null);
             // Call Outs (Effects phase, after the tick's last moment): only an ally's, and only news to a key it doesn't see for.
             foreach (var call in outcome.Ticks[t].CallOuts)
             {
                 if (!party.Contains(call.CallerId) || sources.Contains(call.CallerId)) continue;
                 foreach (var r in call.Reported)
-                    Offer(r.CombatantId, (t, int.MaxValue), new IntelEntry(r.CombatantId, names.GetValueOrDefault(r.CombatantId, "Unknown"),
+                    Offer(r.CombatantId, (t, int.MaxValue), escapes.Contains(r.CombatantId) ? null : new IntelEntry(r.CombatantId, names.GetValueOrDefault(r.CombatantId, "Unknown"),
                         new Position(r.Position.X, r.Position.Y), round, t, Reported, names.GetValueOrDefault(call.CallerId)));
             }
         }

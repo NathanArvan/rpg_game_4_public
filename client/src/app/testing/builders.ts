@@ -10,7 +10,7 @@
  */
 import {
   MapDto,
-  CallOutResult, HideResult, RevealedResult, SpottedResult, CombatantStaminaDto, StaminaChangeDto, StaminaRulesDto,
+  CallOutResult, EscapeResultDto, HideResult, RevealedResult, SpottedResult, CombatantStaminaDto, StaminaChangeDto, StaminaRulesDto,
   IntelDto,
   TerrainTypeDto,
   LeyAffinityDto,
@@ -333,7 +333,7 @@ export function makeAbilityUse(overrides: Partial<AbilityUseResult> = {}): Abili
 export function makeTick(overrides: Partial<TickResult> = {}): TickResult {
   return {
     tickIndex: 0, movements: [], attacks: [], effects: [], abilityUses: [], heals: [], conditions: [], blocked: [],
-    reactions: [], watching: [], sightings: null, callOuts: null, hides: null, revealed: null, spotted: null, stamina: null, ...overrides,
+    reactions: [], watching: [], sightings: null, callOuts: null, hides: null, revealed: null, spotted: null, stamina: null, escapes: null, ...overrides,
   };
 }
 
@@ -341,6 +341,11 @@ export function makeTick(overrides: Partial<TickResult> = {}): TickResult {
 /** A Hide attempt (3C PR 4). */
 export function makeHide(overrides: Partial<HideResult> = {}): HideResult {
   return { combatantId: 'k', combatantName: 'k', success: true, seenById: null, seenByName: null, feedText: 'k hides', ...overrides };
+}
+
+/** Someone leaving the battle, or trying to (SPRINT_H2_2 E8). */
+export function makeEscape(overrides: Partial<EscapeResultDto> = {}): EscapeResultDto {
+  return { combatantId: 'g', combatantName: 'g', wastedReason: null, feedText: 'g escapes off the map', ...overrides };
 }
 
 /** A Hidden combatant giving itself away (3C PR 4). */
@@ -450,7 +455,7 @@ export function makePayload(overrides: Partial<ResolutionPayload> = {}): Resolut
 /** A character's battle result (H2.1, SPRINT_H2_1 R3): Mira, unhurt and uninjured by default. */
 export function makeCharacterResult(overrides: Partial<CharacterResultDto> = {}): CharacterResultDto {
   return {
-    characterId: 'ch1', name: 'Mira', hpBefore: 14, hpAfter: 14, maxHp: 14, injuriesGained: 0, maxHpLost: 0,
+    characterId: 'ch1', name: 'Mira', hpBefore: 14, hpAfter: 14, maxHp: 14, injuriesGained: 0, maxHpLost: 0, leftBehind: false,
     ...overrides,
   };
 }

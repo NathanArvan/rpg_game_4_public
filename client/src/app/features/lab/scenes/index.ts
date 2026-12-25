@@ -2,6 +2,7 @@ import { BATTLE_END, BATTLE_REPORT, BATTLE_REPORT_FOGGED } from './battle-end.sc
 import { BUSY_TICK } from './busy-tick.scene';
 import { ROUND_END } from './round-end.scene';
 import { ELEVATION } from './elevation.scene';
+import { ESCAPE } from './escape.scene';
 import { LONG_MARCH } from './long-march.scene';
 import { OPPORTUNITY_ATTACK } from './opportunity-attack.scene';
 import { PREVIEW_FIELD } from './preview-field.scene';
@@ -16,6 +17,7 @@ import { LabScene } from './scene.model';
 export const SCENES: readonly LabScene[] = [
   BUSY_TICK,
   ROUND_END,
+  ESCAPE,
   STAMINA,
   STAMINA_ESCAPES,
   ELEVATION,

@@ -40,6 +40,16 @@ public class IntelTrackerTests
     }
 
     [Fact]
+    public void AnEnemySeenEscaping_LeavesNoGhost_AnUnseenOneKeepsIt()
+    {
+        // SPRINT_H2_2 E8
+        var old = new IntelEntry("gob", "gob", new Position(19, 1), 1, 0, "seen");
+        var plans = new Dictionary<string, IReadOnlyList<PlannedAction>> { ["gob"] = [PlannedAction.Escape()] };
+        Assert.Empty(Update(new EncounterState(20, 3, [Party("hero", 16, 1), Enemy("gob", 19, 1)]), plans, ["hero"], round: 2, [old]));
+        Assert.Equal([old], Update(new EncounterState(20, 3, [Party("hero", 0, 1), Enemy("gob", 19, 1)]), plans, ["hero"], round: 2, [old]));
+    }
+
+    [Fact]
     public void AnAllysCallOut_IsReportedIntel_ForAKeyThatDoesntSeeForTheCaller()
     {
         var start = new EncounterState(20, 3, [Party("hero", 0, 1, vision: 2), Party("scout", 10, 1), Enemy("gob", 13, 1)]);

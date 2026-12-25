@@ -17,6 +17,7 @@
     <tbody>
       <tr *ngFor="let c of combatants$ | async"
           [class.defeated]="statusOf(c).status === 'dead'"
+          [class.escaped]="statusOf(c).status === 'escaped'"
           [class.out]="isShownDefeated(c)"
           [class.mine]="isMine(c)"
           [class.selected]="isMine(c) && isSelected(c)"
@@ -43,6 +44,7 @@
             </span>
             <span *ngSwitchCase="'stable'" class="status-label stable-label" title="Stabilized: out of this fight, but no longer dying">STABLE</span>
             <span *ngSwitchCase="'dead'" class="defeated-label">DEAD</span>
+            <span *ngSwitchCase="'escaped'" class="status-label escaped-label" title="Left the battle over the map's edge">ESCAPED</span>
           </ng-container>
           <span *ngIf="!isShownDefeated(c) && staminaOf(c) !== null && staminaOf(c)! <= 0" class="status-label downed-label"
                 title="Out of stamina: can't attack, dodge or block until it recovers">WINDED</span>

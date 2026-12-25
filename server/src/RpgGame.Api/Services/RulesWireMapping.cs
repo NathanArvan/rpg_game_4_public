@@ -16,6 +16,7 @@ internal static class RulesWireMapping
         "ability" => ActionType.Ability,
         "disengage" => ActionType.Disengage,
         "call_out" => ActionType.CallOut,
+        "escape" => ActionType.Escape,
         _ => null,
     };
 
@@ -48,16 +49,18 @@ internal static class RulesWireMapping
         ActionType.Ability => "ability",
         ActionType.Disengage => "disengage",
         ActionType.CallOut => "call_out",
+        ActionType.Escape => "escape",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
-    /// <summary>Statuses on the wire and in Redis: "standing", "downed", "stable", "dead" (3B.5).</summary>
+    /// <summary>Statuses on the wire and in Redis: "standing", "downed", "stable", "dead" (3B.5), "escaped" (SPRINT_H2_2 E5).</summary>
     public static string ToWire(CombatantStatus status) => status switch
     {
         CombatantStatus.Standing => "standing",
         CombatantStatus.Downed => "downed",
         CombatantStatus.Stable => "stable",
         CombatantStatus.Dead => "dead",
+        CombatantStatus.Escaped => "escaped",
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
     };
 
@@ -67,6 +70,7 @@ internal static class RulesWireMapping
         "downed" => CombatantStatus.Downed,
         "stable" => CombatantStatus.Stable,
         "dead" => CombatantStatus.Dead,
+        "escaped" => CombatantStatus.Escaped,
         _ => null,
     };
 
@@ -102,6 +106,9 @@ internal static class RulesWireMapping
         WastedReason.NotChanneling => "not_channeling",
         WastedReason.TargetHidden => "target_hidden",
         WastedReason.Seen => "seen",
+        WastedReason.TargetEscaped => "target_escaped",
+        WastedReason.Fell => "fell",
+        WastedReason.NotOnEdge => "not_on_edge",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 

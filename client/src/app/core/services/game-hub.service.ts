@@ -140,7 +140,8 @@ export class GameHubService {
       this.store.dispatch(new AddFeedBatch([payload.winningSide === 'abandoned' // the GM ended it (SPRINT_H2_1 P5)
         ? `— Battle abandoned in round ${payload.finalRoundNumber} —`
         : `— Encounter over after round ${payload.finalRoundNumber}: ${
-          payload.winningSide === 'party' ? 'the party wins' : payload.winningSide === 'enemy' ? 'the enemies win' : 'draw'
+          payload.winningSide === 'party' ? 'the party wins' : payload.winningSide === 'enemy' ? 'the enemies win'
+            : payload.winningSide === 'retreat' ? 'the party got away' : 'draw'
         } —`]));
     });
 

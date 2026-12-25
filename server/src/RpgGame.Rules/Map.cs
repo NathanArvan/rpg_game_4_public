@@ -186,6 +186,10 @@ public sealed class BattleMap : IEquatable<BattleMap>
     /// <summary>A cell that can't be entered (SPRINT_3M M20): walls, deep water, chasms; off the map counts.</summary>
     public bool BlocksMovement(GridPosition p) => TerrainAt(p).BlocksMovement;
 
+    /// <summary>A cell on the map's edge: where a combatant can Escape from (SPRINT_H2_2 E2).</summary>
+    public bool IsEdge(GridPosition p) =>
+        InBounds(p) && (p.X == 0 || p.Y == 0 || p.X == Width - 1 || p.Y == Height - 1);
+
     /// <summary>A cell something can stand on: on the map and not blocking movement.</summary>
     public bool IsPassable(GridPosition p) => !BlocksMovement(p);
 

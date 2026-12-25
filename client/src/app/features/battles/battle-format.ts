@@ -30,6 +30,7 @@ export function outcomeLabel(winningSide: string, fought: boolean): string {
     case 'party': return fought ? 'Victory' : 'Party wins';
     case 'enemy': return fought ? 'Defeat' : 'Enemies win';
     case 'draw': return 'Draw';
+    case 'retreat': return 'Retreat';
     default: return 'Abandoned';
   }
 }
@@ -173,6 +174,7 @@ const WASTED_REASONS: Record<string, string> = {
   no_line_of_sight: 'no line of sight',
   no_targets: 'nobody in range',
   target_hidden: 'target hidden',
+  target_escaped: 'target got away',
   not_channeling: 'not on a ley point',
 };
 
@@ -185,7 +187,7 @@ export function wastedLabel(s: BattleStats): string {
   return `${wastedCount(s)} (${why})`;
 }
 
-const STATUS: Record<string, string> = { downed: 'Down', stable: 'Stable', dead: 'Dead' };
+const STATUS: Record<string, string> = { downed: 'Down', stable: 'Stable', dead: 'Dead', escaped: 'Escaped' };
 
 /** "15 / 20 HP", "Dead", "Stable"; '' for unseen enemies. */
 export function endLabel(c: BattleCombatant): string {

@@ -1,10 +1,10 @@
 import { AbilityDto, CharacterResultDto, CombatantStaminaDto, StaminaRulesDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult, TraitDto } from '../../contracts/hub-contracts.generated';
 
-/** Where a combatant stands in the fight (3B.5). Anyone not standing is out of the fight. */
-export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead';
+/** Where a combatant stands in the fight (3B.5; escaped: off the map, SPRINT_H2_2 E4). Anyone not standing is out of the fight. */
+export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead' | 'escaped';
 
 export function toStatus(wire: string | null | undefined, isDefeated = false): CombatantStatus {
-  return wire === 'standing' || wire === 'downed' || wire === 'stable' || wire === 'dead'
+  return wire === 'standing' || wire === 'downed' || wire === 'stable' || wire === 'dead' || wire === 'escaped'
     ? wire
     : isDefeated ? 'dead' : 'standing';
 }

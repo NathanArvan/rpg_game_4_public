@@ -34,7 +34,8 @@ export class BattleListComponent {
   readonly presets = signal<QuickBattlePresetDto[]>([]);
 
   readonly outcomes = [
-    { id: 'party', label: 'Party won' }, { id: 'enemy', label: 'Enemies won' }, { id: 'draw', label: 'Draw' }, { id: 'abandoned', label: 'Abandoned' },
+    { id: 'party', label: 'Party won' }, { id: 'enemy', label: 'Enemies won' }, { id: 'draw', label: 'Draw' }, { id: 'retreat', label: 'Retreat' },
+    { id: 'abandoned', label: 'Abandoned' },
   ];
   readonly filtered = computed(() => !!this.outcome() || !!this.presetId());
   readonly range = computed(() => {

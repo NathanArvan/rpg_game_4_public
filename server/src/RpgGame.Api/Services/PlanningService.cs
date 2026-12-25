@@ -33,7 +33,9 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         var combatantRef = ResolveOwnedCombatant(activeEncounter, userId, combatantId);
 
         if (await redisState.IsDefeatedAsync(activeEncounter.EncounterId, combatantRef.Id))
-            throw new GameActionException("You are defeated.", isActionRejected: true);
+            throw new GameActionException(
+                await TargetStatusAsync(activeEncounter, combatantRef.Id) == CombatantStatus.Escaped ? "You have left the battle." : "You are defeated.",
+                isActionRejected: true);
 
         // Fog of war (3C, SPRINT_3C V9): plan against what this player knows. Anyone else is an unknown target, and
         // unseen enemies don't block planned paths (at resolution they do, as always).
@@ -194,7 +196,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
 
         // The map matters for moves (bounds and the starting cell), including abilities that move (Dash, Charge; checked
         // against the profile below), and for Channeling where the queue starts (budgets, abilities that need it, 3M.5).
-        var hasMove = action.Actions.Any(e => e.Type is "move" or "disengage" or "ability");
+        var hasMove = action.Actions.Any(e => e.Type is "move" or "disengage" or "ability" or "escape");
         var map = await redisState.GetMapAsync(encounterId);
         if (map is null && hasMove)
             throw new GameActionException("Map data not found.", isActionRejected: true);
@@ -288,9 +290,8 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
 
                 // A downed or stable target can still be attacked: a hit finishes it off (3B.5). One known only from intel
                 // (3C S5) isn't checked: the planner can't know it died, and the resolver wastes the attack.
-                if ((seen is null || seen.Contains(entry.TargetCombatantId))
-                    && await TargetStatusAsync(activeEncounter, entry.TargetCombatantId) == CombatantStatus.Dead)
-                    throw new GameActionException("Target is already defeated.", isActionRejected: true);
+                if (seen is null || seen.Contains(entry.TargetCombatantId))
+                    RefuseGone(await TargetStatusAsync(activeEncounter, entry.TargetCombatantId));
                 break;
 
             case "stabilize":
@@ -311,6 +312,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
             }
 
             case "defend":
+            case "escape": // no target; the edge and the queue's order are PlanValidator's (SPRINT_H2_2 E3)
             case "call_out": // no target; allowed only in "callout" encounters (PlanValidator, 3C.2)
                 break;
 
@@ -361,8 +363,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
             // Known only from intel (3C S5): its status is the planner's guess, so it isn't checked.
             if (seen is not null && !seen.Contains(targetId)) continue;
             var status = await TargetStatusAsync(activeEncounter, targetId);
-            if (status == CombatantStatus.Dead)
-                throw new GameActionException("Target is already defeated.", isActionRejected: true);
+            RefuseGone(status);
             if (ability.Targeting.Filter == TargetFilter.DownedAlly && status != CombatantStatus.Downed)
                 throw new GameActionException($"{ability.Name} can only target a downed ally.", isActionRejected: true);
         }
@@ -402,6 +403,15 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         var known = new HashSet<string>(seen, StringComparer.Ordinal);
         known.UnionWith(intelCells.Keys);
         return new PlannerView(seen, known, intelCells);
+    }
+
+    private const string TargetLeft = "That combatant has left the battle.";
+
+    /// <summary>Nobody can target the dead, or someone who escaped (SPRINT_H2_2 E4).</summary>
+    private static void RefuseGone(CombatantStatus status)
+    {
+        if (status == CombatantStatus.Dead) throw new GameActionException("Target is already defeated.", isActionRejected: true);
+        if (status == CombatantStatus.Escaped) throw new GameActionException(TargetLeft, isActionRejected: true);
     }
 
     private async Task<CombatantStatus> TargetStatusAsync(ActiveEncounterEntry activeEncounter, string targetId) =>
@@ -444,7 +454,9 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
             throw new GameActionException("This method is only for monster combatants.", isActionRejected: true);
 
         if (await redisState.IsDefeatedAsync(activeEncounter.EncounterId, combatantId))
-            throw new GameActionException("That combatant is defeated.", isActionRejected: true);
+            throw new GameActionException(
+                await TargetStatusAsync(activeEncounter, combatantId) == CombatantStatus.Escaped ? TargetLeft : "That combatant is defeated.",
+                isActionRejected: true);
 
         var apSpent = await ValidateAndStorePlan(action, combatantId, activeEncounter);
 

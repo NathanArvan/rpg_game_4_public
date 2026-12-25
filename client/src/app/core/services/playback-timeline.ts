@@ -4,7 +4,7 @@ import {
 } from '../../contracts/hub-contracts.generated';
 import { CombatantStatus, toStatus } from '../../state/encounter/encounter.model';
 import {
-  Announcement, announceAttack, announceBleedout, announceCallOut, announceConditions, announceExpiries, announceFalls,
+  Announcement, announceAttack, announceBleedout, announceCallOut, announceConditions, announceEscape, announceExpiries, announceFalls,
   announceHeal, announceHide, announceMultiAttack, announcePeriodic, announceReaction, announceSpotted, announceStabilize, announceTrigger,
   announceWastedAbility,
 } from './announcement';
@@ -75,6 +75,9 @@ export function wastedLabel(reason: string | null): string {
     case 'no_line_of_sight': return 'no line of sight';
     case 'target_hidden': return 'vanished';
     case 'seen': return 'seen';
+    case 'target_escaped': return 'got away';
+    case 'fell': return 'went down first';
+    case 'not_on_edge': return 'not at the edge';
     default: return 'wasted';
   }
 }
@@ -130,6 +133,8 @@ export interface PlaybackBeat {
   durationMs: number;
   /** Positions that change at the start of this beat (movement steps). */
   positions?: Record<string, PositionDto>;
+  /** Who leaves the map at this beat (SPRINT_H2_2 E8): the token slides one cell off the board and fades (over `moveMs`). */
+  exits?: string[];
   /** How long tokens take to glide to their new positions. */
   moveMs?: number;
   /**
@@ -356,6 +361,10 @@ export function positionsAfterResolution(
       if (m.finalPosition) end[m.combatantId] = m.finalPosition;
   for (const u of updated ?? [])
     if (u.position) end[u.id] = u.position;
+  // Off the map (SPRINT_H2_2 E4).
+  for (const tick of ticks)
+    for (const e of tick.escapes ?? [])
+      if (!e.wastedReason) delete end[e.combatantId];
   return end;
 }
 
@@ -508,8 +517,8 @@ interface Exchange {
   hp: HpChange[];
   auras: AuraCue[];
   floats: FloatCue[];
-  /** Anything else that lands with it: statuses, conditions, Hidden. */
-  cues?: Pick<PlaybackBeat, 'statuses' | 'conditions' | 'hidden'>;
+  /** Anything else that lands with it: statuses, conditions, Hidden, someone leaving the map. */
+  cues?: Pick<PlaybackBeat, 'statuses' | 'conditions' | 'hidden' | 'exits' | 'moveMs'>;
   /** A prepared reaction that fired: its 👁 badge comes off. */
   watchingOff?: string;
   /** Stamina it knocks out of its targets (stamina rules). */
@@ -697,7 +706,7 @@ function reactionExchanges(
 /**
  * A tick's effects (after its attacks, falls and revives), each an exchange: stabilizes (3B.5), each ability's conditions
  * on all its targets at once (3B.4; one that needed a hit and missed was already shown as a MISS, so it only adds its
- * line), Call Outs (3C PR 3) and Hides (3C PR 4).
+ * line), Call Outs (3C PR 3), Hides (3C PR 4) and Escapes (H2.2).
  */
 function effectExchanges(
   tick: TickResult, uses: readonly AbilityUseResult[], tracker: ConditionTracker, missedLines: string[],
@@ -769,7 +778,34 @@ function effectExchanges(
     }
     list.push(ex);
   }
+
+  // Escape (SPRINT_H2_2 E8), last as in the rules: the token leaves the board, or why it couldn't.
+  for (const e of tick.escapes ?? []) {
+    const ex = exchange(e.combatantId, [], announceEscape(e), [e.feedText]);
+    if (e.wastedReason) {
+      ex.floats.push({ combatantId: e.combatantId, text: wastedLabel(e.wastedReason), kind: 'wasted' });
+    } else {
+      ex.floats.push({ combatantId: e.combatantId, text: '🏃', kind: 'status' });
+      ex.watchingOff = e.combatantId;
+      const cleared = tracker.clear(e.combatantId);
+      ex.cues = {
+        exits: [e.combatantId], moveMs: EXIT_MS, statuses: { [e.combatantId]: { status: 'escaped', bleedoutRoundsLeft: 0 } },
+        hidden: { [e.combatantId]: false },
+        ...(cleared ? { conditions: { [e.combatantId]: [] } } : {}),
+      };
+    }
+    list.push(ex);
+  }
   return list;
+}
+
+/** How long an escaping token takes to slide off the board. */
+const EXIT_MS = 400;
+
+/** The cell one step off the board next to an edge cell: straight out, diagonally from a corner. */
+export function offBoard(p: PositionDto, width: number, height: number): PositionDto {
+  const out = (v: number, size: number) => v === 0 ? -1 : v === size - 1 ? size : v;
+  return { x: out(p.x, width), y: out(p.y, height) };
 }
 
 /**
@@ -1119,7 +1155,7 @@ export function buildTimeline(
       });
     }
 
-    // Effects, one exchange each: stabilizes, each ability's conditions (3B.4), Call Outs (3C PR 3), Hides (3C PR 4).
+    // Effects, one exchange each: stabilizes, each ability's conditions (3B.4), Call Outs (3C PR 3), Hides (3C PR 4), Escapes.
     // Defend's Guarded showed at the start.
     const missedLines: string[] = [];
     const effects = effectExchanges(tick, uses, tracker, missedLines);

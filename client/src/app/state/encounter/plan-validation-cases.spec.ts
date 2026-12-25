@@ -81,6 +81,7 @@ function parse(text: string): PlannedActionEntry {
     case 'stabilize': return entry('stabilize', { targetCombatantId: rest[0] });
     case 'defend': return entry('defend');
     case 'call_out': return entry('call_out');
+    case 'escape': return entry('escape');
     case 'ability': {
       const [abilityId, ...args] = rest;
       const fields: Partial<PlannedActionEntry> = { abilityId };

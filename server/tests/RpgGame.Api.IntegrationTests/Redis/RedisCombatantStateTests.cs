@@ -65,6 +65,7 @@ public class RedisCombatantStateTests(RedisFixture redis)
     [InlineData("downed", 2, "downed:2")]
     [InlineData("stable", 0, "stable:0")]
     [InlineData("dead", 0, "dead:0")]
+    [InlineData("escaped", 0, "escaped:0")]
     public async Task Status_round_trips_as_status_colon_rounds(string status, int rounds, string stored)
     {
         var encounterId = RedisFixture.NewId();

@@ -745,3 +745,45 @@ test('Outnumbered: Hold Fast and Break Away with the stamina rules (stamina prot
   await expect(feedEntries(page).filter({ hasText: "Bram uses Hold Fast (can't be Staggered this round)" })).toHaveCount(1); // already full
   await expect(feedEntries(page).filter({ hasText: 'Wren moves to (21, 8) with Break Away' })).toHaveCount(1);
 });
+
+test('Skirmish: the party escapes off the map edge, one now and two later, and the battle is a Retreat (H2.2 PR 3a)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Skirmish');
+  await fitMap(page);
+
+  const bar = page.locator('.action-bar');
+  const escape = bar.getByTestId('escape');
+  const row = (name: string) => page.locator('app-encounter-tracker tr', { hasText: name });
+  const token = (name: string) => page.locator(`.token[title^="${name}"]`);
+
+  // Round 1: all three walk from row 2 to the top edge (the goblins start on row 14); the Bruiser leaves straight away.
+  await expect(bar).toContainText('Planning for Bruiser');
+  await expect(escape).toBeDisabled();
+  await cell(page, 8, 0).click();
+  await escape.click();
+  await expect(page.locator('.planned-action-display')).toContainText('Escape');
+  await expect(page.getByTestId('escape-hint')).toBeVisible();
+  for (const [name, x] of [['Skirmisher', 10], ['Scout', 12]] as const) {
+    await tokenAt(page, x, 2).click();
+    await expect(bar).toContainText(`Planning for ${name}`);
+    await cell(page, x, 0).click();
+  }
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+
+  // He's gone from the board, the tracker says so, and the battle goes on.
+  await expectPlanningRound(page, 2);
+  await expect(feedEntries(page).filter({ hasText: 'Bruiser escapes off the map' })).toHaveCount(1);
+  await expect(row('Bruiser')).toContainText('ESCAPED');
+  await expect(token('Bruiser')).toHaveCount(0);
+  await expect(token('Scout')).toHaveCount(1);
+
+  // Round 2: the others follow, before any goblin can stop them.
+  for (const x of [10, 12]) {
+    await tokenAt(page, x, 0).click();
+    await escape.click();
+  }
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  const result = page.locator('.result-card');
+  await expect(result.locator('.headline')).toHaveText('Retreat', { timeout: ROUND_PLAYBACK_TIMEOUT });
+  await expect(result.locator('.detail')).toContainText('The party got away in round 2');
+});

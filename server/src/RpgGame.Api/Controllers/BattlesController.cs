@@ -24,7 +24,7 @@ public class BattlesController(AppDbContext db, ICurrentUserAccessor user, MapCa
 
     /// <param name="page">From 1.</param>
     /// <param name="presetId">Only battles from this Quick Battle preset.</param>
-    /// <param name="outcome">Only battles that ended this way: <c>party</c>, <c>enemy</c>, <c>draw</c> or <c>abandoned</c>.</param>
+    /// <param name="outcome">Only battles that ended this way: <c>party</c>, <c>enemy</c>, <c>draw</c>, <c>retreat</c> or <c>abandoned</c>.</param>
     [HttpGet]
     [ProducesResponseType(typeof(BattleListDto), 200, "application/json")]
     public async Task<ActionResult<BattleListDto>> GetMyBattles(int page = 1, string? presetId = null, string? outcome = null)

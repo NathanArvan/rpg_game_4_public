@@ -115,6 +115,11 @@ export function edgeKind(grid: BattleGrid, a: Cell, b: Cell): EdgeKind {
   return d === 0 ? 'flat' : d === 1 ? 'slope' : 'cliff';
 }
 
+/** A cell on the map's edge, where a combatant can Escape from (SPRINT_H2_2 E2; the server's BattleMap.IsEdge). */
+export function isEdge(grid: BattleGrid, p: Cell): boolean {
+  return inBounds(grid, p) && (p.x === 0 || p.y === 0 || p.x === grid.width - 1 || p.y === grid.height - 1);
+}
+
 export function inBounds(grid: BattleGrid, p: Cell): boolean {
   return p.x >= 0 && p.y >= 0 && p.x < grid.width && p.y < grid.height;
 }

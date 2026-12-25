@@ -1,5 +1,5 @@
 import {
-  AttackResult, AttackRollDto, BleedoutResultDto, CallOutResult, ConditionResult, ExpiredConditionDto, HealResult, HideResult,
+  AttackResult, AttackRollDto, BleedoutResultDto, CallOutResult, ConditionResult, EscapeResultDto, ExpiredConditionDto, HealResult, HideResult,
   PeriodicResultDto, ReactionResult, SpottedResult,
 } from '../../contracts/hub-contracts.generated';
 import { describeDuration } from '../../features/encounter/condition-chips/condition-format';
@@ -217,6 +217,13 @@ export function announceHide(h: HideResult): Announcement {
   return h.success
     ? { title, outcome: '🫥 HIDDEN', detail: 'Enemies lose sight of them', tone: 'buff' }
     : { title, outcome: 'SEEN', detail: `${h.seenByName ?? 'An enemy'} is watching`, tone: 'wasted' };
+}
+
+/** The card for an Escape (SPRINT_H2_2 E8): gone, or why not. */
+export function announceEscape(e: EscapeResultDto): Announcement {
+  return e.wastedReason
+    ? { title: `${e.combatantName} · Escape`, outcome: wastedLabel(e.wastedReason), tone: 'wasted' }
+    : { title: `🏃 ${e.combatantName} escapes`, outcome: 'GOT AWAY', detail: 'Off the map and out of the battle', tone: 'buff' };
 }
 
 /** The card for spotting a Hidden enemy (3C PR 4): next to them it's automatic, else d20 + Perception against 15. */

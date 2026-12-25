@@ -119,6 +119,13 @@ public class ResolutionService(
         foreach (var combatantId in outcome.DefeatedThisRound)
             await redisState.MarkDefeatedAsync(encounterIdStr, combatantId);
 
+        // Escaped (SPRINT_H2_2 E5): out of the fight like the defeated; the status below says how.
+        var escaped = outcome.Next.Combatants
+            .Where(c => c.Status == CombatantStatus.Escaped && records[c.Id].State.Status != CombatantStatus.Escaped)
+            .Select(c => c.Id).ToList();
+        foreach (var combatantId in escaped)
+            await redisState.MarkDefeatedAsync(encounterIdStr, combatantId);
+
         // Healed back up (3B.3): out of the defeated set and the status hash, so they plan,
         // lock in and count as standing again from the next round.
         foreach (var combatantId in outcome.RevivedThisRound)
@@ -171,6 +178,7 @@ public class ResolutionService(
         foreach (var final in outcome.Next.Combatants)
             if (final.Position is { } p)
                 positions[final.Id] = new Position(p.X, p.Y);
+        foreach (var combatantId in escaped) positions.Remove(combatantId);
 
         await redisState.SetMapAsync(encounterIdStr, mapEntry with { Positions = positions });
 
@@ -387,6 +395,13 @@ public class ResolutionService(
                 {
                     Id = Guid.NewGuid(), EncounterId = encounterId, OccurredAt = now, EventType = "spotted",
                     Payload = JsonSerializer.Serialize(new { spot.HiddenId, spot.SpotterId, spot.Roll, spot.Perception, spot.Automatic }, _jsonOptions),
+                });
+            foreach (var escape in tick.Escapes ?? [])
+                events.Add(new GameEvent
+                {
+                    Id = Guid.NewGuid(), EncounterId = encounterId, OccurredAt = now,
+                    EventType = escape.WastedReason is null ? "escaped" : "escape_failed",
+                    Payload = JsonSerializer.Serialize(new { escape.CombatantId, escape.WastedReason }, _jsonOptions),
                 });
             foreach (var attack in tick.Attacks)
             {

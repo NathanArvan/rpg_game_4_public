@@ -94,6 +94,7 @@ public record QueuedActionDto(
 /// <param name="CallOuts">Call Outs this tick (3C.2, SPRINT_3C S2), in plan order; null when there were none. In a fogged
 /// copy an ally's carries what it reported; an enemy's (seen calling) only "shouts a warning".</param>
 /// <param name="Stamina">Whose stamina changed (stamina rules only; null otherwise).</param>
+/// <param name="Escapes">Who left the battle, or tried to (SPRINT_H2_2 E8); null when nobody did.</param>
 public record TickResult(
     int TickIndex,
     IReadOnlyList<MovementResult> Movements,
@@ -110,7 +111,14 @@ public record TickResult(
     IReadOnlyList<HideResult>? Hides = null,
     IReadOnlyList<RevealedResult>? Revealed = null,
     IReadOnlyList<SpottedResult>? Spotted = null,
-    IReadOnlyList<StaminaChangeDto>? Stamina = null);
+    IReadOnlyList<StaminaChangeDto>? Stamina = null,
+    IReadOnlyList<EscapeResultDto>? Escapes = null);
+
+/// <summary>
+/// An Escape (SPRINT_H2_2 E8), at the end of the tick's Effects phase: the combatant left the battle, or
+/// <paramref name="WastedReason"/> says why it didn't ("fell", "not_on_edge"). A null list when there were none.
+/// </summary>
+public record EscapeResultDto(string CombatantId, string CombatantName, string? WastedReason, string FeedText);
 
 /// <summary>A Hide attempt (3C PR 4, SPRINT_3C H2), in the Effects phase. Null lists when there were none.</summary>
 /// <param name="SeenById">The enemy that saw the hider (it failed), or null when it worked or the viewer doesn't know who.</param>

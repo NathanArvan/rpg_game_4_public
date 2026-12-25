@@ -4,7 +4,7 @@ namespace RpgGame.Api.Contracts.Battles;
 public record BattleListDto(IReadOnlyList<BattleSummaryDto> Battles, int Total, int Page, int PageSize);
 
 /// <param name="Name">The campaign's name ("Quick Battle — Skirmish").</param>
-/// <param name="WinningSide"><c>party</c>, <c>enemy</c>, <c>draw</c> or <c>abandoned</c>.</param>
+/// <param name="WinningSide"><c>party</c>, <c>enemy</c>, <c>draw</c>, <c>retreat</c> or <c>abandoned</c>.</param>
 /// <param name="MyCharacters">The names of the party combatants the caller controlled.</param>
 public record BattleSummaryDto(
     Guid EncounterId, string Name, string? PresetId, string? MapId, string? MapName, string WinningSide, int Rounds,

@@ -69,7 +69,7 @@ internal static class PlaybackEstimate
             ms += steps * Math.Min(timing.MaxStepMs, Math.Max(timing.MinStepMs, timing.MoveTotalMs / steps));
 
         // The exchanges, one at a time: reactions mid-move, refused abilities, attack triggers, attacks, heals; then
-        // stabilizes, each ability's conditions (one card per use; a missed one adds none), Call Outs, Hides, spots.
+        // stabilizes, each ability's conditions (one card per use; a missed one adds none), Call Outs, Hides, escapes, spots.
         var heals = tick.Heals ?? [];
         var uses = tick.AbilityUses ?? [];
         var conditions = (tick.Conditions ?? []).Where(c => c.AbilityId is not null).ToList();
@@ -86,6 +86,7 @@ internal static class PlaybackEstimate
                 .Select(g => g.All(c => c.Result is not ("applied" or "refreshed" or "resisted"))))
             .Concat((tick.CallOuts ?? []).Select(_ => false))
             .Concat(hides.Select(_ => false))
+            .Concat((tick.Escapes ?? []).Select(e => e.WastedReason is not null))
             .Concat((tick.Spotted ?? []).Select(_ => false));
         foreach (var wasted in exchanges)
             ms += Exchange(timing, wasted);
