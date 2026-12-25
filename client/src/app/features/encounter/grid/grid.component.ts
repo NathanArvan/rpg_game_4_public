@@ -14,6 +14,7 @@ import {
   blockOf, canAffordEntry, canTargetWithAbility, chebyshev, describeQueue, entry, entryMoves,
   isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared, callOutAllowed, costsFor } from '../../../state/encounter/plan-queue';
 
+import { UNLIMITED_RANGE, armedEntry, basicAttacks, isBasicAttack } from '../../../state/encounter/basic-attacks';
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { Combatant, isControlledBy } from '../../../state/encounter/encounter.model';
 import { Position } from '../../../state/map/map.state.model';
@@ -21,7 +22,7 @@ import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry } from '..
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { MOVE_EASING_CSS } from '../../../core/services/playback-timeline';
 import { ReviewFocusService } from '../../../core/ux/review-focus.service';
-import { GridHighlights, cellKey, computeHighlights, gridOf, sightWarning } from './grid-highlights';
+import { GridHighlights, cellKey, computeHighlights, gridOf, reachWarning, sightWarning } from './grid-highlights';
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
 import { visibleCells, visionRangeOf } from '../../../rules/vision';
@@ -672,6 +673,12 @@ export class GridComponent implements OnInit {
     return me && !this.lockedIn ? sightWarning(this.grid(), me, this.selectedPlan, this.positions) : null;
   }
 
+  /** "Goblin is out of melee reach from (x, y)" for the selected character's queued Melee Attack, or null. */
+  get reachWarning(): string | null {
+    const me = this.selected;
+    return me && !this.lockedIn ? reachWarning(this.grid(), me, this.selectedPlan, this.combatants, this.positions) : null;
+  }
+
   onTokenClick(token: TokenView): void {
     this.onCellClick({ x: token.x, y: token.y });
   }
@@ -803,9 +810,12 @@ export class GridComponent implements OnInit {
     return this.isGm ? this.enemyQueue(combatant.id) : this.myPlans[combatant.id] ?? [];
   }
 
+  /** The armed button's ability: one of the user's own, or a basic attack. */
   get armedAbility(): AbilityDto | null {
     const user = this.abilityUser;
-    return (this.armedAbilityId && user?.abilities.find(a => a.id === this.armedAbilityId)) || null;
+    if (!user || !this.armedAbilityId) return null;
+    const options = isBasicAttack(this.armedAbilityId) ? basicAttacks(costsFor(user, this.apCosts)) : user.abilities;
+    return options.find(a => a.id === this.armedAbilityId) ?? null;
   }
 
   /** Cells within the armed ability's range of where the user's queued moves end (not for a move to a cell). */
@@ -843,7 +853,7 @@ export class GridComponent implements OnInit {
     const ability = this.armedAbility;
     if (!ability) return '';
     const t = ability.targeting;
-    const reach = t.range === 1 ? 'adjacent' : `up to ${t.range} cells away`;
+    const reach = t.range === UNLIMITED_RANGE ? 'in sight' : t.range === 1 ? 'adjacent' : `up to ${t.range} cells away`;
     const cancel = 'Esc or click the button again to cancel.';
     if (abilityTakesCell(ability) && ability.move) {
       const extra = ability.move.usesMovementBudget ? '' : ', on top of your normal movement';
@@ -968,7 +978,7 @@ export class GridComponent implements OnInit {
       return true;
     }
 
-    if (legal) enqueue(entry('ability', { abilityId: ability.id, targetCombatantId: target!.id }));
+    if (legal) enqueue(armedEntry(ability, target!.id));
     this.store.dispatch(new DisarmAbility());
     return true;
   }
@@ -990,13 +1000,18 @@ export class GridComponent implements OnInit {
       : 'Too old to target.');
   }
 
-  /** A click on a ghost the planner may target (S5): melee if the queued moves end next to its cell, else a ranged attack. */
+  /**
+   * A click on a ghost the planner may target (S5): the armed basic attack, or else melee if the queued moves end next to
+   * its cell and a ranged attack if not.
+   */
   onIntelClick(ghost: IntelDto): void {
     const me = this.selected;
     if (this.isPlayingBack || this.lockedIn || this.isGm || !me || !ghost.targetable) return;
     const from = this.walk(me, this.selectedPlan).position;
     const melee = !!from && inMeleeReach(this.grid(), from, ghost.cell, MELEE_REACH);
-    this.plan(me, entry(melee ? 'melee_attack' : 'ranged_attack', { targetCombatantId: ghost.combatantId }));
+    const armed = isBasicAttack(this.armedAbilityId) ? this.armedAbilityId : null;
+    this.plan(me, entry(armed ?? (melee ? 'melee_attack' : 'ranged_attack'), { targetCombatantId: ghost.combatantId }));
+    if (armed) this.store.dispatch(new DisarmAbility());
   }
 
   /** "Goblin was last seen at (12, 8): it may have moved" for a queued attack on a ghost. */

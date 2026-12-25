@@ -30,7 +30,9 @@
   border-radius: 4px;
   flex-wrap: wrap;
 }
-.action-buttons { display: flex; gap: 8px; align-items: center; }
+.action-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
+/* Attacks and abilities get the bar's full width: a narrow column of them grows tall and takes the map's room. */
+.action-buttons app-ability-bar { flex-basis: 100%; }
 .action-btn {
   background: #5c6bc0;
   color: white;

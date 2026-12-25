@@ -421,6 +421,39 @@ describe('GridComponent', () => {
       store.dispatch(new SelectMyCombatant('scout'));
       expect(grid.armedAbilityId).toBeNull();
     });
+
+    it('arms a basic attack like an ability and queues it as the plain action', () => {
+      grid.toggleAbility('ranged_attack');
+      expect(grid.armedHint).toContain('Ranged Attack: click an enemy (in sight when it resolves)');
+      const goblin = store.selectSnapshot(EncounterState.combatants).find(c => c.id === 'goblin')!;
+      expect(grid.isAbilityTarget(goblin)).toBeTrue();
+
+      grid.onCellClick({ x: 5, y: 6 }); // next to the Bruiser: the button decides, not the distance
+      expect(hub.planAction).toHaveBeenCalledWith('QB1234',
+        { actions: [jasmine.objectContaining({ type: 'ranged_attack', targetCombatantId: 'goblin', abilityId: null })] }, 'bruiser');
+      expect(grid.armedAbilityId).toBeNull();
+      expect(grid.apUsed).toBe(2);
+      expect(grid.reachWarning).toBeNull();
+    });
+
+    it('shows the reach of a Melee Attack, and warns when its target is too far', () => {
+      store.dispatch(new MapInitialized('enc', 20, 20, { bruiser: { x: 5, y: 5 }, goblin: { x: 5, y: 9 } }));
+      grid.toggleAbility('melee_attack');
+      expect(grid.isInAbilityRange({ x: 6, y: 6 })).toBeTrue();
+      expect(grid.isInAbilityRange({ x: 7, y: 5 })).toBeFalse();
+
+      grid.onCellClick({ x: 5, y: 9 });
+      expect(grid.plannedActionSummary).toBe('Melee Attack on Goblin');
+      expect(grid.reachWarning).toBe('Goblin is out of melee reach from (5, 5): wasted unless they come next to you');
+
+      // Moving next to it first: nothing to warn about.
+      grid.clearPlan();
+      grid.onCellClick({ x: 5, y: 8 });
+      grid.toggleAbility('melee_attack');
+      grid.onCellClick({ x: 5, y: 9 });
+      expect(grid.plannedActionSummary).toBe('1. Move to (5, 8) → 2. Melee Attack on Goblin');
+      expect(grid.reachWarning).toBeNull();
+    });
   });
 
   describe('multi-target & healing (3B.3)', () => {
@@ -675,6 +708,15 @@ describe('GridComponent', () => {
         { actions: [jasmine.objectContaining({ type: 'ranged_attack', targetCombatantId: 'g' })] }, 'bruiser');
       expect(grid.plannedActionSummary).toBe('Ranged Attack on Goblin');
       expect(grid.intelWarning).toBe('Goblin was reported at (10, 0): it may have moved');
+    });
+
+    it('an armed basic attack decides how a ghost is attacked', () => {
+      start(costs, [makeIntel({ cell: { x: 1, y: 1 } })]);
+      grid.toggleAbility('ranged_attack');
+      grid.onIntelClick(grid.intelGhosts[0]);
+      expect(hub.planAction).toHaveBeenCalledWith('QB1234',
+        { actions: [jasmine.objectContaining({ type: 'ranged_attack', targetCombatantId: 'g' })] }, 'bruiser');
+      expect(grid.armedAbilityId).toBeNull();
     });
 
     it('a ghost next to where the queued moves end is attacked in melee', () => {

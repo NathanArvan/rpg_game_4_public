@@ -63,6 +63,30 @@ test('Training Dummy: play a Quick Battle to victory, then play again', async ({
   await expect(tokenAt(page, 9, 10)).toBeVisible(); // a fresh Dummy
 });
 
+test('Skirmish: the basic attacks are buttons next to the abilities', async ({ browser }) => {
+  const page = await newActor(browser);
+  await startQuickBattle(page, 'Skirmish');
+
+  const actionBar = page.locator('.action-bar');
+  const plan = page.locator('.planned-action-display');
+  await expect(actionBar.locator('.ability-btn').nth(0)).toContainText('Melee Attack');
+  await expect(actionBar.locator('.ability-btn').nth(1)).toContainText('Ranged Attack');
+
+  // The Bruiser (8,2) shoots a goblin on row 14, then plans a melee attack on it from out of reach.
+  const goblin = page.locator('.token.ability-target').first();
+  await actionBar.locator('[data-ability=ranged_attack]').click();
+  await expect(actionBar.locator('.armed-hint')).toContainText('Ranged Attack: click an enemy');
+  await goblin.click();
+  await expect(plan).toContainText('Ranged Attack on Goblin');
+  await expect(page.getByTestId('reach-warning')).toHaveCount(0);
+
+  await actionBar.locator('[data-ability=melee_attack]').click();
+  await goblin.click();
+  await expect(plan).toContainText('2. Melee Attack on Goblin');
+  await expect(page.getByTestId('reach-warning')).toContainText('is out of melee reach from (8, 2)');
+  await expect(actionBar.locator('[data-ability=melee_attack]')).toBeDisabled(); // 4 of 4 AP
+});
+
 test('Skirmish: command three heroes in one round with Lock In All, queueing two moves (AP)', async ({ browser }) => {
   const page = await newActor(browser);
   await startQuickBattle(page, 'Skirmish');

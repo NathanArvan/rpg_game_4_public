@@ -155,16 +155,6 @@
         </span>
       </ng-container>
       <ng-template #planning>
-        <span class="ap-budget" *ngIf="selected" [class.ap-spent]="apUsed >= maxAp"
-              [title]="'Movement left this round: ' + moveCellsLeft + (moveNote ? ' (' + moveNote + ')' : '')">
-          AP {{ apUsed }}/{{ maxAp }}<span class="budget-note" *ngIf="apNote"> ({{ apNote }})</span>
-        </span>
-        <span class="movement-left" *ngIf="selected" data-testid="movement-left"
-              title="Movement points left this round: a step costs the terrain it enters (floor 1, water and rough ground 2), +1 over a body">🦶 {{ moveCellsLeft }} movement left</span>
-        <span class="move-note" *ngIf="moveNote" data-testid="move-note" title="Movement this round">🦶 {{ selected?.movementRange }} ({{ moveNote }})</span>
-        <span class="root-note" *ngIf="selected && selected.blocks.length && selected.blocks[0].kind === 'move'" data-testid="rooted">
-          {{ selected.blocks[0].conditionName }}: can't move this round
-        </span>
         <app-ability-bar
           [combatant]="selected"
           [queue]="selectedPlan"
@@ -175,6 +165,16 @@
           [leyKnown]="true"
           [hideWatchers]="hideWatchers"
           (toggle)="toggleAbility($event)"></app-ability-bar>
+        <span class="ap-budget" *ngIf="selected" [class.ap-spent]="apUsed >= maxAp"
+              [title]="'Movement left this round: ' + moveCellsLeft + (moveNote ? ' (' + moveNote + ')' : '')">
+          AP {{ apUsed }}/{{ maxAp }}<span class="budget-note" *ngIf="apNote"> ({{ apNote }})</span>
+        </span>
+        <span class="movement-left" *ngIf="selected" data-testid="movement-left"
+              title="Movement points left this round: a step costs the terrain it enters (floor 1, water and rough ground 2), +1 over a body">🦶 {{ moveCellsLeft }} movement left</span>
+        <span class="move-note" *ngIf="moveNote" data-testid="move-note" title="Movement this round">🦶 {{ selected?.movementRange }} ({{ moveNote }})</span>
+        <span class="root-note" *ngIf="selected && selected.blocks.length && selected.blocks[0].kind === 'move'" data-testid="rooted">
+          {{ selected.blocks[0].conditionName }}: can't move this round
+        </span>
         <button
           class="action-btn"
           [class.active]="hasDefendPlanned"
@@ -232,6 +232,10 @@
     <div class="sight-warning" *ngIf="sightWarning as warning" data-testid="sight-warning"
          title="The server checks line of sight when the action resolves: if a wall still hides the target then, it's wasted.">
       🙈 {{ warning }}
+    </div>
+    <div class="sight-warning" *ngIf="reachWarning as warning" data-testid="reach-warning"
+         title="A melee attack needs its target next to you when it resolves. Queue a move first, or use a Ranged Attack.">
+      ⚔ {{ warning }}
     </div>
     <div class="sight-warning" *ngIf="intelWarning as warning" data-testid="intel-warning"
          title="Intel from last round: the attack is checked against where the enemy really is when it resolves.">

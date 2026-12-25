@@ -14,6 +14,9 @@
         @if (b.prepared) {
           <span class="watch" aria-label="Prepared reaction">👁</span>
         }
+        @if (b.icon) {
+          <span aria-hidden="true">{{ b.icon }}</span>
+        }
         <span class="name">{{ b.ability.name }}</span>
         <span class="cost">{{ b.ability.apCost }} AP</span>
         @if (b.cooldownLeft > 0) {
