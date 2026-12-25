@@ -1,4 +1,4 @@
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
 import { ResolutionPlaybackService, SPEED_OVERRIDE_KEY, SPEED_STORAGE_KEY } from './resolution-playback.service';
 import { PLAYBACK_TIMING } from './playback-timeline';
@@ -8,7 +8,7 @@ import { FeedState } from '../../state/feed/feed.state';
 import { ClearEncounter, PlanningPhaseStarted } from '../../state/encounter/encounter.actions';
 import { MapInitialized } from '../../state/map/map.actions';
 import { PlanningCombatantDto, ResolutionPayload } from '../../contracts/hub-contracts.generated';
-import { makeRevealed, makeAttack, makeLeyAffinity, makeLeyPoint, makeMove, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
+import { makeEscape, makeRevealed, makeAttack, makeLeyAffinity, makeLeyPoint, makeMove, makePayload, makePlanningCombatant, makeTick } from '../../testing/builders';
 
 describe('ResolutionPlaybackService', () => {
   let playback: ResolutionPlaybackService;
@@ -98,6 +98,22 @@ describe('ResolutionPlaybackService', () => {
     expect(playback.hiddenOf(goblin())).toBeFalse();  // the attacks beat: AMBUSH!
     expect(playback.conditionsOf(goblin())).toEqual([]);
     playback.reset();
+  }));
+
+  it('slides an escaper off the board, shows it escaped, and drops its position when the round is over (SPRINT_H2_2 E8)', fakeAsync(() => {
+    const goblin = () => store.selectSnapshot(EncounterState.combatants).find(c => c.id === 'goblin')!;
+    playback.receiveResolution(makePayload({
+      updatedCombatants: [row('hero', 10), makePlanningCombatant({ id: 'goblin', isDefeated: true, status: 'escaped' })],
+      ticks: [makeTick({ tickIndex: 0, escapes: [makeEscape({ combatantId: 'goblin' })] })],
+    }));
+    expect(playback.isDefeated(goblin())).toBeFalse();
+    tick(T.spotlightLeadMs + T.announceMs);
+    expect(playback.positions()['goblin']).toEqual({ x: 2, y: -1 }); // from (2, 0), the top edge
+    expect(playback.statusOf(goblin()).status).toBe('escaped');
+    flush();
+    expect(playback.playing()).toBeFalse();
+    expect(store.selectSnapshot(MapState.positions)['goblin']).toBeUndefined();
+    expect(goblin().status).toBe('escaped');
   }));
 
   it('keeps every combatant on the board from the first beat, movers or not', fakeAsync(() => {

@@ -6,7 +6,7 @@ import { BattleList, BattleReport } from '../../features/battles/battle.model';
 export interface BattleFilter {
   page?: number;
   presetId?: string | null;
-  /** 'party' | 'enemy' | 'draw' | 'abandoned' */
+  /** 'party' | 'enemy' | 'draw' | 'retreat' | 'abandoned' */
   outcome?: string | null;
 }
 

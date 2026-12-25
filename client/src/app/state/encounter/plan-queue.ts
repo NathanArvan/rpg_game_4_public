@@ -1,5 +1,5 @@
 import { AbilityDto, PlannedActionEntry } from '../../contracts/hub-contracts.generated';
-import { BattleGrid, blankGrid, findPath, gridFor, inBounds, NO_OBSTACLES, PathObstacles, pathCost, stepCost, TerrainInfo } from '../../rules/pathfinder';
+import { BattleGrid, blankGrid, findPath, gridFor, inBounds, isEdge, NO_OBSTACLES, PathObstacles, pathCost, stepCost, TerrainInfo } from '../../rules/pathfinder';
 import { LeyField, leyAt } from '../../rules/ley-field';
 import { inMeleeReach } from '../../rules/elevation';
 import { Position } from '../map/map.state.model';
@@ -23,7 +23,9 @@ import { Position } from '../map/map.state.model';
  *  - an ability that requires Channeling (3M.5: Ley Burst) needs the moves queued before it to end on a
  *    ley cell (the budgets already include Channeling: the server sends the effective values);
  *  - a Call Out (3C PR 3) costs 1 AP and takes no target, and is allowed only when the server lists `call_out` in the
- *    round's AP costs (a "callout" encounter).
+ *    round's AP costs (a "callout" encounter);
+ *  - an Escape (H2.2) costs 1 AP, takes no target, must be the last action, and the moves queued before it must end on
+ *    the map's edge (Rooted doesn't stop it).
  */
 
 /** A queue entry with every optional field empty, so callers only give what their action uses. */
@@ -39,6 +41,7 @@ export const DEFAULT_AP_COSTS: Readonly<Record<string, number>> = {
   defend: 1,
   stabilize: 2,
   disengage: 2,
+  escape: 1,
 };
 
 /** A plain move or a Disengage (3B.6): both walk to a target cell and share the movement budget. */
@@ -149,6 +152,7 @@ export function abilityUnavailableReason(
   onLeyPoint?: boolean,
 ): string | null {
   if (queuedPrepared(queue, abilities)) return 'A prepared reaction ends the queue';
+  if (queuedEscape(queue)) return 'Escape ends the queue';
   // 3M.5: an ability that requires Channeling needs the queue so far to end on a ley cell (onLeyPoint: undefined = unknown).
   if (ability.requiresChanneling && onLeyPoint === false) return 'Needs you on a ley point';
   const root = blockOf(blocks, 'move');
@@ -179,6 +183,24 @@ export function queuedPrepared(queue: readonly PlannedActionEntry[], abilities: 
   if (last?.type !== 'ability') return undefined;
   const ability = abilities.find(a => a.id === last.abilityId);
   return isPrepared(ability) ? ability : undefined;
+}
+
+/** The server's message when anything follows an Escape (SPRINT_H2_2 E3). */
+export const ESCAPE_NOT_LAST = 'Escape must be the last action in the queue.';
+
+/** The server's message for an Escape where the moves before it don't end on the map's edge. */
+export function escapeNeedsEdgeError(cell: Position): string {
+  return `Escape needs an edge cell: (${cell.x}, ${cell.y}) isn't one.`;
+}
+
+/** The queue ends with an Escape (SPRINT_H2_2 E3). */
+export function queuedEscape(queue: readonly PlannedActionEntry[]): boolean {
+  return queue[queue.length - 1]?.type === 'escape';
+}
+
+/** Nothing more can be queued: the queue ends with a prepared reaction or an Escape. */
+export function queueEnded(queue: readonly PlannedActionEntry[], abilities: readonly AbilityDto[]): boolean {
+  return !!queuedPrepared(queue, abilities) || queuedEscape(queue);
 }
 
 /** The ability is aimed at a cell the player picks: it moves its user there (Dash). */
@@ -435,6 +457,11 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
     const fail = (error: string): PlanCheck => ({ error, ap, cells: walked.cells });
     if (queuedPrepared(before, facts.abilities)) return fail(PREPARED_NOT_LAST);
     if (action.type === 'call_out' && !callOutAllowed(costs)) return fail(CALL_OUT_NOT_ALLOWED);
+    if (queuedEscape(before)) return fail(ESCAPE_NOT_LAST);
+    if (action.type === 'escape') {
+      if (!walked.position) return fail('Current position not found.');
+      if (!isEdge(grid, walked.position)) return fail(escapeNeedsEdgeError(walked.position));
+    }
     if (action.type === 'defend' && costs['defend'] === undefined) return fail(DEFEND_NOT_USED);
 
     const ability = action.type === 'ability' ? facts.abilities.find(a => a.id === action.abilityId) : undefined;
@@ -508,6 +535,7 @@ export function describeAction(
   if (action.type === 'ranged_attack') return target ? `Ranged Attack on ${target}` : 'Ranged Attack';
   if (action.type === 'defend') return 'Defend';
   if (action.type === 'call_out') return 'Call Out';
+  if (action.type === 'escape') return 'Escape';
   if (action.type === 'stabilize') return target ? `Stabilize ${target}` : 'Stabilize';
   if (action.type === 'ability') {
     const name = (action.abilityId && abilityNameOf(action.abilityId)) || action.abilityId || 'Ability';

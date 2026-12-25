@@ -105,11 +105,20 @@ public sealed record TickOutcome(
     /// </summary>
     public IReadOnlyList<SpotOutcome> SpotChecks { get; init; } = [];
 
+    /// <summary>Escapes tried this tick (SPRINT_H2_2 E4), after its other effects, in plan order.</summary>
+    public IReadOnlyList<EscapeOutcome> Escapes { get; init; } = [];
+
     /// <summary>Whose stamina changed this tick, in combatant order (stamina rules mode only).</summary>
     public IReadOnlyList<StaminaChange> Stamina { get; init; } = [];
 
     /// <summary>The successful spot checks of this tick: who was spotted, and by whom.</summary>
     public IEnumerable<SpotOutcome> Spotted => SpotChecks.Where(s => s.Success);
+}
+
+/// <summary>An Escape (SPRINT_H2_2 E4): the combatant left the battle, unless it was wasted (it fell first, or wasn't on the edge).</summary>
+public sealed record EscapeOutcome(string CombatantId, WastedReason WastedReason = WastedReason.None)
+{
+    public bool Success => WastedReason == WastedReason.None;
 }
 
 /// <summary>A Hide attempt (3C.3, SPRINT_3C H2): it worked unless <see cref="SeenById"/> names an enemy that saw the hider.</summary>
@@ -342,6 +351,12 @@ public enum WastedReason
     TargetHidden,
     /// <summary>Hide: a standing enemy saw the hider when it resolved (3C.3, SPRINT_3C H2).</summary>
     Seen,
+    /// <summary>The target left the battle earlier this round (SPRINT_H2_2 E4).</summary>
+    TargetEscaped,
+    /// <summary>Escape: the escaper was dropped earlier in the same tick (SPRINT_H2_2 E4).</summary>
+    Fell,
+    /// <summary>Escape: it didn't stand on the map's edge when it resolved, e.g. its move was blocked (SPRINT_H2_2 E4).</summary>
+    NotOnEdge,
 }
 
 /// <summary>The hit check: the attack hits when <c>D20 + Accuracy</c> is at least <c>TargetDodge</c>.</summary>

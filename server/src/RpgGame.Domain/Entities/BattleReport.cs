@@ -19,7 +19,7 @@ public class EncounterRoundStats
 public class BattleReport
 {
     public Guid EncounterId { get; set; }
-    /// <summary><c>party</c>, <c>enemy</c>, <c>draw</c> or <c>abandoned</c>.</summary>
+    /// <summary><c>party</c>, <c>enemy</c>, <c>draw</c>, <c>retreat</c> or <c>abandoned</c>.</summary>
     public string WinningSide { get; set; } = "";
     /// <summary>Rounds that were resolved.</summary>
     public int Rounds { get; set; }

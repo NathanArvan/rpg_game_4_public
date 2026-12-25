@@ -215,6 +215,7 @@ export interface CharacterResultDto {
   maxHp: number;
   injuriesGained: number;
   maxHpLost: number;
+  leftBehind: boolean;
 }
 
 export interface EncounterStartedPayload {
@@ -487,6 +488,14 @@ export interface TickResult {
   revealed: RevealedResult[] | null;
   spotted: SpottedResult[] | null;
   stamina: StaminaChangeDto[] | null;
+  escapes: EscapeResultDto[] | null;
+}
+
+export interface EscapeResultDto {
+  combatantId: string;
+  combatantName: string;
+  wastedReason: string | null;
+  feedText: string;
 }
 
 export interface HideResult {

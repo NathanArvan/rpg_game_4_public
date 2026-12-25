@@ -57,7 +57,7 @@ Comments (`//`, `/* */`) and trailing commas are allowed.
 | `at` | none | `[x, y]` start cell. If you leave it out, the combatant is treated as standing at (0, 0) |
 | `defeated` | false | Already dead before this round (same as `"status": "dead"`) |
 | `downs` | false | Goes **Downed** at 0 HP instead of dying (3B.5; party profiles do) |
-| `status` | `"standing"` | Starting status: `standing`, `downed`, `stable` or `dead` |
+| `status` | `"standing"` | Starting status: `standing`, `downed`, `stable`, `dead` or `escaped` |
 | `bleedout` | 2 | With `"status": "downed"`: rounds left before bleeding out |
 | `side` | none | Team: used by `"ai"` plans (missing = `"party"` there) and by ability target filters (missing = no team, everyone's enemy). Any two different sides are enemies |
 | `abilities` | none | Ability ids from the scenario's top-level `abilities` block (3B.3): the loadout |
@@ -96,6 +96,7 @@ toward it, then melee with the AP left if the walk ends next to it. Give combata
 | `"melee ID"` | Melee attack. Requires the target to be adjacent (diagonals count) **after** this tick's movement |
 | `"ranged ID"` | Ranged attack, unlimited range |
 | `"defend"` | No mechanical effect yet |
+| `"escape"` | 1 AP, no target (H2.2): leaves the battle from a map-edge cell, at the end of the tick's Effects phase. Logged as `t1 Hero escapes`, or `t1 Hero escapes: wasted fell` / `not_on_edge`; the combatant ends with status `escaped` and no position |
 | `"stabilize ID"` | Stops an adjacent **Downed** combatant bleeding out (they become Stable). Resolves with the effects, after the tick's attacks |
 | `"call_out"` | 1 AP, no target (3C PR 3): in the tick's Effects phase, reports every non-dead enemy the caller sees (vision + line of sight from where everyone stands after the tick's movement), with its status before the tick's attacks. Scenarios don't check `callOutAllowed` (the Api's planning does) |
 | `"ability ABILITY ID"` | Uses one of the combatant's abilities (3B.3) on the target. It takes one queue slot and costs the ability's own AP. Its attacks and heals resolve with the tick's other attacks, one hit roll per target |
@@ -439,7 +440,7 @@ Every key is optional, and only what you list gets checked. **Ticks are numbered
 | `paths` | `{ "id": [[x, y], ...] }`, the cells the mover walked this round, start first, all its moves joined (3M.2) |
 | `hp` | `{ "id": hp }`, the final HP. HP stops at 0 |
 | `defeated` | The **exact** set of combatants out of the fight (downed, stable or dead) at the end of the round, including ones already out before it |
-| `status` | `{ "id": "downed" }`, the status at the end of the round (`standing`, `downed`, `stable`, `dead`) |
+| `status` | `{ "id": "downed" }`, the status at the end of the round (`standing`, `downed`, `stable`, `dead`, `escaped`) |
 | `bleedout` | `{ "id": 1 }`, bleedout rounds left at the end of the round (0 unless downed) |
 | `blocked` | The exact set of `{ "tick", "id" }` movers that were stopped short |
 | `hits` | The exact set of `{ "tick", "attacker" }` attacks that hit |

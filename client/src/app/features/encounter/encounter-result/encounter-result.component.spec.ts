@@ -97,6 +97,19 @@ describe('EncounterResultComponent', () => {
     expect(fixture.nativeElement.querySelector('.result.injured').textContent).toContain('Bram');
   });
 
+  it('calls it a Retreat when the party got away, and says who was left behind (SPRINT_H2_2 E7)', () => {
+    store.dispatch(new EncounterEnded('retreat', 4, [
+      makeCharacterResult({ name: 'Mira', hpAfter: 5, maxHp: 14 }),
+      makeCharacterResult({ characterId: 'ch2', name: 'Bram', hpAfter: 1, maxHp: 19, injuriesGained: 2, maxHpLost: 4, leftBehind: true }),
+      makeCharacterResult({ characterId: 'ch3', name: 'Worn', hpAfter: 1, maxHp: 15, leftBehind: true }),
+    ]));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.headline').textContent).toBe('Retreat');
+    expect(fixture.nativeElement.querySelector('.detail').textContent).toBe('The party got away in round 4');
+    const lines = [...fixture.nativeElement.querySelectorAll('.result')].map((li: HTMLElement) => li.textContent!.trim());
+    expect(lines).toEqual(['Mira 5 / 14 HP', 'Bram 1 / 19 HP — left behind (−4 max HP)', 'Worn 1 / 15 HP — left behind']);
+  });
+
   it('shows the battle\'s summary with a link to its report (H2.2b)', () => {
     store.dispatch([new EncounterStarted('enc-9', []), new EncounterEnded('party', 3)]);
     fixture.detectChanges();

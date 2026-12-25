@@ -11,11 +11,14 @@ internal static class EncounterEndCheck
     public const string Party = "party";
     public const string Enemy = "enemy";
     public const string Draw = "draw";
+    public const string Retreat = "retreat";
 
     /// <returns>
     /// null if the encounter continues; otherwise the winning side, or <see cref="Draw"/> if both
     /// sides were wiped out. An encounter only ends if it has at least one combatant on each side,
     /// so a GM who started without monsters can still add one mid-encounter.
+    /// An escaped combatant is gone, not beaten (SPRINT_H2_2 E6): a party with nobody left standing on the map of whom at least
+    /// one escaped has retreated, unless the enemies are out too (then it left a won field). A draw needs everyone down.
     /// </returns>
     public static string? Evaluate(IReadOnlyList<PlanningCombatantDto> combatants)
     {
@@ -31,8 +34,10 @@ internal static class EncounterEndCheck
         {
             (true, true) => null,
             (true, false) => Party,
-            (false, true) => Enemy,
-            (false, false) => Draw,
+            (false, true) => party.Any(Escaped) ? Retreat : Enemy,
+            (false, false) => combatants.Any(Escaped) ? Party : Draw,
         };
     }
+
+    private static bool Escaped(PlanningCombatantDto c) => c.Status == RulesWireMapping.ToWire(RpgGame.Rules.CombatantStatus.Escaped);
 }

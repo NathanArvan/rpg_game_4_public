@@ -48,6 +48,7 @@ public static class RoundResolver
             var movements = ResolveMovementPhase(round, tick);
             var (attacks, heals) = ResolveAttackPhase(round, tick);
             var effects = ResolveEffectsPhase(round, tick);
+            var escapes = ResolveEscapes(round, tick);
             ResolveSpotting(round);
             ticks.Add(new TickOutcome(tick, movements, attacks, effects)
             {
@@ -58,6 +59,7 @@ public static class RoundResolver
                 Reactions = round.TickReactions.ToList(),
                 Watching = round.TickWatching.ToList(),
                 CallOuts = round.TickCallOuts.ToList(),
+                Escapes = escapes,
                 Hides = round.TickHides.ToList(),
                 Revealed = round.TickRevealed.ToList(),
                 SpotChecks = round.TickSpotChecks.ToList(),
@@ -84,7 +86,7 @@ public static class RoundResolver
             Combatants = state.Combatants.Select(c => c with
             {
                 Hp = round.Hp[c.Id],
-                Position = round.Positions.TryGetValue(c.Id, out var p) ? p : c.Position,
+                Position = round.Positions.TryGetValue(c.Id, out var p) ? p : null, // off the map, or escaped
                 Status = round.Status[c.Id],
                 BleedoutRoundsLeft = round.Status[c.Id] == CombatantStatus.Downed ? round.Bleedout[c.Id] : 0,
                 Cooldowns = cooldowns[c.Id],
@@ -1148,6 +1150,8 @@ public static class RoundResolver
             return WastedReason.TargetHidden;
 
         var status = round.Status[targetId];
+        if (status == CombatantStatus.Escaped)
+            return WastedReason.TargetEscaped;
         if (status == CombatantStatus.Dead || (status != CombatantStatus.Standing && !heal.CanRevive))
             return WastedReason.TargetDefeated;
         if (targeting.Filter == TargetFilter.DownedAlly && status != CombatantStatus.Downed)
@@ -1200,6 +1204,8 @@ public static class RoundResolver
         if (targeting is not null && !Relations.Matches(round.Combatants[attackerId], target, targeting))
             return WastedReason.InvalidTargetType;
 
+        if (round.Status[targetId] == CombatantStatus.Escaped)
+            return WastedReason.TargetEscaped;
         // Damage within a tick is simultaneous, so nobody falls mid-phase (quirk 6). A target that
         // fell in an EARLIER tick is wasted as defeated — dead, or downed this round: finishing
         // blows must be planned, so only someone already Downed or Stable when the round began can
@@ -1545,6 +1551,33 @@ public static class RoundResolver
     }
 
     /// <summary>
+    /// Escapes (SPRINT_H2_2 E4), after the tick's other effects, so they're simultaneous with them: whoever is still up and
+    /// stands on the map's edge leaves the battle. From the next tick on nothing finds them. One dropped by this tick's
+    /// attacks doesn't get away.
+    /// </summary>
+    private static List<EscapeOutcome> ResolveEscapes(RoundContext round, int tick)
+    {
+        var results = new List<EscapeOutcome>();
+        foreach (var (id, queue) in round.Plans)
+        {
+            if (ActionAt(queue, tick)?.Type != ActionType.Escape || round.TickStunned.Contains(id)) continue;
+            if (!round.CanAct(id))
+            {
+                bool fellThisTick = round.IsOut(id) && round.TickStartStatus.GetValueOrDefault(id) == CombatantStatus.Standing;
+                if (fellThisTick) results.Add(new EscapeOutcome(id, WastedReason.Fell));
+            }
+            else if (!round.Positions.TryGetValue(id, out var at) || !round.State.Map.IsEdge(at))
+                results.Add(new EscapeOutcome(id, WastedReason.NotOnEdge));
+            else
+            {
+                round.Escape(id);
+                results.Add(new EscapeOutcome(id));
+            }
+        }
+        return results;
+    }
+
+    /// <summary>
     /// Call Out (3C.2, SPRINT_3C S2): every enemy the caller sees at this tick's Attack-phase moment, from where everyone
     /// stands after the tick's movement (<see cref="Vision.Sees"/>, with the caller's standing sight: it acts in this tick
     /// even if an attack dropped it, like every other action). Statuses are taken from before the tick's attacks, as at that
@@ -1634,6 +1667,8 @@ public static class RoundResolver
             return round.IsOut(targetId) ? WastedReason.TargetDefeated : WastedReason.None;
         if (!Relations.Matches(round.Combatants[casterId], target, targeting))
             return WastedReason.InvalidTargetType;
+        if (round.Status[targetId] == CombatantStatus.Escaped)
+            return WastedReason.TargetEscaped;
         if (round.IsOut(targetId))
             return WastedReason.TargetDefeated;
         if (round.HiddenFrom(casterId, targetId))
@@ -1713,6 +1748,8 @@ public static class RoundResolver
         var wasted = WastedReason.None;
         if (!round.Combatants.ContainsKey(targetId))
             wasted = WastedReason.InvalidTarget;
+        else if (round.Status[targetId] == CombatantStatus.Escaped)
+            wasted = WastedReason.TargetEscaped;
         else if (round.Status[targetId] != CombatantStatus.Downed)
             wasted = WastedReason.TargetNotDowned;
         else if (!round.InMeleeReach(stabilizerId, targetId))
@@ -2140,7 +2177,7 @@ public static class RoundResolver
             Plans = affordable;
         }
 
-        /// <summary>Not standing (Downed, Stable or Dead).</summary>
+        /// <summary>Not standing (Downed, Stable, Dead or Escaped).</summary>
         public bool IsOut(string id) => Status[id] != CombatantStatus.Standing;
 
         /// <summary>
@@ -2185,6 +2222,17 @@ public static class RoundResolver
                 Hidden.Remove(id); // and a body is in plain sight (SPRINT_3C H1)
             }
             Status[id] = status;
+        }
+
+        /// <summary>Takes a combatant off the map and out of the battle (SPRINT_H2_2 E4). Not a fall: it isn't among the defeated.</summary>
+        public void Escape(string id)
+        {
+            Status[id] = CombatantStatus.Escaped;
+            Positions.Remove(id);
+            Acting.Remove(id);
+            Watching.Remove(id);
+            Conditions[id] = [];
+            Hidden.Remove(id);
         }
 
         /// <summary>

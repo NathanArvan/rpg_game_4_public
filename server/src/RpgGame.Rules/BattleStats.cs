@@ -269,6 +269,8 @@ public static class BattleStats
                 return tick.Attacks.Any(a => a.AttackerId == id && a.Wasted);
             case ActionType.Stabilize:
                 return tick.Effects.Any(e => e.CombatantId == id && e is { Type: EffectType.Stabilize, Wasted: true });
+            case ActionType.Escape:
+                return tick.Escapes.Any(e => e.CombatantId == id && !e.Success);
             case ActionType.Ability:
                 if (tick.AbilityUses.Any(u => u.CombatantId == id && u.Wasted)) return true;
                 var results = tick.Attacks.Where(a => a.AttackerId == id).Select(a => a.Wasted)

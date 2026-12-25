@@ -9,9 +9,11 @@ import { Combatant } from '../../../state/encounter/encounter.model';
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import {
-  DEFAULT_AP_COSTS, apSpent, canAfford, canAffordEntry, entry, isPrepared, queuedPrepared, skipsRoundReason,
+  DEFAULT_AP_COSTS, apSpent, canAfford, canAffordEntry, entry, isPrepared, queueEnded, skipsRoundReason, walkQueue,
   costsFor,
 } from '../../../state/encounter/plan-queue';
+import { MapState } from '../../../state/map/map.state';
+import { isEdge } from '../../../rules/pathfinder';
 import { AbilityBarComponent } from '../ability-bar/ability-bar.component';
 
 @Component({
@@ -79,6 +81,7 @@ export class GmEnemyPlannerComponent {
     if (action.type === 'melee_attack') return '⚔ Melee Attack';
     if (action.type === 'ranged_attack') return '🏹 Ranged Attack';
     if (action.type === 'defend') return '🛡 Defend';
+    if (action.type === 'escape') return '🏃 Escape';
     if (action.type === 'ability') return `${this.isPreparedId(action.abilityId) ? '👁' : '✦'} ${this.abilityName(action.abilityId)}`;
     return action.type;
   }
@@ -105,7 +108,7 @@ export class GmEnemyPlannerComponent {
       if (this.armedAbilityId) this.store.dispatch(new DisarmAbility());
       const queue = this.getPlan(enemy.id) ?? [];
       const action = entry('ability', { abilityId });
-      if (skipsRoundReason(enemy) || queuedPrepared(queue, enemy.abilities)) return;
+      if (skipsRoundReason(enemy) || queueEnded(queue, enemy.abilities)) return;
       if (!canAffordEntry(queue, action, enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities)) return;
       const next = [...queue, action];
       this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
@@ -125,11 +128,31 @@ export class GmEnemyPlannerComponent {
   /** Appends a Defend to the monster's queue if its AP allows. */
   onDefend(enemy: Combatant): void {
     const queue = this.getPlan(enemy.id) ?? [];
-    if (skipsRoundReason(enemy) || queuedPrepared(queue, enemy.abilities)) return;
+    if (skipsRoundReason(enemy) || queueEnded(queue, enemy.abilities)) return;
     if (!canAfford(queue, 'defend', enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities)) return;
     const next = [...queue, entry('defend')];
     this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
     this.hub.planEnemyAction(this.joinCode, enemy.id, { actions: next });
+  }
+
+  /** Whether the monster's queued moves end on the map's edge with AP left to Escape (SPRINT_H2_2 E3). */
+  canEscape(enemy: Combatant): boolean {
+    const queue = this.getPlan(enemy.id) ?? [];
+    if (skipsRoundReason(enemy) || queueEnded(queue, enemy.abilities)) return false;
+    const positions = this.store.selectSnapshot(MapState.positions);
+    const grid = this.store.selectSnapshot(MapState.grid);
+    const { position } = walkQueue(positions[enemy.id], queue, enemy.abilities, enemy.movementRange, positions, grid);
+    return !!position && isEdge(grid, position)
+      && canAfford(queue, 'escape', enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities);
+  }
+
+  /** Appends an Escape, which ends the monster's queue. */
+  onEscape(enemy: Combatant): void {
+    if (!this.canEscape(enemy)) return;
+    const next = [...this.getPlan(enemy.id) ?? [], entry('escape')];
+    this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
+    this.hub.planEnemyAction(this.joinCode, enemy.id, { actions: next });
+    this.store.dispatch(new GmSelectEnemy(null));
   }
 
   /** Clears the monster's queue here and on the server (unplanned monsters defend on lock-in). */

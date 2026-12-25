@@ -38,6 +38,8 @@ public static class EncounterOutcomes
     public const string Party = "party";
     public const string Enemy = "enemy";
     public const string Draw = "draw";
+    /// <summary>The party got away (SPRINT_H2_2 E6): nobody left standing on the map, at least one escaped.</summary>
+    public const string Retreat = "retreat";
     /// <summary>Ended by the GM (SPRINT_H2_1 P5): it doesn't count.</summary>
     public const string Abandoned = "abandoned";
 }

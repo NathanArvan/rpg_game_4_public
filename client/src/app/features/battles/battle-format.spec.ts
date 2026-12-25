@@ -15,6 +15,7 @@ describe('battle-format', () => {
     expect(outcomeLabel('enemy', true)).toBe('Defeat');
     expect(outcomeLabel('enemy', false)).toBe('Enemies win');
     expect(outcomeLabel('abandoned', true)).toBe('Abandoned');
+    expect(outcomeLabel('retreat', true)).toBe('Retreat');
   });
 
   it('picks up to three highlights, naming ties and skipping zeros', () => {

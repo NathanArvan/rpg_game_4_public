@@ -75,7 +75,7 @@ round numbers that follow on).
 report page (`battle-report`, `battle-report-fogged`, with `showReport`). They give an `outcome` and a `report`, which the
 lab serves instead of the API; `scenes.spec.ts` checks that the report's numbers add up.
 
-**Scenes so far:** `elevation` (still: hill, mesa, ramp, ledge), `opportunity-attack` (event), `preview-field` (round:
+**Scenes so far:** `escape` (round: an enemy and a hero leave the map, another hero is dropped first, H2.2 PR 3a), `elevation` (still: hill, mesa, ramp, ledge), `opportunity-attack` (event), `preview-field` (round:
 the old `/preview` board, a kitchen sink).
 
 ## How it plays back

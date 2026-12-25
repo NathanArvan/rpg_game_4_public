@@ -3,7 +3,7 @@
     <h2 id="result-headline" class="headline">{{ headline(outcome) }}</h2>
     <p class="detail">{{ detail(outcome) }}</p>
     <ul class="results" *ngIf="outcome.results?.length">
-      <li *ngFor="let r of outcome.results" class="result" [class.injured]="r.injuriesGained > 0">{{ resultLine(r) }}</li>
+      <li *ngFor="let r of outcome.results" class="result" [class.injured]="r.injuriesGained > 0 || r.leftBehind">{{ resultLine(r) }}</li>
     </ul>
     <app-battle-summary *ngIf="encounterId$ | async as encounterId" [encounterId]="encounterId"></app-battle-summary>
     <div class="buttons">

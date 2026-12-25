@@ -77,6 +77,7 @@
           [class.planned-token]="controlsSeveral && hasPlan(token.combatant)"
           [class.defeated-token]="shownStatus(token.combatant).status === 'dead'"
           [class.downed-token]="shownStatus(token.combatant).status === 'downed'"
+          [class.escaped-token]="shownStatus(token.combatant).status === 'escaped'"
           [class.stable-token]="shownStatus(token.combatant).status === 'stable'"
           [class.targeted-token]="isTargeted(token.combatant)"
           [class.ability-target]="isAbilityTarget(token.combatant)"
@@ -208,6 +209,15 @@
           (click)="toggleDisengage()">
           🏃 Disengage
         </button>
+        <button
+          class="action-btn"
+          data-testid="escape"
+          [class.active]="hasEscapePlanned"
+          [disabled]="lockedIn || escapeBlocked !== null"
+          [title]="escapeTitle"
+          (click)="planEscape()">
+          🏃 Escape
+        </button>
       </ng-template>
       <button
         class="lock-in-btn"
@@ -224,6 +234,9 @@
     <div class="watching-hint" *ngIf="selectedWatching as watching" data-testid="watching-hint"
          [title]="watching.trigger?.description ?? ''">
       👁 Watching ({{ watching.name }}): nothing can follow a prepared reaction. Undo removes it.
+    </div>
+    <div class="watching-hint" *ngIf="hasEscapePlanned" data-testid="escape-hint">
+      🏃 {{ selected?.characterName }} leaves the battle: nothing can follow an Escape. Undo removes it.
     </div>
     <div class="armed-hint" *ngIf="disengageArmed" data-testid="disengage-hint">
       🏃 Disengage: click a highlighted cell. That move provokes no opportunity attacks ({{ disengageCost }} AP). Esc or click the button again to cancel.

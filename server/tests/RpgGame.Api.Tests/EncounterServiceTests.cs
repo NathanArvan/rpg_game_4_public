@@ -567,6 +567,39 @@ public class EncounterServiceTests
     }
 
     [Fact]
+    public async Task EndEncounter_Retreat_TheEscapedKeepTheirHp_TheOthersAreLeftBehind()
+    {
+        // SPRINT_H2_2 E7
+        await using var db = CreateDb();
+        var mira = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Mira", ClassId = "ranger" };
+        var bram = new Character { Id = Guid.NewGuid(), UserId = "p2", Name = "Bram", ClassId = "vanguard" };
+        var worn = new Character { Id = Guid.NewGuid(), UserId = "p3", Name = "Worn", ClassId = "vanguard", Injuries = 2 };
+        var (encounterId, redis) = await Fighting(db, (mira, 5, "escaped"), (bram, 0, "downed"), (worn, 0, "dead"));
+
+        var results = (await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .EndEncounterAsync(encounterId, "retreat", 3))!.ToDictionary(r => r.Name);
+
+        Assert.Equal((5, 0, false), (results["Mira"].HpAfter, results["Mira"].InjuriesGained, results["Mira"].LeftBehind));
+        Assert.Equal((1, 2, true), (results["Bram"].HpAfter, results["Bram"].InjuriesGained, results["Bram"].LeftBehind));
+        Assert.Equal(MaxHp("vanguard") - MaxHp("vanguard", injuries: 2), results["Bram"].MaxHpLost);
+        Assert.Equal((1, true), (results["Worn"].InjuriesGained, results["Worn"].LeftBehind)); // three at most
+        var payloads = await db.GameEvents.Where(e => e.EventType == "character_result").Select(e => e.Payload).ToListAsync();
+        Assert.Equal(2, payloads.Count(p => p.Contains("\"status\":\"left_behind\"")));
+        Assert.Single(payloads, p => p.Contains("\"status\":\"escaped\""));
+    }
+
+    [Fact]
+    public async Task EndEncounter_AfterADefeatOrVictory_AnEscapedCharacterIsUnhurt()
+    {
+        await using var db = CreateDb();
+        var mira = new Character { Id = Guid.NewGuid(), UserId = "p1", Name = "Mira", ClassId = "ranger" };
+        var (encounterId, redis) = await Fighting(db, (mira, 5, "escaped"));
+        var result = Assert.Single((await new EncounterService(db, redis.Object, TestProfiles.Catalog, NullLogger<EncounterService>.Instance)
+            .EndEncounterAsync(encounterId, "party", 3))!);
+        Assert.Equal((5, 0, false), (result.HpAfter, result.InjuriesGained, result.LeftBehind));
+    }
+
+    [Fact]
     public async Task EndEncounter_InjuriesStopAtThree_AndHpIsCappedAtTheNewMax()
     {
         await using var db = CreateDb();

@@ -50,6 +50,9 @@
           <button class="defend-btn" *ngIf="!staminaRules" (click)="onDefend(enemy)" title="Add Defend">
             🛡
           </button>
+          <button class="defend-btn" *ngIf="canEscape(enemy)" (click)="onEscape(enemy)" title="Escape off the map's edge (ends its queue)" data-testid="enemy-escape">
+            🏃
+          </button>
           <button
             class="clear-btn"
             *ngIf="getPlan(enemy.id)"

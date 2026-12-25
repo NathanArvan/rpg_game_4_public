@@ -65,6 +65,16 @@ public class PlaybackEstimateTests
     }
 
     [Fact]
+    public void Escapes_AreExchanges_AFailedOneShort()
+    {
+        var payload = Payload(Tick(0) with
+        {
+            Escapes = [new EscapeResultDto("a", "A", null, "A escapes off the map"), new EscapeResultDto("b", "B", "fell", "B can't escape")],
+        });
+        Assert.Equal(Ms(Exchange + T.SpotlightLeadMs + T.WastedMs + T.BetweenMs + T.IdleMs), PlaybackEstimate.For(payload));
+    }
+
+    [Fact]
     public void AMultiTargetAbility_PlaysAsOneExchange_WastedOnlyIfEveryAttackWas()
     {
         var shot = new AttackResult("k", "K", "g", "G", "ranged_attack", true, 3, 7, false, false, "K shoots G", null, null, "standing", false)

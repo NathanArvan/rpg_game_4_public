@@ -82,8 +82,8 @@ public record MapEntry(
 public record LeyPointEntry(string Id, string Shape, int Power, string? Aspect, Position? At, int? Radius, List<Position>? Path);
 
 /// <summary>
-/// A combatant's status beyond standing (3B.5): "downed" (with bleedout rounds left), "stable"
-/// or "dead". Stored in <c>encounter:{id}:status</c>; anyone in the <c>defeated</c> set without
+/// A combatant's status beyond standing (3B.5): "downed" (with bleedout rounds left), "stable",
+/// "dead" or "escaped" (SPRINT_H2_2 E5). Stored in <c>encounter:{id}:status</c>; anyone in the <c>defeated</c> set without
 /// an entry here (encounters from before 3B.5) is dead.
 /// </summary>
 public record CombatantStatusEntry(string Status, int BleedoutRoundsLeft);

@@ -274,7 +274,7 @@ Branch `feat/h2.2b-battle-stats`: M1–M6, P1–P7. No screens yet: the reports 
 - **P7, "Unseen enemies":** the row has only the attacks these enemies made and took and the damage. It leaves out how many there were, their HP, abilities, AP and movement.
 - **P7, Quick Battle:** its user is the campaign's GM on paper but gets a player's view.
 - **M2, AP spent** is the cost of the queue, including actions never reached because the combatant fell.
-- **M7** (escapes) comes with H2.2 PR 3a.
+- **M7** (escapes) came with H2.2 PR 3a (2026-12-25): final status `escaped`, outcome `retreat`, no fall counted.
 
 **A battle already under way at the deploy** gets no report: its first rounds were never counted.
 

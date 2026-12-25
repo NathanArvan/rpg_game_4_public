@@ -26,6 +26,8 @@ tr.selected { background: rgba(255, 213, 79, 0.25); }
 .status-label { font-weight: bold; font-size: 0.85em; }
 .downed-label { color: #c62828; animation: downed-pulse 1.2s ease-in-out infinite; }
 .stable-label { color: #00897b; }
+.escaped-label { color: #757575; }
+.escaped { opacity: 0.55; }
 @keyframes downed-pulse { 50% { opacity: 0.55; } }
 
 /* An ability on cooldown (3B.3). */

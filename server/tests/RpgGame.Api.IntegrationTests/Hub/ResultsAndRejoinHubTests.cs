@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using RpgGame.Api.Contracts.Battles;
 using RpgGame.Api.Contracts.Campaigns;
 using RpgGame.Api.Contracts.Characters;
 using RpgGame.Api.Contracts.Hub;
@@ -143,6 +144,62 @@ public class ResultsAndRejoinHubTests(ApiFactory api) : IAsyncLifetime
 
         ContractShape.AssertEventsMatch(_mira.Events);
         ContractShape.AssertEventsMatch(_bram.Events);
+    }
+
+    [Fact]
+    public async Task The_party_retreats_the_escaped_unhurt_and_the_downed_left_behind()
+    {
+        // SPRINT_H2_2 E4–E8. Players start on row 0, an edge. The Goblin waits (both unplanned monsters defend).
+        var (joinCode, _, encounterId, mira, bram, _) = await OneRoundFromVictoryAsync();
+        await _mira.InvokeAsync(Methods.PlanAction, joinCode, Queue(new PlannedActionEntry("escape", null, null)), null);
+        await _mira.InvokeAsync(Methods.LockIn, joinCode);
+        await _gm.InvokeAsync(Methods.LockInEnemies, joinCode);
+
+        var round = await _bram.NextAsync<ResolutionPayload>(Events.ResolutionCompleted);
+        Assert.Equal(["Mira escapes off the map"], round.Ticks.SelectMany(t => t.Escapes ?? []).Select(e => e.FeedText));
+        Assert.Equal("escaped", round.UpdatedCombatants.Single(c => c.CharacterName == "Mira").Status);
+        Assert.Empty(round.DefeatedCombatantIds);
+
+        var ended = await _bram.NextAsync<EncounterEndedPayload>(Events.EncounterEnded);
+        Assert.Equal("retreat", ended.WinningSide);
+        var results = ended.Results.ToDictionary(r => r.Name);
+        Assert.Equal((7, 0, false), (results["Mira"].HpAfter, results["Mira"].InjuriesGained, results["Mira"].LeftBehind));
+        Assert.Equal((1, 2, true), (results["Bram"].HpAfter, results["Bram"].InjuriesGained, results["Bram"].LeftBehind));
+        Assert.Equal((7, 0), ((await GetAsync(_mira, mira.Id)).CurrentHp, (await GetAsync(_mira, mira.Id)).Injuries));
+        Assert.Equal((1, 2), ((await GetAsync(_bram, bram.Id)).CurrentHp, (await GetAsync(_bram, bram.Id)).Injuries));
+
+        using var http = _mira.Http(api);
+        var report = await http.GetFromJsonAsync<BattleReportDto>($"/api/battles/{encounterId}");
+        Assert.Equal(("retreat", "escaped"), (report!.WinningSide, report.Combatants.Single(c => c.Name == "Mira").Status));
+        ContractShape.AssertEventsMatch(_bram.Events);
+    }
+
+    [Fact]
+    public async Task An_escaped_combatant_stays_gone_and_a_rejoin_says_so()
+    {
+        // Bram is up this time: Mira leaves, the battle goes on.
+        var (joinCode, _, encounterId, _, bram, ids) = await OneRoundFromVictoryAsync();
+        await api.Redis.SetHpAsync(bram.Id.ToString(), bram.MaxHp);
+        await api.Redis.ReviveAsync(encounterId.ToString(), ids["Bram"]);
+        await _mira.InvokeAsync(Methods.PlanAction, joinCode, Queue(new PlannedActionEntry("escape", null, null)), null);
+        await _mira.InvokeAsync(Methods.LockIn, joinCode);
+        await _bram.InvokeAsync(Methods.PlanAction, joinCode, Queue(new PlannedActionEntry("defend", null, null)), null);
+        await _bram.InvokeAsync(Methods.LockIn, joinCode);
+        await _gm.InvokeAsync(Methods.LockInEnemies, joinCode);
+
+        var next = await _gm.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 2);
+        Assert.Equal((true, "escaped"), next.Combatants.Where(c => c.Id == ids["Mira"]).Select(c => (c.IsDefeated, c.Status)).Single());
+        Assert.False((await api.Redis.GetMapAsync(encounterId.ToString()))!.Positions.ContainsKey(ids["Mira"]));
+
+        var back = await _mira.InvokeAsync<RejoinSessionResult>(Methods.RejoinSession, joinCode);
+        Assert.Equal("escaped", back.Encounter!.Planning.Combatants.Single(c => c.Id == ids["Mira"]).Status);
+        Assert.False(back.Encounter.Started.Map.Positions.ContainsKey(ids["Mira"]));
+
+        // Nobody can plan for her or aim at her any more.
+        await _mira.InvokeAsync(Methods.PlanAction, joinCode, Queue(new PlannedActionEntry("defend", null, null)), null);
+        Assert.Contains("left the battle", (await _mira.NextAsync<ActionRejectedPayload>(Events.ActionRejected)).Reason);
+        await _gm.InvokeAsync(Methods.PlanEnemyAction, joinCode, ids["Goblin"], Queue(Melee(ids["Mira"])));
+        Assert.Contains("left the battle", (await _gm.NextAsync<ActionRejectedPayload>(Events.ActionRejected)).Reason);
     }
 
     [Fact]

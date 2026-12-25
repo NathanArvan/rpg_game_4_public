@@ -55,6 +55,11 @@ public enum ActionType
     /// (<see cref="PlanValidator"/>); it changes nothing in the fight itself, only what each player is told.
     /// </summary>
     CallOut,
+    /// <summary>
+    /// Leaves the battle from a map-edge cell (SPRINT_H2_2 E1–E4): no target, the last action of a queue, resolved at the end
+    /// of the tick's Effects phase, so an attack in the same tick can still drop the escaper first.
+    /// </summary>
+    Escape,
 }
 
 /// <summary>
@@ -69,6 +74,8 @@ public enum CombatantStatus
     /// <summary>At 0 HP but stabilized: out of this fight, no longer dying.</summary>
     Stable,
     Dead,
+    /// <summary>Left the battle over the map's edge (SPRINT_H2_2 E4): not on the map, alive, and not coming back.</summary>
+    Escaped,
 }
 
 /// <summary>
@@ -203,7 +210,7 @@ public sealed record CombatProfile(
 /// Current cell, or null if the combatant has no map position. Such a combatant isn't on the map:
 /// it can't move, can't make or receive melee attacks, and doesn't block anyone.
 /// </param>
-/// <param name="Status">Standing, Downed, Stable or Dead (3B.5).</param>
+/// <param name="Status">Standing, Downed, Stable, Dead (3B.5) or Escaped (SPRINT_H2_2 E4).</param>
 /// <param name="BleedoutRoundsLeft">While Downed: end-of-round countdowns left before dying. 0 otherwise.</param>
 public sealed record CombatantState(
     string Id,
@@ -271,7 +278,7 @@ public sealed record CombatantState(
 
     public override int GetHashCode() => HashCode.Combine(Id, Hp, Position, Status, BleedoutRoundsLeft, Team, Cooldowns.Count, Conditions.Count);
 
-    /// <summary>Out of the fight: Downed, Stable or Dead. Such a combatant can't act.</summary>
+    /// <summary>Out of the fight: Downed, Stable, Dead or Escaped. Such a combatant can't act or be fought.</summary>
     public bool IsDefeated => Status != CombatantStatus.Standing;
 }
 
@@ -307,6 +314,7 @@ public sealed record PlannedAction(
     public static PlannedAction Defend() => new(ActionType.Defend);
     public static PlannedAction Disengage(int x, int y) => new(ActionType.Disengage, new GridPosition(x, y));
     public static PlannedAction CallOut() => new(ActionType.CallOut);
+    public static PlannedAction Escape() => new(ActionType.Escape);
     public static PlannedAction Stabilize(string targetId) => new(ActionType.Stabilize, TargetCombatantId: targetId);
     public static PlannedAction Ability(string abilityId, string? targetId = null) =>
         new(ActionType.Ability, TargetCombatantId: targetId, AbilityId: abilityId);

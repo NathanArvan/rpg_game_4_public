@@ -2,11 +2,11 @@ import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts
 import { Combatant } from '../../../state/encounter/encounter.model';
 import {
   abilityCellError, abilityTakesCell, abilityTakesTargets, blockOf, canAfford, canTargetWithAbility, chebyshev,
-  estimateMoveToTarget, isMoveType, MELEE_REACH, provokedBy, queuedPrepared, skipsRoundReason, walkQueue,
+  estimateMoveToTarget, isMoveType, MELEE_REACH, provokedBy, queueEnded, skipsRoundReason, walkQueue,
   costsFor,
 } from '../../../state/encounter/plan-queue';
 import { Position } from '../../../state/map/map.state.model';
-import { BattleGrid, gridFor, hasHeights, hasSightBlockers, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
+import { BattleGrid, gridFor, hasHeights, hasSightBlockers, isEdge, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
 import { lineOfSightClear } from '../../../rules/line-of-sight';
 import { acrossCliff, heightAccuracy, inMeleeReach } from '../../../rules/elevation';
 
@@ -301,7 +301,7 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
   if (mover) {
     const { combatant, queue, moveType } = mover;
     const blocked = skipsRoundReason(combatant) || blockOf(combatant.blocks, 'move') // Stunned / Rooted (3B.4)
-      || queuedPrepared(queue, combatant.abilities); // nothing follows a prepared reaction (3B.6)
+      || queueEnded(queue, combatant.abilities); // nothing follows a prepared reaction (3B.6) or an Escape (H2.2)
     if (!blocked && positions[combatant.id]
         && canAfford(queue, moveType, combatant.maxAp, costsFor(combatant, input.apCosts), combatant.abilities)) {
       const { position, cells } = walk(combatant, queue);
@@ -388,6 +388,8 @@ export function computeHighlights(input: HighlightInput): GridHighlights {
     for (const key of keys) classes[key] = classes[key] ? `${classes[key]} ${name}` : name;
   };
   add(inRange, 'in-range');
+  // Where an Escape could follow the move (SPRINT_H2_2 E8).
+  add([...inRange].filter(key => { const [x, y] = key.split(',').map(Number); return isEdge(grid, { x, y }); }), 'exit');
   add(abilityRange, 'ability-range');
   add(abilityMove, 'ability-move-range');
   add(chargePath, 'charge-path');

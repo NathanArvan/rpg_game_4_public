@@ -12,7 +12,7 @@ import {
 import {
   DEFAULT_AP_COSTS, MELEE_REACH, abilityTakesCell, abilityTakesTargets, apCost, apSpent, canAfford,
   blockOf, canAffordEntry, canTargetWithAbility, chebyshev, describeQueue, entry, entryMoves,
-  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared, callOutAllowed, costsFor } from '../../../state/encounter/plan-queue';
+  isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, queuedEscape, queueEnded, isPrepared, callOutAllowed, costsFor } from '../../../state/encounter/plan-queue';
 
 import { UNLIMITED_RANGE, armedEntry, basicAttacks, isBasicAction, isBasicAttack, stabilizeAction } from '../../../state/encounter/basic-actions';
 import { GameHubService } from '../../../core/services/game-hub.service';
@@ -24,7 +24,7 @@ import { MOVE_EASING_CSS } from '../../../core/services/playback-timeline';
 import { ReviewFocusService } from '../../../core/ux/review-focus.service';
 import { StaminaForecast, forecastLine, forecastStamina, forecastWarning, staminaPercent, staminaTitle } from '../../../rules/stamina';
 import { GridHighlights, cellKey, computeHighlights, gridOf, reachWarning, sightWarning } from './grid-highlights';
-import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
+import { isEdge, blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
 import { visibleCells, visionRangeOf } from '../../../rules/vision';
 import { HIDDEN_ID, isHideAbility, watchersOf } from '../../../rules/hiding';
@@ -547,6 +547,8 @@ export class GridComponent implements OnInit {
       if (!p) continue;
       const sighting = roster ? this.playback.sightingOf(combatant.id) : 'shown';
       if (sighting === 'hidden') continue;
+      // Escaped (SPRINT_H2_2 E8): it fades out past the edge and leaves no "last seen" ghost there.
+      if (sighting === 'ghost' && this.shownStatus(combatant).status === 'escaped') continue;
       // During playback a mover can pass through an ally's cell for a beat; offset it so both tokens show.
       const key = `${p.x},${p.y}`;
       const overlap = perCell.get(key) ?? 0;
@@ -672,7 +674,7 @@ export class GridComponent implements OnInit {
   tokenTitle(combatant: Combatant): string {
     const { status, bleedoutRoundsLeft } = this.playback.statusOf(combatant);
     const state = status === 'downed' ? ` — downed, bleeds out in ${bleedoutRoundsLeft} ${bleedoutRoundsLeft === 1 ? 'round' : 'rounds'}`
-      : status === 'stable' ? ' — stable' : status === 'dead' ? ' — dead' : '';
+      : status === 'stable' ? ' — stable' : status === 'dead' ? ' — dead' : status === 'escaped' ? ' — escaped' : '';
     const conditions = this.playback.conditionsOf(combatant);
     const shown = conditions.length > 0
       ? ` — ${conditions.map(c => c.condition.id === CHANNELING_ID || c.condition.id === HIDDEN_ID ? c.condition.name : `${c.condition.name} (${describeDuration(c.roundsLeft)})`).join(', ')}`
@@ -784,7 +786,7 @@ export class GridComponent implements OnInit {
   /** Disengage is offered: the selected character can move and afford it (2 AP). */
   get canAffordDisengage(): boolean {
     const selected = this.selected;
-    return !!selected && !skipsRoundReason(selected) && !blockOf(selected.blocks, 'move') && !this.selectedWatching
+    return !!selected && !skipsRoundReason(selected) && !blockOf(selected.blocks, 'move') && !this.selectedDone
       && canAfford(this.selectedPlan, 'disengage', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities);
   }
 
@@ -795,6 +797,39 @@ export class GridComponent implements OnInit {
   get selectedWatching(): AbilityDto | undefined {
     const selected = this.selected;
     return selected ? queuedPrepared(this.selectedPlan, selected.abilities) : undefined;
+  }
+
+  /** Nothing more can be queued for the selected character: its queue ends with a prepared reaction or an Escape. */
+  get selectedDone(): boolean {
+    return !!this.selected && queueEnded(this.selectedPlan, this.selected.abilities);
+  }
+
+  // ----- Escape (SPRINT_H2_2 E8) -----
+
+  get hasEscapePlanned(): boolean {
+    return queuedEscape(this.selectedPlan);
+  }
+
+  /** Why the selected character can't Escape after its queued moves, or null if it can. */
+  get escapeBlocked(): string | null {
+    const selected = this.selected;
+    if (!selected || skipsRoundReason(selected)) return 'No one to plan for';
+    if (this.selectedDone) return this.hasEscapePlanned ? 'Already escaping' : 'A prepared reaction ends the queue';
+    const end = this.walk(selected, this.selectedPlan).position;
+    if (!end || !isEdge(this.grid(), end)) return "Queue a move to the map's edge first (the dashed cells)";
+    return canAfford(this.selectedPlan, 'escape', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities)
+      ? null : 'Not enough AP left';
+  }
+
+  get escapeTitle(): string {
+    const cost = apCost('escape', this.selected ? costsFor(this.selected, this.apCosts) : this.apCosts);
+    const what = `${cost} AP: leave the battle from the map's edge, after this tick's attacks. There's no coming back.`;
+    return this.escapeBlocked && !this.hasEscapePlanned ? `${this.escapeBlocked}. ${what}` : what;
+  }
+
+  planEscape(): void {
+    if (this.lockedIn || !this.selected || this.escapeBlocked) return;
+    this.plan(this.selected, entry('escape'));
   }
 
   toggleDisengage(): void {
@@ -1072,7 +1107,7 @@ export class GridComponent implements OnInit {
 
   get canAffordCallOut(): boolean {
     const selected = this.selected;
-    return !!selected && this.callOutAllowed && !skipsRoundReason(selected) && !this.selectedWatching
+    return !!selected && this.callOutAllowed && !skipsRoundReason(selected) && !this.selectedDone
       && canAfford(this.selectedPlan, 'call_out', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities);
   }
 
@@ -1109,7 +1144,7 @@ export class GridComponent implements OnInit {
 
   get canAffordDefend(): boolean {
     const selected = this.selected;
-    return !!selected && !skipsRoundReason(selected) && !this.selectedWatching
+    return !!selected && !skipsRoundReason(selected) && !this.selectedDone
       && canAfford(this.selectedPlan, 'defend', selected.maxAp, costsFor(selected, this.apCosts), selected.abilities);
   }
 
@@ -1216,14 +1251,14 @@ export class GridComponent implements OnInit {
   /** Appends an action to the character's queue if its AP allows, and sends the whole queue. */
   private plan(combatant: Combatant, action: PlannedActionEntry): void {
     const queue = this.myPlans[combatant.id] ?? [];
-    if (!this.conditionsAllow(combatant, action) || queuedPrepared(queue, combatant.abilities)) return;
+    if (!this.conditionsAllow(combatant, action) || queueEnded(queue, combatant.abilities)) return;
     if (!canAffordEntry(queue, action, combatant.maxAp, costsFor(combatant, this.apCosts), combatant.abilities)) return;
     this.setPlan(combatant, [...queue, action]);
   }
 
   /** Appends an action to a monster's queue (GM planning) if its AP allows, and sends it. */
   private planEnemy(enemy: Combatant, queue: PlannedActionEntry[], action: PlannedActionEntry): void {
-    if (!this.conditionsAllow(enemy, action) || queuedPrepared(queue, enemy.abilities)) return;
+    if (!this.conditionsAllow(enemy, action) || queueEnded(queue, enemy.abilities)) return;
     if (!canAffordEntry(queue, action, enemy.maxAp, costsFor(enemy, this.apCosts), enemy.abilities)) return;
     const next = [...queue, action];
     this.store.dispatch(new GmSetEnemyPlan(enemy.id, next));
@@ -1232,7 +1267,7 @@ export class GridComponent implements OnInit {
     const cheapest = Math.min(
       ...Object.keys(this.apCosts).map(t => apCost(t, costsFor(enemy, this.apCosts))),
       ...enemy.abilities.filter(a => !(enemy.cooldowns[a.id] > 0)).map(a => a.apCost));
-    if (apSpent(next, costsFor(enemy, this.apCosts), enemy.abilities) + cheapest > enemy.maxAp || queuedPrepared(next, enemy.abilities))
+    if (apSpent(next, costsFor(enemy, this.apCosts), enemy.abilities) + cheapest > enemy.maxAp || queueEnded(next, enemy.abilities))
       this.store.dispatch(new GmSelectEnemy(null));
   }
 

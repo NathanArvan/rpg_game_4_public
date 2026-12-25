@@ -177,7 +177,7 @@ The overlay says "Retreat" ("The party got away"), lists results as usual ("Bram
 
 #### E9. The AI and Escape in PR 3a
 
-Not yet: only a fleeing behaviour generates Escape (B5, PR 3b). PR 3a adds the action and the generator's Finish option behind `behaviour.Flee`, so 3b only turns it on.
+Not yet: only a fleeing behaviour generates Escape (B5, PR 3b). PR 3a adds the action and the generator's Finish option behind `behaviour.Flee`, so 3b only turns it on. *(2026-12-25: PR 3a came before PR 1, so there was no generator to extend: the Finish option comes with 3b.)*
 
 ### Behaviours (B) — PR 3b
 
@@ -342,3 +342,18 @@ PR 2 should change no battle's feel (same plans). PR 3b's wolves are tuned in Qu
 ## What changed in PR 2
 
 (to be filled in)
+
+## What changed in PR 3a
+
+Built 2026-12-25, before PRs 1–2 (it depends on neither). E1–E8 as written, except:
+
+- **`IsDefeated` is true for an escaped combatant** (E4 suggested false plus a new `IsOut`). It has always meant "not standing, out of the fight", and every check that skips such combatants (targets, sight, triggers, the AI, planning, lock-in) reads it, so an escaped one is skipped everywhere without touching them. An escape still isn't a fall: it isn't in `DefeatedThisRound`, sends no `CombatantDefeated`, and counts no fall in the battle report.
+- **A wasted reason more: `target_escaped`** ("the target got away"), for an attack, heal, condition or Stabilize aimed at someone who left earlier in the round. "Already defeated" would have been wrong.
+- **Escapes resolve after the tick's other effects**, before spotting, so a heal or a condition in the same tick lands first. A Stun landing in that tick doesn't stop them (conditions count from the next tick). Someone who fell in an earlier tick reports no escape, only one dropped in the same tick does (`fell`).
+- **The party down and every remaining enemy escaped in the same round** is a `party` win (E6: escaped enemies count as gone; a draw needs everyone down).
+- `TickResult.escapes` is null when there were none, like the other optional lists.
+- **Intel** (3C.2): an enemy a viewer saw escape leaves no last-known ghost; one that left unseen keeps its ghost until that expires.
+- **GM:** a monster whose queued moves end on the edge gets a 🏃 button in the enemy planner (E1: any combatant).
+- **Battle reports** (`SPRINT_H2_2B.md` M7): final status `escaped`, outcome `retreat` (label and filter).
+- **E9:** the AI doesn't Escape. The generator doesn't exist yet, so its Finish option behind `behaviour.Flee` moves to PR 3b.
+- The E2E test plays Skirmish (the party starts two cells from the top edge); no new preset was needed.

@@ -17,7 +17,7 @@
   //   hook             kind 3, a rule hook (SPRINT_H2_1 T5): typed values on the combat profile that the rules engine reads,
   //                    never the trait's name. Several traits combine (costs: the lowest; bonuses add up):
   //                      apCosts              { wire type: AP } for basic actions: move, disengage, melee_attack, ranged_attack,
-  //                                           defend, stabilize, call_out (Field Medic: { "stabilize": 1 })
+  //                                           defend, stabilize, call_out, escape (Field Medic: { "stabilize": 1 })
   //                      channelingPowerBonus added to a ley cell's power while Channeling, at most 4 (Ley-Touched)
   //                      ambushAccuracy       extra to hit attacking from hiding, on top of the ambush's +2 (Ambusher)
   //                      ambushDamage         extra damage attacking from hiding (Ambusher)

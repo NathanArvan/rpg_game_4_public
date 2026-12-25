@@ -184,7 +184,7 @@ public sealed class TraitCatalog
 
     /// <summary>The basic actions a hook may re-price (wire types; never "ability", which carries its own cost).</summary>
     public static readonly IReadOnlyList<string> HookActionTypes =
-        ["move", "disengage", "melee_attack", "ranged_attack", "defend", "stabilize", "call_out"];
+        ["move", "disengage", "melee_attack", "ranged_attack", "defend", "stabilize", "call_out", "escape"];
 
     private static TraitHook ValidateHook(HookDto h, Func<string, string> fail)
     {

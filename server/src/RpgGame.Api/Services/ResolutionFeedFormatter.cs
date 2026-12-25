@@ -132,6 +132,11 @@ internal static class ResolutionFeedFormatter
     public static string CantHide(string name, string? seenByName) =>
         $"{name} can't hide — {seenByName ?? "someone"} is watching";
 
+    /// <summary>An Escape (SPRINT_H2_2 E8): "Goblin escapes off the map", "Kestrel can't escape — knocked down first".</summary>
+    public static string Escape(EscapeOutcome escape, string name) => escape.Success
+        ? $"{name} escapes off the map"
+        : $"{name} can't escape — {WastedReasonText(escape.WastedReason)}";
+
     /// <summary>A Hidden combatant gives itself away (3C PR 4): "Goblin Lurker springs from hiding!".</summary>
     public static string SpringsFromHiding(string name) => $"{name} springs from hiding!";
 
@@ -384,6 +389,9 @@ internal static class ResolutionFeedFormatter
         WastedReason.NotChanneling => "not on a ley point",
         WastedReason.TargetHidden => "the target has vanished from sight",
         WastedReason.Seen => "an enemy can see them",
+        WastedReason.TargetEscaped => "the target got away",
+        WastedReason.Fell => "knocked down first",
+        WastedReason.NotOnEdge => "not at the map's edge",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
     };
 }

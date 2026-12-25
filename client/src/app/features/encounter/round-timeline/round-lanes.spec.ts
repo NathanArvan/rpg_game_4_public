@@ -1,6 +1,6 @@
 import { AttackResult, CombatantQueueDto, HealResult, MovementResult, QueuedActionDto, ResolutionPayload, TickResult } from '../../../contracts/hub-contracts.generated';
 import {
-  makeAbilityUse, makeAttack, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeHeal, makeMove, makePayload, makePlanningCombatant, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick, makeUnusedReaction, makeWatching,
+  makeAbilityUse, makeAttack, makeBlocked, makeCallOut, makeEscape, makeConditionResult, makeEffect, makeHeal, makeMove, makePayload, makePlanningCombatant, makeQueue, makeQueuedAction, makeReaction, makeRoll, makeTick, makeUnusedReaction, makeWatching,
 } from '../../../testing/builders';
 import { attackDetail, buildLanes, healDetail } from './round-lanes';
 
@@ -31,6 +31,15 @@ describe('buildLanes', () => {
       tick(0, { callOuts: [makeCallOut({ callerId: 'k', feedText: 'k calls out: no enemies in sight' })] })));
     expect(lanes[0].slots[0]).toEqual(jasmine.objectContaining({ kind: 'call_out', icon: '📣', label: 'Call Out (1 AP)' }));
     expect(lanes[0].slots[0].detail).toBe('k calls out: no enemies in sight.');
+  });
+
+  it('shows an Escape: gone, or why not (H2.2)', () => {
+    const lanes = buildLanes(payload([q('g', 4, ['escape', 1]), q('b', 4, ['escape', 1])], tick(0, { escapes: [
+      makeEscape({ combatantId: 'g', feedText: 'g escapes off the map' }),
+      makeEscape({ combatantId: 'b', wastedReason: 'fell', feedText: "b can't escape — knocked down first" }),
+    ] })));
+    expect(lanes[0].slots[0]).toEqual(jasmine.objectContaining({ icon: '🏃', outcome: 'escaped', label: 'Escape (1 AP)', detail: 'g escapes off the map.' }));
+    expect(lanes[1].slots[0]).toEqual(jasmine.objectContaining({ outcome: 'wasted', detail: "b can't escape — knocked down first." }));
   });
 
   it('puts action i of every queue in column i: both first attacks, then both second attacks', () => {

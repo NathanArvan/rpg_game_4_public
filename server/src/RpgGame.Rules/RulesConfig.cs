@@ -128,6 +128,9 @@ public sealed record RulesConfig
     /// <summary>AP cost of one Call Out (3C.2, SPRINT_3C S2): sharing what you see costs time.</summary>
     public int CallOutApCost { get; init; } = 1;
 
+    /// <summary>AP cost of one Escape (SPRINT_H2_2 E1).</summary>
+    public int EscapeApCost { get; init; } = 1;
+
     /// <summary>
     /// Rounds a last known position (stale intel) stays on a player's map after the round it was gathered in (3C.2,
     /// SPRINT_3C S4): gathered in round r, it's shown in the planning phases of rounds r+1 to r+3.
@@ -159,6 +162,7 @@ public sealed record RulesConfig
         ActionType.Stabilize => StabilizeApCost,
         ActionType.Disengage => DisengageApCost,
         ActionType.CallOut => CallOutApCost,
+        ActionType.Escape => EscapeApCost,
         ActionType.Ability => throw new ArgumentException("An ability's cost comes from its definition: use ApCost(action, profile).", nameof(type)),
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown action type."),
     };

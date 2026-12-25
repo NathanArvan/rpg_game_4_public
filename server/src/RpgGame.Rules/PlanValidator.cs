@@ -83,12 +83,20 @@ public static class PlanValidator
         int ap = 0, cells = 0;
         var position = start;
         var abilitiesQueued = new HashSet<string>();
-        bool preparedQueued = false;
+        bool preparedQueued = false, escapeQueued = false;
         foreach (var action in queue)
         {
             if (preparedQueued)
                 return new PlanCheck(PreparedNotLast, ap, cells);
             preparedQueued = action.Type == ActionType.Ability && profile.FindAbility(action.AbilityId) is { IsPrepared: true };
+
+            if (escapeQueued)
+                return new PlanCheck(EscapeNotLast, ap, cells);
+            escapeQueued = action.Type == ActionType.Escape;
+            if (escapeQueued && position is not { })
+                return new PlanCheck("Current position not found.", ap, cells);
+            if (escapeQueued && !map.IsEdge(position!.Value))
+                return new PlanCheck(EscapeNeedsEdge(position.Value), ap, cells);
 
             if (action.Type == ActionType.Defend && config.Stamina is not null)
                 return new PlanCheck(DefendNotUsed, ap, cells);
@@ -168,6 +176,12 @@ public static class PlanValidator
 
     /// <summary>SPRINT_STAMINA_PROTOTYPE T8: AP held back restores stamina instead.</summary>
     public const string DefendNotUsed = "Defend isn't used with stamina rules.";
+
+    /// <summary>SPRINT_H2_2 E3: nothing happens after you've left.</summary>
+    public const string EscapeNotLast = "Escape must be the last action in the queue.";
+
+    /// <summary>SPRINT_H2_2 E3: Escape planned where the moves queued before it don't end on the map's edge.</summary>
+    public static string EscapeNeedsEdge(GridPosition cell) => $"Escape needs an edge cell: ({cell.X}, {cell.Y}) isn't one.";
 
     /// <summary>The X7 rule's message (SPRINT_3B6): nothing can follow a prepared reaction.</summary>
     public const string PreparedNotLast = "A prepared reaction must be the last action in the queue.";

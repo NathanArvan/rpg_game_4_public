@@ -325,7 +325,7 @@ public class EncounterService(
             finals.Add((c, hp, status));
         }
 
-        var outcome = await EndOnceAsync(encounterId, winningSide, finalRoundNumber, () => WriteBackAsync(encounterId, finals));
+        var outcome = await EndOnceAsync(encounterId, winningSide, finalRoundNumber, () => WriteBackAsync(encounterId, finals, winningSide == EncounterOutcomes.Retreat));
         if (outcome is null)
         {
             // Already ended (the GM abandoned it, or another trigger got there first): nothing more to do (R2).
@@ -343,7 +343,7 @@ public class EncounterService(
     /// <c>character_result</c> events added to the context. Runs inside <see cref="EndOnceAsync"/>'s transaction.
     /// </summary>
     private async Task<List<CharacterResultDto>> WriteBackAsync(
-        Guid encounterId, IReadOnlyList<(EncounterCombatant Combatant, int Hp, RpgGame.Rules.CombatantStatus Status)> finals)
+        Guid encounterId, IReadOnlyList<(EncounterCombatant Combatant, int Hp, RpgGame.Rules.CombatantStatus Status)> finals, bool retreat)
     {
         var ids = finals.Select(f => f.Combatant.CharacterId!.Value).ToList();
         var characters = await db.Characters.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
@@ -352,8 +352,9 @@ public class EncounterService(
         foreach (var (combatant, hp, status) in finals)
         {
             if (!characters.TryGetValue(combatant.CharacterId!.Value, out var character)) continue; // deleted mid-battle
+            bool leftBehind = retreat && Progression.BattleResult.Fell(status); // SPRINT_H2_2 E7
             Progression.BattleResult result;
-            try { result = Progression.BattleResult.Of(character, hp, status, profiles.Classes); }
+            try { result = Progression.BattleResult.Of(character, hp, status, profiles.Classes, retreat); }
             catch (Progression.CharacterBuildException ex)
             {
                 logger.LogError("EndEncounter: {Name} ({CharacterId}) can't be built, not written back: {Reason}",
@@ -362,7 +363,7 @@ public class EncounterService(
             }
             result.ApplyTo(character);
             results.Add(new CharacterResultDto(character.Id.ToString(), character.Name, result.HpBefore, result.HpAfter,
-                result.MaxHp, result.InjuriesGained, result.MaxHpLost));
+                result.MaxHp, result.InjuriesGained, result.MaxHpLost, leftBehind));
             db.GameEvents.Add(new GameEvent
             {
                 Id = Guid.NewGuid(),
@@ -376,7 +377,7 @@ public class EncounterService(
                     hpAfter = result.HpAfter,
                     injuriesBefore = result.InjuriesBefore,
                     injuriesAfter = result.InjuriesAfter,
-                    status = RulesWireMapping.ToWire(status),
+                    status = leftBehind ? "left_behind" : RulesWireMapping.ToWire(status),
                 }, CamelCase),
             });
         }

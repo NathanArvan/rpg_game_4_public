@@ -78,6 +78,10 @@ On failure, Playwright keeps a trace, screenshots, and video in `e2e/test-result
 5. **B:** click a green in-range cell (move) or the monster token (attack) → Lock In. **A** sees the ✓ in the tracker → Lock In Enemies (or ⚡ Force Resolve).
 6. Both windows animate the resolution, add a "Round 1 Resolution" block to the Combat Log, and move on to Round 2.
 
+### Escape and retreat (H2.2 PR 3a)
+
+**Skirmish:** with the Bruiser selected, 🏃 Escape is disabled; edge cells in his range have a dashed outline. Move him to the top edge, then press Escape (1 AP): nothing can follow it. Lock in: his token slides off the board, the feed says "Bruiser escapes off the map" and the tracker shows ESCAPED. Walk the other two off as well: the overlay says **Retreat**. In a GM session, a character left Downed when the rest escape comes back "left behind" with two injuries.
+
 ### Call Out (information sharing, 3C PR 3) — three windows
 
 Quick Battle can't show `callout` mode (its one user sees through every character), so this takes a GM and two players (three windows, each its own private session; `combat-loop.spec.ts`' "Call Out" test automates it on the blank map).

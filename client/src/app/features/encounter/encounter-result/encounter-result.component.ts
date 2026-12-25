@@ -35,26 +35,32 @@ export class EncounterResultComponent {
   headline(outcome: EncounterOutcome): string {
     if (outcome.winningSide === 'abandoned') return 'Battle abandoned'; // the GM ended it (SPRINT_H2_1 P5)
     if (outcome.winningSide === 'draw') return 'Draw';
+    if (outcome.winningSide === 'retreat') return 'Retreat'; // SPRINT_H2_2 E7
     if (this.isGm) return outcome.winningSide === 'party' ? 'Party wins' : 'Enemies win';
     return outcome.winningSide === 'party' ? 'Victory' : 'Defeat';
   }
 
   tone(outcome: EncounterOutcome): 'win' | 'loss' | 'draw' {
-    if (outcome.winningSide === 'draw' || outcome.winningSide === 'abandoned' || this.isGm) return 'draw';
+    if (['draw', 'abandoned', 'retreat'].includes(outcome.winningSide) || this.isGm) return 'draw';
     return outcome.winningSide === 'party' ? 'win' : 'loss';
   }
 
   /** What the line under the headline says. */
   detail(outcome: EncounterOutcome): string {
+    if (outcome.winningSide === 'retreat') return `The party got away in round ${outcome.finalRoundNumber}`;
     return outcome.winningSide === 'abandoned'
       ? `The GM ended it in round ${outcome.finalRoundNumber}. It doesn't count: nothing carries over.`
       : `Encounter over after round ${outcome.finalRoundNumber}`;
   }
 
-  /** "Mira 12 / 14 HP", "Bram 1 / 21 HP — injured (−2 max HP)" (SPRINT_H2_1 R3). */
+  /**
+   * "Mira 12 / 14 HP", "Bram 1 / 21 HP — injured (−2 max HP)" (SPRINT_H2_1 R3), "Bram 1 / 19 HP — left behind (−4 max HP)"
+   * (SPRINT_H2_2 E7).
+   */
   resultLine(r: CharacterResultDto): string {
     const hp = `${r.name} ${r.hpAfter} / ${r.maxHp} HP`;
-    return r.injuriesGained > 0 ? `${hp} — injured (−${r.maxHpLost} max HP)` : hp;
+    if (r.injuriesGained === 0) return r.leftBehind ? `${hp} — left behind` : hp;
+    return `${hp} — ${r.leftBehind ? 'left behind' : 'injured'} (−${r.maxHpLost} max HP)`;
   }
 
   returnToLobby(): void {

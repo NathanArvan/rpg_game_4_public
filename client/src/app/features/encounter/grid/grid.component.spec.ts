@@ -707,6 +707,21 @@ describe('GridComponent', () => {
       expect(grid.plannedActionSummary).toBe('Call Out');
     });
 
+    it('offers Escape only where the queued moves end on the edge, and nothing follows it (SPRINT_H2_2 E8)', () => {
+      start({ ...costs, escape: 1 }); // the Bruiser starts at (0, 0), a corner
+      expect(grid.escapeBlocked).toBeNull();
+      grid.onCellClick({ x: 2, y: 2 } as never);
+      expect(grid.escapeBlocked).toContain("map's edge");
+      grid.planEscape();
+      expect(grid.hasEscapePlanned).toBeFalse();
+      grid.undoLast();
+      grid.planEscape();
+      expect(hub.planAction).toHaveBeenCalledWith('QB1234', { actions: [jasmine.objectContaining({ type: 'escape' })] }, 'bruiser');
+      expect(grid.plannedActionSummary).toBe('Escape');
+      grid.planDefend();
+      expect(grid.selectedPlan.map((a: { type: string }) => a.type)).toEqual(['escape']);
+    });
+
     it('draws intel as ghosts, and a click on a targetable one queues a ranged attack with a warning', () => {
       start(costs, [makeIntel({ combatantId: 'g', name: 'Goblin', cell: { x: 10, y: 0 } }),
         makeIntel({ combatantId: 'h', name: 'Hob', source: 'seen', reporterName: null, round: 0, targetable: false })]);

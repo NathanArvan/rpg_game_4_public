@@ -76,7 +76,7 @@ describe('grid highlights (SPRINT_3M M2)', () => {
     const hl = computeHighlights(input({ positions: { hero: { x: 1, y: 1 }, goblin: { x: 2, y: 1 } } }));
     expect(hl.threatened.has('0,1')).toBeTrue();                     // leaves the goblin's reach
     expect(hl.threatened.has('1,2')).toBeFalse();                    // still next to it
-    expect(hl.classes['0,1']).toBe('in-range threatened');
+    expect(hl.classes['0,1']).toBe('in-range exit threatened'); // on the map's edge: an Escape could follow
     expect(hl.titles['0,1']).toBe(threatText(['Goblin']));
     expect(computeHighlights(input({ positions: { hero: { x: 1, y: 1 }, goblin: { x: 2, y: 1 } }, showThreats: false })).threatened.size)
       .toBe(0);                                                      // Disengage armed

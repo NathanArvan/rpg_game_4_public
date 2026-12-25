@@ -14,7 +14,7 @@ import { hiddenChip } from '../../rules/hiding';
 import { Announcement } from './announcement';
 import {
   AuraKind, FloatCue, FogView, MoveEasing, PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, PlaybackTiming, Spotlight, StatusView,
-  buildTimeline, positionsAfterResolution, positionsBeforeResolution,
+  buildTimeline, offBoard, positionsAfterResolution, positionsBeforeResolution,
 } from './playback-timeline';
 
 export interface ActiveAura {
@@ -293,7 +293,7 @@ export class ResolutionPlaybackService {
     return spot !== null && !spot.lit.includes(combatantId);
   }
 
-  /** Out of the fight as far as the screen has shown: downed, stable or dead. */
+  /** Out of the fight as far as the screen has shown: downed, stable, dead or escaped. */
   isDefeated(c: Combatant): boolean {
     return this.statusOf(c).status !== 'standing';
   }
@@ -422,6 +422,15 @@ export class ResolutionPlaybackService {
       this.moveMs.set(quiet ? 0 : (beat.moveMs ?? 0) / this.speed());
       this.easing.set(beat.easing ?? {});
       this.positions.update(p => ({ ...p, ...beat.positions }));
+    }
+    if (beat.exits) { // SPRINT_H2_2 E8
+      const gridWidth = this.store.selectSnapshot(MapState.gridWidth);
+      const gridHeight = this.store.selectSnapshot(MapState.gridHeight);
+      this.moveMs.set(quiet ? 0 : (beat.moveMs ?? 0) / this.speed());
+      this.easing.set({});
+      this.positions.update(p => ({
+        ...p, ...Object.fromEntries(beat.exits!.filter(id => p[id]).map(id => [id, offBoard(p[id], gridWidth, gridHeight)])),
+      }));
     }
     // Paths stay drawn from the preview until the tick's movement is over (reactions mid-walk included).
     const walking = beat.phase === 'paths' || beat.phase === 'movement' || beat.phase === 'reaction';

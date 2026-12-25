@@ -1,0 +1,18 @@
+{
+  "description": "The party retreats over two rounds: Scout goes first and nothing can touch it after that, then Hero walks to the edge and follows",
+  "combatants": [
+    { "id": "Scout",  "side": "party", "at": [0, 4] },
+    { "id": "Hero",   "side": "party", "at": [3, 8] },
+    { "id": "Archer", "side": "enemy", "at": [6, 4] }
+  ],
+  "rounds": [
+    {
+      "plans": { "Scout": ["escape"], "Archer": ["defend", "ranged Scout"] },
+      "expect": { "status": { "Scout": "escaped", "Hero": "standing" }, "events": ["t1 Scout escapes", "t2 Archer ranged Scout: wasted target_escaped"] }
+    },
+    {
+      "plans": { "Hero": ["move 0,8", "escape"] },
+      "expect": { "status": { "Scout": "escaped", "Hero": "escaped" }, "events": ["t2 Hero escapes"] }
+    }
+  ]
+}

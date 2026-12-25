@@ -118,6 +118,7 @@ public partial class PlanValidatorTests
             case "stabilize": return PlannedAction.Stabilize(parts[1]);
             case "defend": return PlannedAction.Defend();
             case "call_out": return PlannedAction.CallOut();
+            case "escape": return PlannedAction.Escape();
             case "ability":
                 string? one = null;
                 IReadOnlyList<string>? many = null;
@@ -149,6 +150,7 @@ public partial class PlanValidatorTests
         "defend" => ActionType.Defend,
         "stabilize" => ActionType.Stabilize,
         "call_out" => ActionType.CallOut,
+        "escape" => ActionType.Escape,
         _ => throw new InvalidDataException($"case '{name}': 'apCosts' key '{type}' isn't a basic action's wire type"),
     };
 

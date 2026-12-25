@@ -172,7 +172,7 @@ internal sealed class ResolutionPayloadBuilder(
 
         return new TickResult(t, movements, attacks, effects, abilityUses, heals, conditions, blocked, reactions, watching,
             view is null ? null : Sightings(tick, view), CallOuts(tick, view), Hides(tick, view), Revealed(tick, view),
-            Spotted(tick, view), Stamina(tick, view));
+            Spotted(tick, view), Stamina(tick, view), Escapes(tick, view));
     }
 
     /// <summary>Stamina after the tick (stamina rules; null without them), for the combatants the viewer sees then.</summary>
@@ -261,6 +261,17 @@ internal sealed class ResolutionPayloadBuilder(
                 ResolutionFeedFormatter.CallOut(callerName, c.Reported.Select(r => (NameOf(r.CombatantId), r.Position, r.Status)))));
         }
         return calls.Count == 0 ? null : calls;
+    }
+
+    /// <summary>Escapes (SPRINT_H2_2 E8), null when there were none: an enemy's only for a viewer who saw it go.</summary>
+    private List<EscapeResultDto>? Escapes(TickOutcome tick, ResolutionViewFilter? view)
+    {
+        var list = tick.Escapes
+            .Where(e => view is null || view.Knows(e.CombatantId, Moment.Attack(tick.Index)))
+            .Select(e => new EscapeResultDto(e.CombatantId, NameOf(e.CombatantId), RulesWireMapping.ToWire(e.WastedReason),
+                ResolutionFeedFormatter.Escape(e, NameOf(e.CombatantId))))
+            .ToList();
+        return list.Count == 0 ? null : list;
     }
 
     private static PositionDto Dto(GridPosition p) => new(p.X, p.Y);
