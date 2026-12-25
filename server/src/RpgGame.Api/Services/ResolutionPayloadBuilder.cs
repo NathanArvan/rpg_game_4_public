@@ -18,8 +18,11 @@ internal sealed class ResolutionPayloadBuilder(
     RoundOutcome outcome,
     IReadOnlyList<EncounterCombatant> combatants,
     IReadOnlyDictionary<string, List<ActiveConditionValues>> finalConditions,
-    int newRoundNumber)
+    int newRoundNumber,
+    RulesConfig? config = null)
 {
+    private readonly RulesConfig _config = config ?? RulesConfig.Default;
+
     private string NameOf(string id) => records.TryGetValue(id, out var r) ? r.State.Name : "Unknown";
 
     private string AbilityNameOf(string casterId, string abilityId) =>
@@ -38,7 +41,7 @@ internal sealed class ResolutionPayloadBuilder(
                 var id = c.Id.ToString();
                 var final = finalStates[id];
                 return CombatantDtos.Planning(c, final.Hp, final.Status, final.BleedoutRoundsLeft, final.Cooldowns, finalConditions[id],
-                    final.Position, outcome.Next.Map, final.Hidden);
+                    final.Position, outcome.Next.Map, final.Hidden, _config, final.Stamina);
             }).ToList();
 
         var endOfRound = outcome.EndOfRound.Where(b => Ends(b.CombatantId)).Select(b =>
@@ -77,12 +80,18 @@ internal sealed class ResolutionPayloadBuilder(
                 ResolutionFeedFormatter.ConditionExpired(name, conditionName));
         }).ToList();
 
+        var recovered = _config.Stamina is null ? null : outcome.StaminaRecovered.Where(s => Ends(s.CombatantId)).Select(s =>
+        {
+            var name = NameOf(s.CombatantId);
+            return new StaminaRecoveredDto(s.CombatantId, name, s.Amount, s.After, ResolutionFeedFormatter.StaminaRecovered(name, s.Amount));
+        }).ToList();
+
         var defeated = outcome.DefeatedThisRound.Where(id => view is null || view.Knows(id, FallMoment(id)) || Ends(id)).ToList();
         var revived = outcome.RevivedThisRound.Where(Ends).ToList();
         var ticks = outcome.Ticks.Select(t => ToTickResult(t, view)).ToList();
 
         return new ResolutionPayload(ticks, newRoundNumber, defeated, updatedCombatants, ToQueues(view), endOfRound, revived,
-            expired, periodic, unused, Fogged: view is not null);
+            expired, periodic, unused, Fogged: view is not null, StaminaRecovered: recovered);
     }
 
     /// <summary>When a combatant that fell this round fell: the step of the reaction or the Attack phase that dropped it, else the end of round.</summary>
@@ -143,10 +152,13 @@ internal sealed class ResolutionPayloadBuilder(
         var blocked = tick.Blocked.Where(b => Knows(b.CombatantId, Moment.TickStart(t))).Select(b =>
         {
             var name = NameOf(b.CombatantId);
-            var conditionName = conditionLookup.TryGetValue(b.ConditionId, out var c) ? c.Name : b.ConditionId;
+            var conditionName = conditionLookup.TryGetValue(b.ConditionId, out var c) ? c.Name
+                : b.ConditionId switch { StaminaMath.WindedId => "Winded", StaminaMath.StaggeredId => "Staggered", var id => id };
             return new BlockedActionResult(b.CombatantId, name, RulesWireMapping.ToWire(b.Action.Type), b.Action.AbilityId,
                 b.ConditionId, conditionName, b.Block == BlockKind.All ? "all" : "move",
-                ResolutionFeedFormatter.Blocked(b.Block, name, conditionName));
+                b.ConditionId is StaminaMath.WindedId or StaminaMath.StaggeredId
+                    ? ResolutionFeedFormatter.TooTired(b.ConditionId, name)
+                    : ResolutionFeedFormatter.Blocked(b.Block, name, conditionName));
         }).ToList();
 
         // A prepared reaction is the watcher's side's business until it fires (V10).
@@ -159,8 +171,17 @@ internal sealed class ResolutionPayloadBuilder(
 
         return new TickResult(t, movements, attacks, effects, abilityUses, heals, conditions, blocked, reactions, watching,
             view is null ? null : Sightings(tick, view), CallOuts(tick, view), Hides(tick, view), Revealed(tick, view),
-            Spotted(tick, view));
+            Spotted(tick, view), Stamina(tick, view));
     }
+
+    /// <summary>Stamina after the tick (stamina rules; null without them), for the combatants the viewer sees then.</summary>
+    private List<StaminaChangeDto>? Stamina(TickOutcome tick, ResolutionViewFilter? view) => _config.Stamina is null ? null
+        : tick.Stamina.Where(s => view is null || view.Knows(s.CombatantId, Moment.Attack(tick.Index))).Select(s =>
+        {
+            var name = NameOf(s.CombatantId);
+            return new StaminaChangeDto(s.CombatantId, name, s.Before, s.After, s.Winded, s.Staggered,
+                ResolutionFeedFormatter.StaminaChange(s, name));
+        }).ToList();
 
     /// <summary>
     /// Hide attempts (3C PR 4), null when there were none: shown to a viewer who saw the hider then; the enemy who stopped it
@@ -311,7 +332,11 @@ internal sealed class ResolutionPayloadBuilder(
         a.ChannelingDamage,
         a.TraitDamage,
         a.TraitDamageName,
-        a.AmbushDamage);
+        a.AmbushDamage,
+        RulesWireMapping.ToWire(a.Defended),
+        a.StaminaDamage,
+        a.WindedDamage,
+        a.DamageAbsorbed);
 
     /// <summary>
     /// An attack, as the viewer saw it at <paramref name="moment"/> (V7): both sides seen → whole; neither → dropped; an
@@ -351,6 +376,7 @@ internal sealed class ResolutionPayloadBuilder(
             TargetStatus = RulesWireMapping.ToWire(CombatantStatus.Standing), FinishingBlow = false,
             MoveBonus = 0, ConditionDamage = 0, ChannelingDamage = 0, InterceptedFromId = interceptedFrom,
             TraitDamage = 0, TraitDamageName = null, AmbushDamage = 0,
+            Defended = null, StaminaDamage = 0, WindedDamage = 0, DamageAbsorbed = 0,
             Roll = a.Roll is { } own
                 ? new AttackRollDto(own.D20, own.Accuracy, 0, ConditionAccuracy: own.ConditionAccuracy,
                     ChannelingAccuracy: own.ChannelingAccuracy, HeightAccuracy: own.HeightAccuracy,
@@ -457,7 +483,6 @@ internal sealed class ResolutionPayloadBuilder(
     /// </summary>
     private List<CombatantQueueDto> ToQueues(ResolutionViewFilter? view)
     {
-        var config = RulesConfig.Default;
         var queues = new List<CombatantQueueDto>();
         foreach (var (id, plan) in outcome.ResolvedPlans)
         {
@@ -472,7 +497,7 @@ internal sealed class ResolutionPayloadBuilder(
                 bool Shown(string target) => view is null || view.KnowsInTick(target, i);
                 actions.Add(new QueuedActionDto(
                     RulesWireMapping.ToWire(a.Type),
-                    config.ApCost(a, state.Profile),
+                    _config.ApCost(a, state.Profile),
                     a.TargetCombatantId is { } target && Shown(target) ? target : null,
                     ally && a.TargetCell is { } c ? new PositionDto(c.X, c.Y) : null,
                     a.AbilityId,

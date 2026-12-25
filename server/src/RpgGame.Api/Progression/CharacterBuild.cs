@@ -67,6 +67,7 @@ internal static class CharacterBuild
             ConditionResist = 0,
         };
         foreach (var (field, amount) in c.Base) ProfileFields.Add(v, field, amount);
+        v.Stamina = c.Stamina?.Copy(); // after the base Dodge: from here on, Dodge gains raise Defence too
         // 2. growth
         foreach (var (field, amount) in c.PerLevel) ProfileFields.Add(v, field, amount * (entry.Level - 1));
 

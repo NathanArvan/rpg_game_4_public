@@ -962,6 +962,27 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                             b3.Navigation("Effects");
                                         });
 
+                                    b2.OwnsOne("RpgGame.Domain.Entities.AbilityStaminaValues", "Stamina", b3 =>
+                                        {
+                                            b3.Property<Guid>("AbilityValuesCombatProfileValuesEncounterCombatantId");
+
+                                            b3.Property<int>("AbilityValues__synthesizedOrdinal");
+
+                                            b3.Property<int?>("Cost");
+
+                                            b3.Property<int?>("Impact");
+
+                                            b3.PrimitiveCollection<string>("SkipConditions")
+                                                .IsRequired();
+
+                                            b3.HasKey("AbilityValuesCombatProfileValuesEncounterCombatantId", "AbilityValues__synthesizedOrdinal");
+
+                                            b3.ToTable("EncounterCombatants");
+
+                                            b3.WithOwner()
+                                                .HasForeignKey("AbilityValuesCombatProfileValuesEncounterCombatantId", "AbilityValues__synthesizedOrdinal");
+                                        });
+
                                     b2.OwnsOne("RpgGame.Domain.Entities.AbilityTargetValues", "Target", b3 =>
                                         {
                                             b3.Property<Guid>("AbilityValuesCombatProfileValuesEncounterCombatantId");
@@ -1250,6 +1271,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
 
                                     b2.Navigation("Effects");
 
+                                    b2.Navigation("Stamina");
+
                                     b2.Navigation("Target")
                                         .IsRequired();
 
@@ -1384,6 +1407,37 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                         .HasForeignKey("CombatProfileValuesEncounterCombatantId");
                                 });
 
+                            b1.OwnsOne("RpgGame.Domain.Entities.StaminaValues", "Stamina", b2 =>
+                                {
+                                    b2.Property<Guid>("CombatProfileValuesEncounterCombatantId");
+
+                                    b2.Property<int>("Armour");
+
+                                    b2.Property<int>("BlockValue");
+
+                                    b2.Property<bool>("BlocksRanged");
+
+                                    b2.Property<int>("Defence");
+
+                                    b2.Property<int>("DodgeCost");
+
+                                    b2.Property<int>("Impact");
+
+                                    b2.Property<string>("Kind")
+                                        .IsRequired();
+
+                                    b2.Property<int>("Max");
+
+                                    b2.Property<int>("Poise");
+
+                                    b2.HasKey("CombatProfileValuesEncounterCombatantId");
+
+                                    b2.ToTable("EncounterCombatants");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("CombatProfileValuesEncounterCombatantId");
+                                });
+
                             b1.OwnsMany("RpgGame.Domain.Entities.TraitValues", "Traits", b2 =>
                                 {
                                     b2.Property<Guid>("CombatProfileValuesEncounterCombatantId");
@@ -1495,6 +1549,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
                             b1.Navigation("ApCosts");
 
                             b1.Navigation("LeyAffinities");
+
+                            b1.Navigation("Stamina");
 
                             b1.Navigation("Traits");
                         });

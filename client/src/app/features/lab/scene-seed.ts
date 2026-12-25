@@ -18,7 +18,7 @@ export function sceneSeedActions(scene: LabScene): object[] {
     new ClearFeed(),
     new EncounterStarted(LAB_ENCOUNTER_ID, scene.combatants),
     new MapInitialized(LAB_ENCOUNTER_ID, scene.map.width, scene.map.height, scene.positions, details),
-    new PlanningPhaseStarted(scene.roundNumber, 0, scene.planning),
+    new PlanningPhaseStarted(scene.roundNumber, 0, scene.planning, undefined, undefined, scene.staminaRules),
     ...(scene.feed?.length ? [new AddFeedBatch(scene.feed)] : []),
     ...(scene.lockedIn ?? []).map(name => new PlayerLockedIn(name)),
     ...(scene.outcome ? [new EncounterEnded(scene.outcome.winningSide, scene.outcome.finalRoundNumber, scene.outcome.results)] : []),

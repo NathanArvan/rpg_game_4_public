@@ -127,6 +127,8 @@ export class ResolutionPlaybackService {
   private tickFrame: Position[] | null = null;
 
   private readonly hp = signal<Record<string, number>>({});
+  /** Stamina so far (stamina rules only). */
+  private readonly stamina = signal<Record<string, number>>({});
   private readonly statuses = signal<Record<string, StatusView>>({});
   private readonly conditions = signal<Record<string, ActiveConditionDto[]>>({});
   /** Prepared reactions watching as far as playback has shown (3B.6): combatant → ability name. */
@@ -221,6 +223,12 @@ export class ResolutionPlaybackService {
   hpOf(c: Combatant): number {
     const hp = this.playing() ? this.hp()[c.id] ?? c.currentHp : c.currentHp;
     return Math.max(0, hp);
+  }
+
+  /** Stamina to show: what playback has revealed so far, else the store's; null without the stamina rules. 0 or less is Winded. */
+  staminaOf(c: Combatant): number | null {
+    if (!c.stamina) return null;
+    return this.playing() ? this.stamina()[c.id] ?? c.stamina.current : c.stamina.current;
   }
 
   /** Status to show (3B.5): what playback has revealed so far, else the store's. */
@@ -318,6 +326,7 @@ export class ResolutionPlaybackService {
     this.floats.set([]);
     this.focusCells.set([]);
     this.hp.set({});
+    this.stamina.set({});
     this.statuses.set({});
     this.conditions.set({});
     this.watching.set({});
@@ -334,6 +343,7 @@ export class ResolutionPlaybackService {
     const generation = ++this.generation;
     this.positions.set(positionsBeforeResolution(positionsBefore, payload.ticks));
     this.hp.set(Object.fromEntries(combatantsBefore.map(c => [c.id, c.currentHp])));
+    this.stamina.set(Object.fromEntries(combatantsBefore.flatMap(c => c.stamina ? [[c.id, c.stamina.current]] : [])));
     this.statuses.set(Object.fromEntries(combatantsBefore.map(c =>
       [c.id, { status: c.status as CombatantStatus, bleedoutRoundsLeft: c.bleedoutRoundsLeft }])));
     const conditionsBefore = Object.fromEntries(combatantsBefore.map(c => [c.id, c.conditions ?? []]));
@@ -441,6 +451,7 @@ export class ResolutionPlaybackService {
       setTimeout(() => this.floats.update(list => list.filter(f => f.key !== key)), this.timing.floatMs / this.speed());
     }
     if (beat.hp) this.hp.update(hp => ({ ...hp, ...beat.hp }));
+    if (beat.stamina) this.stamina.update(s => ({ ...s, ...beat.stamina }));
     if (beat.statuses) this.statuses.update(st => ({ ...st, ...beat.statuses }));
     if (beat.conditions) this.conditions.update(c => ({ ...c, ...beat.conditions }));
     if (beat.feed?.length) this.store.dispatch(new AddFeedBatch(beat.feed));

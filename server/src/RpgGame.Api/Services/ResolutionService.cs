@@ -56,7 +56,7 @@ public class ResolutionService(
         var state = loaded.ToRulesState();
         // Seeded test dice (Dice:Seed) start afresh each round, so a round's rolls don't depend on earlier ones.
         var roundDice = dice is RoundSeededDice seeded ? seeded.ForRound(roundNumber) : dice;
-        var outcome = RoundResolver.Resolve(state, plans, roundDice);
+        var outcome = RoundResolver.Resolve(state, plans, roundDice, activeEncounter?.Rules);
         logger.LogInformation("ResolveRound: {TickCount} tick(s) resolved, {DefeatedCount} defeated this round",
             outcome.Ticks.Count, outcome.DefeatedThisRound.Count);
 
@@ -68,7 +68,7 @@ public class ResolutionService(
 
         var newRoundNumber = roundNumber + 1;
         var builder = new ResolutionPayloadBuilder(records, conditionLookup, state, outcome, encounter.Combatants.ToList(),
-            finalConditions, newRoundNumber);
+            finalConditions, newRoundNumber, activeEncounter?.Rules);
         var payload = builder.Build();
         var tickResults = payload.Ticks.ToList();
 
@@ -102,9 +102,9 @@ public class ResolutionService(
         {
             EncounterId = encounterId,
             RoundNumber = roundNumber,
-            Stats = StoredRoundStats.Of(state, outcome, encounter.FogOfWar ? sightings.Value : null).ToJson(),
+            Stats = StoredRoundStats.Of(state, outcome, encounter.FogOfWar ? sightings.Value : null, activeEncounter?.Rules).ToJson(),
         });
-        if (roundNumber == 1) encounter.SetupHash = SetupHash.Of(encounter, state);
+        if (roundNumber == 1) encounter.SetupHash = SetupHash.Of(encounter, state, activeEncounter?.StaminaRules == true);
         encounter.RoundNumber = newRoundNumber;
         await db.SaveChangesAsync();
         logger.LogInformation("ResolveRound: DB write complete");
@@ -149,6 +149,14 @@ public class ResolutionService(
         {
             if (final.Conditions.SequenceEqual(records[final.Id].State.Conditions)) continue;
             await redisState.SetConditionsAsync(encounterIdStr, final.Id, finalConditions[final.Id]);
+        }
+
+        // Stamina (SPRINT_STAMINA_PROTOTYPE P3): null without the stamina rules, so nothing is written then.
+        foreach (var final in outcome.Next.Combatants)
+        {
+            var before = records[final.Id].State;
+            if (final.Stamina is { } stamina && (stamina != before.Stamina || final.SteadyRounds != before.SteadyRounds))
+                await redisState.SetStaminaAsync(encounterIdStr, final.Id, new StaminaEntry(stamina, final.SteadyRounds));
         }
 
         // Hidden (3C.3, SPRINT_3C H10): the set as the round left it, written only when it changed.
@@ -382,7 +390,8 @@ public class ResolutionService(
                 });
             foreach (var attack in tick.Attacks)
             {
-                var eventType = attack.Wasted ? "attack_wasted" : (attack.Hit ? "attack_hit" : "attack_miss");
+                var eventType = attack.Wasted ? "attack_wasted" : attack.Defended is { } defended ? $"attack_{defended}"
+                    : attack.Hit ? "attack_hit" : "attack_miss";
                 events.Add(new GameEvent
                 {
                     Id = Guid.NewGuid(),

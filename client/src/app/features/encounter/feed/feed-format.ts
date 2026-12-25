@@ -38,9 +38,9 @@ export type NameSides = ReadonlyMap<string, 'party' | 'enemy'>;
 
 // From ResolutionFeedFormatter (server): "for {damage} damage (HP: {before} → {after})" or "… — defeated!".
 // Periodic damage at the end of the round (3B.4 PR 2): "takes 3 damage from Burning (-1 from conditions) — defeated!".
-const DAMAGE = String.raw`for \d+ damage(?: \(\+\d+ from moving\))?(?: \([+-]\d+ from conditions\))?(?: \(HP: -?\d+ → -?\d+\)| — defeated!| — goes down!)?|— finished off!|bleeds out|is bleeding out — \d+ rounds? left|takes \d+ damage|\([+-]\d+ from conditions\)|— defeated!|— goes down!`;
-const MISS = String.raw`and misses|misses`;
-const SAVE = String.raw`stabilizes|for \d+ \(HP: \d+ → \d+\)(?: — back on their feet!)?|heals \d+(?= from )`;
+const DAMAGE = String.raw`for \d+ damage(?: \(\+\d+ from moving\))?(?: \([+-]\d+ from conditions\))?(?: \(\+\d+ winded\))?(?:, −\d+ stamina)?(?: \(HP: -?\d+ → -?\d+\)| — defeated!| — goes down!)?|— finished off!|bleeds out|is bleeding out — \d+ rounds? left|takes \d+ damage|\([+-]\d+ from conditions\)|— defeated!|— goes down!|(?<=is blocked: )\d+ damage, −\d+ stamina(?: \(HP: \d+ → \d+\))?`;
+const MISS = String.raw`and misses|misses|\bdodges\b|is blocked`;
+const SAVE = String.raw`stabilizes|for \d+ \(HP: \d+ → \d+\)(?: — back on their feet!)?|heals \d+(?= from )|recovers \d+ stamina`;
 // Ability names in the server's ability lines (3B.3): after "X's " and before " hits / misses / on ",
 // or after "uses " / "can't use " and before " on " / " —" / the end; and in movement lines made by
 // an ability: "moves to (9, 5) with Dash", "stays at (5, 6) (Charge)".
@@ -51,7 +51,7 @@ const ABILITY = String.raw`(?<='s )(?!attack |shot |stabilize |opportunity attac
 // "isn't " or "resists ", a capitalised name, up to " until", " for N", ",", " —" or the end; and in periodic
 // lines (3B.4 PR 2) after "damage from " / "heals N from ", up to " (" or the end; and in blocked lines (3B.4 PR 3),
 // "Brakka is Stunned and can't act", up to " and can't".
-const CONDITION = String.raw`(?<=(?:\bis (?:still |no longer )?|\bisn't |\bresists |\bdamage from |\bheals \d+ from ))\p{Lu}[\p{L}\p{N} ]*?(?= until | for \d|,| —| \(| and can't|$)`;
+const CONDITION = String.raw`(?<=(?:\bis (?:still |no longer )?|\bisn't |\bresists |\bdamage from |\bheals \d+ from ))\p{Lu}[\p{L}\p{N} ]*?(?= until | for \d|,| —| \(| and can't| and loses|$)`;
 
 // Whoever a fogged view didn't see (3C PR 2): "An unseen enemy hits Mira …", "Kestrel's shot at an unseen enemy hits".
 const UNSEEN = String.raw`[Aa]n unseen enemy|someone out of sight`;

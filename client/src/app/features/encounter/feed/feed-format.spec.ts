@@ -156,4 +156,16 @@ describe('formatFeedLine conditions (3B.4)', () => {
     expect(show(formatFeedLine("Mira's Twin Shot at an unseen enemy hits", sides).segments))
       .toEqual(['[party]Mira', "'s ", '[ability]Twin Shot', ' at ', '[enemy]an unseen enemy', ' hits']);
   });
+
+  it('colours the stamina rules\' lines (SPRINT_STAMINA_PROTOTYPE P6)', () => {
+    const styled = (text: string) => show(formatFeedLine(text, sides).segments);
+    expect(styled("Goblin 1's attack on Zara Forge is blocked: 1 damage, −1 stamina (HP: 9 → 8)"))
+      .toContain('[damage]1 damage, −1 stamina (HP: 9 → 8)');
+    expect(styled("Zara Forge dodges Goblin 1's attack (−2 stamina)")).toContain('[miss]dodges');
+    expect(styled('Goblin 1 strikes Zara Forge for 8 damage (+4 winded), −2 stamina (HP: 12 → 4)').pop())
+      .toBe('[damage]for 8 damage (+4 winded), −2 stamina (HP: 12 → 4)');
+    expect(styled('Goblin 1 is Winded')).toContain('[condition]Winded');
+    expect(styled('Goblin 1 is Staggered and loses their next action this round')).toContain('[condition]Staggered');
+    expect(styled('Zara Forge recovers 6 stamina')).toContain('[save]recovers 6 stamina');
+  });
 });

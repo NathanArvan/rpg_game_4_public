@@ -301,7 +301,7 @@ public class EncounterService(
 
         logger.LogInformation("AddMonster: Redis updated — map, HP seeded, encounter combatants updated");
 
-        var monsterDto = CombatantDtos.Planning(monster, profile.MaxHp, hidden: spawnsHidden);
+        var monsterDto = CombatantDtos.Planning(monster, profile.MaxHp, hidden: spawnsHidden, config: activeEncounter.Rules);
         var spawnDto = new PositionDto(spawnPos.X, spawnPos.Y);
 
         logger.LogInformation("AddMonster: complete, returning MonsterAdded result");
@@ -472,6 +472,7 @@ public class EncounterService(
         await redisState.ClearLockedInAsync(encounterIdStr);
         await redisState.ClearIntelAsync(encounterIdStr);
         await redisState.SetHiddenAsync(encounterIdStr, []);
+        await redisState.ClearStaminaAsync(encounterIdStr);
         await redisState.ClearClaimedRoundsAsync(encounterIdStr);
         await redisState.DeleteActiveEncounterAsync(sessionId.ToString());
         return results;

@@ -15,6 +15,13 @@ export interface AbilityDto {
   trigger: AbilityTriggerDto | null;
   channeled: AbilityChanneledDto | null;
   requiresChanneling: boolean;
+  stamina: AbilityStaminaDto | null;
+}
+
+export interface AbilityStaminaDto {
+  cost: number;
+  isAttack: boolean;
+  isEffort: boolean;
 }
 
 export interface AbilityChanneledDto {
@@ -280,6 +287,29 @@ export interface PlanningPhaseStartedPayload {
   combatants: PlanningCombatantDto[];
   apCosts: { [key: string]: number };
   intel: IntelDto[] | null;
+  staminaRules: StaminaRulesDto | null;
+}
+
+export interface StaminaRulesDto {
+  attackCost: number;
+  recovery: number;
+  recoveryPerAp: number;
+  debtLimit: number;
+  baseDefence: number;
+  windedDamage: number;
+}
+
+export interface CombatantStaminaDto {
+  current: number;
+  max: number;
+  defence: number;
+  defenceKind: string;
+  dodgeCost: number;
+  blockValue: number;
+  blocksRanged: boolean;
+  poise: number;
+  armour: number;
+  impact: number;
 }
 
 export interface IntelDto {
@@ -323,6 +353,7 @@ export interface PlanningCombatantDto {
   traits: TraitDto[] | null;
   apCosts: { [key: string]: number } | null;
   channelingPowerBonus: number;
+  stamina: CombatantStaminaDto | null;
 }
 
 export interface PlayerLockedInPayload {
@@ -383,6 +414,25 @@ export interface ResolutionPayload {
   periodic: PeriodicResultDto[] | null;
   unusedReactions: UnusedReactionDto[] | null;
   fogged: boolean;
+  staminaRecovered: StaminaRecoveredDto[] | null;
+}
+
+export interface StaminaRecoveredDto {
+  combatantId: string;
+  combatantName: string;
+  amount: number;
+  stamina: number;
+  feedText: string;
+}
+
+export interface StaminaChangeDto {
+  combatantId: string;
+  combatantName: string;
+  before: number;
+  stamina: number;
+  winded: boolean;
+  staggered: boolean;
+  feedText: string | null;
 }
 
 export interface UnusedReactionDto {
@@ -434,6 +484,7 @@ export interface TickResult {
   hides: HideResult[] | null;
   revealed: RevealedResult[] | null;
   spotted: SpottedResult[] | null;
+  stamina: StaminaChangeDto[] | null;
 }
 
 export interface HideResult {
@@ -569,6 +620,10 @@ export interface AttackResult {
   traitDamage: number;
   traitDamageName: string | null;
   ambushDamage: number;
+  defended: string | null;
+  staminaDamage: number;
+  windedDamage: number;
+  damageAbsorbed: number;
 }
 
 export interface AttackRollDto {

@@ -61,8 +61,7 @@ public class PlanningTimerService(
         if (activeEncounter is null || activeEncounter.RoundPhase != "planning") return;
 
         var defendAction = JsonSerializer.Serialize(
-            new PlannedActionArray(new List<PlannedActionEntry> { new("defend", null, null) }),
-            _jsonOptions);
+            StaminaMode.DefaultPlan(activeEncounter.StaminaRules), _jsonOptions);
 
         var missingCombatantIds = new List<string>();
         foreach (var combatant in activeEncounter.Combatants)

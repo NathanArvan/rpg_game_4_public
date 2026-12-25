@@ -9,6 +9,7 @@ namespace RpgGame.Api.Contracts.Hub;
 /// <param name="Trigger">What sets off a prepared ability (3B.6 PR 2); null for an active one.</param>
 /// <param name="Channeled">Effects it gains while its user Channels strong enough ley energy (3M.5); null for none.</param>
 /// <param name="RequiresChanneling">It only does anything while its user stands on a ley point (3M.5).</param>
+/// <param name="Stamina">Only with the stamina rules.</param>
 public record AbilityDto(
     string Id,
     string Name,
@@ -22,7 +23,14 @@ public record AbilityDto(
     string Activation = "active",
     AbilityTriggerDto? Trigger = null,
     AbilityChanneledDto? Channeled = null,
-    bool RequiresChanneling = false);
+    bool RequiresChanneling = false,
+    AbilityStaminaDto? Stamina = null);
+
+/// <summary>An ability with the stamina rules (SPRINT_STAMINA_PROTOTYPE T3).</summary>
+/// <param name="Cost">Stamina it costs; a prepared reaction pays only if it fires.</param>
+/// <param name="IsAttack">A weapon attack: a Winded combatant can't use it.</param>
+/// <param name="IsEffort">Attacking or moving: the AP it costs brings no stamina back.</param>
+public record AbilityStaminaDto(int Cost, bool IsAttack, bool IsEffort);
 
 /// <summary>An ability's channeled effects (3M.5, SPRINT_3M M18).</summary>
 /// <param name="MinPower">The power for the ability its user must be Channeling (an aspect it's tagged with counts one higher).</param>

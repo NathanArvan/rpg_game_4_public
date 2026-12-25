@@ -231,6 +231,14 @@
   position: absolute; bottom: -4px; right: -5px; min-width: 12px; height: 12px; padding: 0 2px;
   border-radius: 6px; background: #c62828; color: #fff; font-size: 9px; line-height: 12px; text-align: center;
 }
+/* Stamina rules: a thin bar under the token; red outline when Winded. */
+.stamina-bar {
+  position: absolute; left: 2px; right: 2px; bottom: -4px; height: 3px;
+  border-radius: 2px; background: #37474f; overflow: hidden; pointer-events: none;
+}
+.stamina-bar > span { display: block; height: 100%; background: #ffb300; transition: width 0.3s; }
+.stamina-bar.winded { background: #c62828; }
+.stamina-forecast { font-size: 12px; color: #8d6e00; }
 .watch-badge { position: absolute; top: -7px; right: -7px; font-size: 11px; line-height: 1; }
 .token.targeted-token { box-shadow: 0 0 0 2px #f44336; }
 /* A legal target for the armed ability (3B.3). */
@@ -356,6 +364,7 @@
 .float-miss { color: #616161; }
 .float-status { color: #00695c; }
 .float-heal { color: #2e7d32; }
+.float-stamina { color: #8d6e00; font-size: 11px; white-space: nowrap; }
 /* Labels: wasted, the ability being used (3B.3), a reaction (3B.6), conditions (3B.4) */
 .float-wasted, .float-ability, .float-reaction, .float-buff, .float-debuff { font-size: 11px; white-space: nowrap; }
 .float-wasted { color: #757575; font-style: italic; }

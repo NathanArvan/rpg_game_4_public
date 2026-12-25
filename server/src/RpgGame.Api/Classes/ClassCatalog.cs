@@ -42,6 +42,9 @@ public sealed record ClassDefinition(
     IReadOnlyDictionary<int, ClassLevel> Levels,
     IReadOnlyList<string> WorldTraits)
 {
+    /// <summary>Stamina values at every level, for battles with the stamina rules (SPRINT_STAMINA_PROTOTYPE T2); null = none.</summary>
+    public Domain.Entities.StaminaValues? Stamina { get; init; }
+
     public ClassLevel Level(int level) => Levels[level];
 }
 
@@ -275,7 +278,7 @@ public sealed class ClassCatalog
         return new ClassDefinition(
             c.Id!.Trim(), c.Name!.Trim(), c.Role!.Trim(), c.Description?.Trim() ?? "", primary!,
             baseValues, damage!, perLevel, abilities, traits, affinities, weapons, armour, levels,
-            Ids(c.WorldTraits, "'worldTraits'", Fail));
+            Ids(c.WorldTraits, "'worldTraits'", Fail)) { Stamina = c.Stamina?.ToValues(Fail) };
     }
 
     private static ClassLevel ValidateLevel(int n, LevelDto l, Func<string, string> fail)
@@ -348,6 +351,7 @@ public sealed class ClassCatalog
         public List<string>? LeyAffinities { get; set; }
         public ProficienciesDto? Proficiencies { get; set; }
         public Dictionary<string, LevelDto?>? Levels { get; set; }
+        public StaminaFile? Stamina { get; set; }
     }
 
     private sealed class ProficienciesDto

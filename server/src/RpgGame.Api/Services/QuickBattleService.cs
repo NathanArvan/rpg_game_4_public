@@ -15,7 +15,7 @@ public class QuickBattleService(
     public IReadOnlyList<QuickBattlePresetDto> ListPresets() =>
         presets.All.Select(p => new QuickBattlePresetDto(p.Id, p.Name, p.Description)).ToList();
 
-    public async Task<QuickBattleStart> StartAsync(string userId, string presetId)
+    public async Task<QuickBattleStart> StartAsync(string userId, string presetId, bool staminaRules = false)
     {
         var preset = presets.Find(presetId)
             ?? throw new GameActionException($"Unknown battle preset '{presetId}'.", isActionRejected: true);
@@ -41,7 +41,8 @@ public class QuickBattleService(
             CharacterName = p.Name,
             CombatantType = p.Side == BattlePresetCatalog.Party ? "player" : "monster",
             IsAiControlled = p.IsAiControlled,
-            Profile = p.Profile.Copy(), // each row gets its own copy of the preset's values
+            // Each row gets its own copy of the preset's values; stamina values only when the battle uses them.
+            Profile = staminaRules ? p.Profile.Copy() : p.Profile.WithoutStamina(),
         })).ToList();
 
         var encounter = new Encounter
@@ -77,10 +78,10 @@ public class QuickBattleService(
         var starts = placed.Select(x => new CombatantStart(x.Combatant, x.Preset.StartHp ?? x.Preset.Profile.MaxHp, x.Preset.Hidden)).ToList();
         var encounterResult = await EncounterLaunch.PublishAsync(
             redisState, session.Id, encounter, starts, map, planningTimerEnabled: false, mapName: preset.MapName,
-            quickBattlePresetId: preset.Id);
+            quickBattlePresetId: preset.Id, staminaRules: staminaRules);
 
-        logger.LogInformation("QuickBattle: user={UserId} started preset={PresetId} session={SessionId} encounter={EncounterId}",
-            userId, preset.Id, session.Id, encounter.Id);
+        logger.LogInformation("QuickBattle: user={UserId} started preset={PresetId} staminaRules={StaminaRules} session={SessionId} encounter={EncounterId}",
+            userId, preset.Id, staminaRules, session.Id, encounter.Id);
 
         return new QuickBattleStart(
             new QuickBattleStartedResult(session.JoinCode, campaign.Id, session.Id, preset.Id),

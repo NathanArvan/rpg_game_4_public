@@ -263,7 +263,31 @@ public static class EnemyAi
             if (byId[id].Hidden && !StrikesBeforeWalking(byId[id], plans[id]))
                 plans[id] = [];
 
+        if (config.Stamina is { } rules)
+            foreach (var id in plans.Keys.ToList())
+                plans[id] = Pace(plans[id], byId[id], rules);
         return plans;
+    }
+
+    /// <summary>
+    /// Stamina rules only (SPRINT_STAMINA_PROTOTYPE P7): above half stamina the queue stays; at or below half it keeps its
+    /// first attack; an attack that would leave the attacker Winded is dropped. No Defend: AP held back is the rest.
+    /// </summary>
+    private static List<PlannedAction> Pace(IReadOnlyList<PlannedAction> queue, CombatantState self, StaminaRules rules)
+    {
+        var kept = queue.Where(a => a.Type != ActionType.Defend).ToList();
+        if (self.Profile.Stamina is not { } stamina) return kept;
+        int left = self.Stamina ?? stamina.Max;
+        if (left > stamina.Max / 2.0) return kept;
+        bool attacked = false;
+        return kept.Where(a =>
+        {
+            if (!StaminaMath.IsAttack(a, self.Profile)) return true;
+            // A prepared attack is judged by what it costs when it fires.
+            int cost = a.Type == ActionType.Ability ? StaminaMath.Cost(self.Profile.FindAbility(a.AbilityId)!, rules) : rules.AttackCost;
+            if (attacked || left <= cost) return false;
+            return attacked = true;
+        }).ToList();
     }
 
     /// <summary>The queue attacks an enemy before any plain move or Disengage (a Charge strikes as it moves).</summary>

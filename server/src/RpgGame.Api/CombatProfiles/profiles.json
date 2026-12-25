@@ -21,6 +21,9 @@
   //   perception      optional spotting bonus (0-10, default 0; 3C.3): d20 + perception >= 15 spots a Hidden enemy in sight
   //   leyAffinities   optional list of ley affinity ids from Ley/affinities.json (3M.5): what standing on a ley
   //                   point does for it (none = nothing)
+  //   stamina         optional, read only with the stamina rules (docs/roadmap/SPRINT_STAMINA_PROTOTYPE.md T2): max, defence
+  //                   (replaces dodge), kind ("dodge" | "block"), dodgeCost (2), blockValue (0), blocksRanged (false),
+  //                   poise (0), armour (0), impact (2)
   //
   // Keep values on a consistent scale: if core stats are adopted later, a stats → profile
   // function will be calibrated against these.
@@ -28,6 +31,7 @@
     {
       "id": "bruiser", "name": "Bruiser", "side": "party",
       "description": "Tough and hard-hitting up close, but slow and easy to hit.",
+      "stamina": { "max": 12, "defence": 11, "kind": "block", "blockValue": 2, "poise": 2, "armour": 1, "impact": 3 },
       "hp": 24, "move": 4, "speed": 8, "meleeAccuracy": 2, "rangedAccuracy": -2, "dodge": 9, "damage": "d8", "ap": 4, "visionRange": 6,
       "abilities": ["power_strike", "cleave"],
       "leyAffinities": ["ravager"]
@@ -35,6 +39,7 @@
     {
       "id": "skirmisher", "name": "Skirmisher", "side": "party",
       "description": "Quick all-rounder that wins races for contested cells.",
+      "stamina": { "max": 10, "defence": 14, "kind": "dodge" },
       "hp": 16, "move": 6, "speed": 14, "meleeAccuracy": 1, "rangedAccuracy": 1, "dodge": 12, "damage": "d6", "ap": 5, "visionRange": 8, "perception": 1,
       "abilities": ["mend", "dash", "charge"],
       "leyAffinities": ["mender"]
@@ -42,6 +47,7 @@
     {
       "id": "scout", "name": "Scout", "side": "party",
       "description": "Fragile, far-moving and hard to pin down; best at range.",
+      "stamina": { "max": 12, "defence": 15, "kind": "dodge" },
       "hp": 12, "move": 8, "speed": 12, "meleeAccuracy": 0, "rangedAccuracy": 2, "dodge": 13, "damage": "d4", "ap": 5, "visionRange": 10, "perception": 3,
       "abilities": ["twin_shot", "dash", "hide"],
       "leyAffinities": ["marksman"]
@@ -49,11 +55,13 @@
     {
       "id": "grunt", "name": "Grunt", "side": "enemy",
       "description": "Ordinary rank-and-file foe.",
+      "stamina": { "max": 8, "defence": 12, "kind": "dodge" },
       "hp": 10, "move": 5, "speed": 10, "meleeAccuracy": 0, "rangedAccuracy": 0, "dodge": 10, "damage": "d4", "ap": 4, "visionRange": 7
     },
     {
       "id": "brute", "name": "Brute", "side": "enemy",
       "description": "Big, slow and dangerous in melee.",
+      "stamina": { "max": 14, "defence": 11, "kind": "block", "blockValue": 2, "poise": 2, "armour": 1, "impact": 3 },
       "hp": 28, "move": 4, "speed": 6, "meleeAccuracy": 1, "rangedAccuracy": -2, "dodge": 8, "damage": "d10", "ap": 4, "visionRange": 6,
       "abilities": ["power_strike", "charge"],
       "conditionResist": 25,

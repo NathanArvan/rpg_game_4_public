@@ -87,6 +87,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 p.OwnsMany(v => v.Abilities, a =>
                 {
                     a.OwnsOne(x => x.Target);
+                    a.OwnsOne(x => x.Stamina); // stamina prototype
                     a.OwnsOne(x => x.Trigger); // prepared reactions (3B.6)
                     a.OwnsMany(x => x.Effects, ConfigureEffect);
                     // Channeled effects (3M.5): extra effects while Channeling, the same shape as the ability's own.
@@ -98,6 +99,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 p.OwnsMany(v => v.Traits, t => t.OwnsOne(x => x.Modifiers, ConfigureModifiers));
                 // Trait hooks (H2.1 T6): basic actions with their own AP cost.
                 p.OwnsMany(v => v.ApCosts);
+                p.OwnsOne(v => v.Stamina); // stamina prototype
             });
         });
 

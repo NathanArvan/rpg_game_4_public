@@ -1,6 +1,6 @@
 import { BattleReport } from '../../battles/battle.model';
 import { EncounterOutcome } from '../../../state/encounter/encounter.model';
-import { CombatantDto, PlanningCombatantDto, ResolutionPayload } from '../../../contracts/hub-contracts.generated';
+import { CombatantDto, PlanningCombatantDto, ResolutionPayload, StaminaRulesDto } from '../../../contracts/hub-contracts.generated';
 import { MapDetails, Position } from '../../../state/map/map.state.model';
 
 /**
@@ -44,6 +44,8 @@ export interface LabScene {
   combatants: CombatantDto[];
   /** The `PlanningPhaseStarted` rows the scene opens on (round `roundNumber`). */
   planning: PlanningCombatantDto[];
+  /** The battle uses the stamina rules (SPRINT_STAMINA_PROTOTYPE): the numbers `PlanningPhaseStarted` carries. */
+  staminaRules?: StaminaRulesDto;
   positions: Record<string, Position>;
   roundNumber: number;
   /** Earlier feed lines, oldest first. */

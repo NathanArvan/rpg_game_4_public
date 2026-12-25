@@ -37,7 +37,8 @@ public class AiPlanningService(
             kv => kv.Key,
             kv => kv.Value.Entity.CombatantType == "player" ? EncounterEndCheck.Party : EncounterEndCheck.Enemy);
 
-        var plans = EnemyAi.PlanRound(loaded.ToRulesState(), teamById, aiIds);
+        var active = await redisState.GetActiveEncounterAsync(loaded.Encounter.GameSessionId.ToString());
+        var plans = EnemyAi.PlanRound(loaded.ToRulesState(), teamById, aiIds, active?.Rules);
 
         var lockedIn = new List<AiLockIn>();
         foreach (var (id, queue) in plans)

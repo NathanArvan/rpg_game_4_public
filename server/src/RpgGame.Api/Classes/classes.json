@@ -9,6 +9,8 @@
   //                    (a die; stands in for the weapon until H2.3), ap, visionRange (default 8), perception (default 0),
   //                    conditionResist (default 0). Level-1 traits come on top (Keen Eyes' +2 vision), so the level-1
   //                    profile is base + those traits
+  //   stamina          read only with the stamina rules, same fields as in profiles.json; no growth, but dodge gains and
+  //                    dodge traits raise its defence too
   //   perLevel         added at every level after 1 (usually hp)
   //   abilities        level-1 ability ids (abilities.json); never an upgrade
   //   traits           level-1 trait ids (traits.json)
@@ -27,6 +29,7 @@
       "primaryAccuracy": "melee",
       "base": { "hp": 24, "move": 4, "speed": 8, "meleeAccuracy": 1, "rangedAccuracy": -2, "dodge": 10, "damage": "d6",
                 "ap": 4, "visionRange": 6, "perception": 0 },
+      "stamina": { "max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1 },
       "perLevel": { "hp": 4 },
       "abilities": ["shield_bash", "intercept"],
       "traits": ["steadfast"],
@@ -50,6 +53,7 @@
       "primaryAccuracy": "ranged",
       "base": { "hp": 14, "move": 6, "speed": 11, "meleeAccuracy": 0, "rangedAccuracy": 2, "dodge": 12, "damage": "d6",
                 "ap": 5, "visionRange": 8, "perception": 1 },
+      "stamina": { "max": 10, "defence": 14, "kind": "dodge" },
       "perLevel": { "hp": 2 },
       "abilities": ["twin_shot", "mark"],
       "traits": ["keen_eyes"],
@@ -73,6 +77,7 @@
       "primaryAccuracy": "melee",
       "base": { "hp": 22, "move": 5, "speed": 9, "meleeAccuracy": 2, "rangedAccuracy": -2, "dodge": 9, "damage": "d8",
                 "ap": 4, "visionRange": 6, "perception": 0 },
+      "stamina": { "max": 12, "defence": 11, "kind": "block", "blockValue": 2, "poise": 2, "armour": 1, "impact": 3 },
       "perLevel": { "hp": 4 },
       "abilities": ["power_strike", "charge"],
       "traits": ["bloodlust"],
@@ -96,6 +101,7 @@
       "primaryAccuracy": "melee",
       "base": { "hp": 14, "move": 7, "speed": 14, "meleeAccuracy": 2, "rangedAccuracy": 1, "dodge": 13, "damage": "d4",
                 "ap": 5, "visionRange": 8, "perception": 3 },
+      "stamina": { "max": 12, "defence": 15, "kind": "dodge" },
       "perLevel": { "hp": 2 },
       "abilities": ["hide", "envenom"],
       "traits": ["ambusher"],
@@ -119,6 +125,7 @@
       "primaryAccuracy": "melee",
       "base": { "hp": 16, "move": 5, "speed": 10, "meleeAccuracy": 0, "rangedAccuracy": 0, "dodge": 11, "damage": "d4",
                 "ap": 4, "visionRange": 8, "perception": 1 },
+      "stamina": { "max": 10, "defence": 13, "kind": "dodge" },
       "perLevel": { "hp": 3 },
       "abilities": ["mend", "haste"],
       "traits": ["field_medic"],
@@ -143,6 +150,7 @@
       "primaryAccuracy": "ranged",
       "base": { "hp": 12, "move": 5, "speed": 10, "meleeAccuracy": -1, "rangedAccuracy": 1, "dodge": 11, "damage": "d4",
                 "ap": 4, "visionRange": 8, "perception": 0 },
+      "stamina": { "max": 8, "defence": 13, "kind": "dodge" },
       "perLevel": { "hp": 2 },
       "abilities": ["firebolt", "sap"],
       "traits": ["ley_touched"],

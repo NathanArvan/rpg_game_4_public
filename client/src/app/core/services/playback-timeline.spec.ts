@@ -1,7 +1,7 @@
 import { AttackResult, HealResult, MovementResult, ResolutionPayload, TickResult } from '../../contracts/hub-contracts.generated';
 import {
   makeAbilityCondition, makeAbility, makeAbilityUse, makeActiveCondition, makeAttack, makeBleedout, makeBlocked, makeCallOut, makeConditionResult, makeEffect, makeHide, makeRevealed, makeSpotted,
-  makeExpiredCondition, makeHeal, makeMove, makeRoll, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeTick, makeUnusedReaction, makeWatching,
+  makeExpiredCondition, makeHeal, makeMove, makeRoll, makePayload, makePeriodic, makePlanningCombatant, makeReaction, makeStaminaChange, makeTick, makeUnusedReaction, makeWatching,
 } from '../../testing/builders';
 import timingFile from '../../../../../contracts/playback-timing.json';
 import { PLAYBACK_TIMING, PlaybackBeat, PlaybackPhase, buildTimeline, periodicIcon, positionsAfterResolution, positionsBeforeResolution } from './playback-timeline';
@@ -986,5 +986,51 @@ describe('playback timeline: fog of war (3C PR 2)', () => {
     expect(positionsBeforeResolution({ gob: { x: 0, y: 0 } }, [tick(0, { movements: [m] })])).toEqual({ gob: { x: 0, y: 0 } });
     expect(positionsAfterResolution({}, [], [makePlanningCombatant({ id: 'still', position: { x: 7, y: 7 } })]))
       .toEqual({ still: { x: 7, y: 7 } });
+  });
+
+  describe('stamina rules (SPRINT_STAMINA_PROTOTYPE P6)', () => {
+    const round = (over = {}) => makePayload({ ticks: [tick(0, {
+      attacks: [
+        attack('g', 'b', false, 1, 9, { defended: 'blocked', staminaDamage: 1 }),
+        attack('o', 'b', false, 0, 9, { defended: 'dodged', staminaDamage: 2 }),
+        attack('b', 'g', true, 3, 7, { staminaDamage: 2 }),
+      ],
+      stamina: [
+        makeStaminaChange({ combatantId: 'b', before: 8, stamina: 2 }),
+        makeStaminaChange({ combatantId: 'g', before: 4, stamina: -1, winded: true, feedText: 'g is Winded' }),
+        makeStaminaChange({ combatantId: 'x', before: 9, stamina: 7 }), // a Dash: no exchange
+      ],
+    })], ...over });
+
+    it('says BLOCKED and DODGED instead of MISS, and takes a blocked hit off the HP', () => {
+      const shown = attacksOf(buildTimeline(round(), T, {}, undefined, { b: 10, g: 10 }));
+      expect(shown.floats!.map(f => f.text)).toEqual(jasmine.arrayContaining(['BLOCKED -1', 'DODGED']));
+      expect(shown.floats!.some(f => f.text === 'MISS')).toBeFalse();
+      expect(shown.hp).toEqual({ b: 9, g: 7 });
+    });
+
+    it('runs stamina down exchange by exchange and ends on the server\'s numbers', () => {
+      const beats = buildTimeline(round());
+      const steps = (id: string) => beats.flatMap(b => b.stamina && id in b.stamina ? [b.stamina[id]] : []);
+      expect(steps('b')).toEqual([7, 5, 2]); // blocks, dodges, then pays 3 for its own attack
+      expect(steps('g')).toEqual([1, -1]); // pays for its attack, then is hit
+      expect(steps('x')).toEqual([7]);
+    });
+
+    it('shows WINDED with the blow that did it, and its line after that blow\'s', () => {
+      const beats = buildTimeline(round());
+      const at = beats.findIndex(b => b.floats?.some(f => f.text === 'WINDED'));
+      expect(beats[at].step).toBe('impact');
+      expect(beats[at + 1].feed).toEqual(['b → g', 'g is Winded']);
+    });
+
+    it('gives stamina back on the closing beat, under End of round', () => {
+      const beats = buildTimeline(round({
+        staminaRecovered: [{ combatantId: 'b', combatantName: 'b', amount: 4, stamina: 6, feedText: 'b recovers 4 stamina' }],
+      }));
+      const last = beats[beats.length - 1];
+      expect(last.feed).toEqual(['End of round', 'b recovers 4 stamina']);
+      expect(last.stamina).toEqual({ b: 6 });
+    });
   });
 });

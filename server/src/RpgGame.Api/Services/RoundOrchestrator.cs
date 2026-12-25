@@ -87,7 +87,8 @@ public class RoundOrchestrator(
             resolution.NewRoundNumber,
             timerSeconds,
             resolution.UpdatedCombatants,
-            RulesWireMapping.ApCosts(activeEncounter?.CallOutAllowed == true)));
+            RulesWireMapping.ApCosts(activeEncounter?.CallOutAllowed == true, activeEncounter?.Rules),
+            StaminaRules: activeEncounter is null ? null : StaminaMode.RulesDto(activeEncounter.Rules)));
     }
 
     public async Task StartPlanningPhaseAsync(Guid encounterId, Guid sessionId, PlanningPhaseStartedPayload payload)

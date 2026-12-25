@@ -47,6 +47,9 @@ public sealed record CombatProfileDefinition(
     /// <summary>The affinities' full definitions, filled in by <see cref="CombatProfileCatalog"/> from <see cref="AffinityIds"/>.</summary>
     public IReadOnlyList<AffinityValues> Affinities { get; init; } = [];
 
+    /// <summary>Stamina values, for battles with the stamina rules (SPRINT_STAMINA_PROTOTYPE T2); null = none.</summary>
+    public StaminaValues? Stamina { get; init; }
+
     /// <summary>A fresh copy of these values to store on a combatant.</summary>
     public CombatProfileValues Snapshot() => new()
     {
@@ -67,6 +70,7 @@ public sealed record CombatProfileDefinition(
         Perception = Perception == 0 ? null : Perception,
         // Stored only when there are some, so ordinary rows stay as they were.
         LeyAffinities = Affinities.Count == 0 ? null : Affinities.Select(a => a.Copy()).ToList(),
+        Stamina = Stamina?.Copy(),
     };
 }
 
@@ -223,6 +227,7 @@ public sealed class CombatProfileCatalog
             VisionRange = p.VisionRange ?? RulesConfig.DefaultVisionRange,
             Perception = p.Perception ?? 0,
             AffinityIds = p.LeyAffinities?.Select(id => id.Trim()).ToList() ?? [],
+            Stamina = p.Stamina?.ToValues(Fail),
         };
     }
 
@@ -251,6 +256,7 @@ public sealed class CombatProfileCatalog
         public int? VisionRange { get; set; }
         public int? Perception { get; set; }
         public List<string>? LeyAffinities { get; set; }
+        public StaminaFile? Stamina { get; set; }
     }
 }
 
@@ -276,6 +282,7 @@ internal static class CombatProfileMapping
             ChannelingPowerBonus = v?.ChannelingPowerBonus ?? 0,
             AmbushAccuracyBonus = v?.AmbushAccuracyBonus ?? 0,
             AmbushDamageBonus = v?.AmbushDamageBonus ?? 0,
+            Stamina = v?.Stamina is { } stamina ? StaminaFile.ToRules(stamina) : null,
         };
 
     /// <summary>

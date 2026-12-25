@@ -296,7 +296,7 @@ function withWatching(payload: ResolutionPayload, combatantId: string, slots: La
 function withFogAttacks(attacks: AttackResult[], combatantId: string, s: LaneSlot): LaneSlot {
   const fromFog = attacks.filter(a => a.attackerId === null && a.targetId === combatantId);
   if (fromFog.length === 0) return s;
-  const lines = fromFog.map(a => a.hit ? `hit for ${a.damage} (now ${Math.max(0, a.targetNewHp)} HP)` : 'missed');
+  const lines = fromFog.map(a => a.hit ? `hit for ${a.damage} (now ${Math.max(0, a.targetNewHp)} HP)` : a.defended ? defendedDetail(a) : 'missed');
   return { ...s, detail: `${s.detail} 🌫 Attacked from the fog: ${lines.join('; ')}.` };
 }
 
@@ -355,6 +355,11 @@ export function conditionDetail(c: ConditionResult): string {
   }
 }
 
+/** "dodged (−2 stamina)", "blocked for 1 damage, −1 stamina" (stamina rules). */
+function defendedDetail(a: AttackResult): string {
+  return a.defended === 'dodged' ? `dodged (−${a.staminaDamage} stamina)` : `blocked for ${a.damage} damage, −${a.staminaDamage} stamina`;
+}
+
 /** The part from standing on a ley point (3M.5, SPRINT_3M M18 (d)): " (+3 Channeling)"; nothing when there's none. */
 const fromChanneling = (n: number) => n === 0 ? '' : ` (${n > 0 ? '+' : ''}${n} Channeling)`;
 /**
@@ -374,12 +379,13 @@ export function attackDetail(name: string, a: AttackResult): string {
   const parts = r ? rollParts(r) : null;
   const roll = r && parts
     ? `rolled ${r.d20} + ${r.accuracy}${parts.accuracy.slice(1).map(modifierNote).join('')} = ${r.d20 + r.accuracy}`
-      + ` vs dodge ${r.targetDodge}${parts.dodge.slice(1).map(modifierNote).join('')}, `
+      + ` vs ${a.defended || a.staminaDamage ? 'defence' : 'dodge'} ${r.targetDodge}${parts.dodge.slice(1).map(modifierNote).join('')}, `
     : '';
   // A shot into the fog (3C PR 2): only hit or miss.
   if (a.targetName === null) return `${name} → an unseen enemy: ${roll.replace(/ vs dodge 0, $/, ', ')}${a.hit ? 'hit' : 'miss'}.`;
   // An attack an Intercept took (3B.6 PR 3) names the interceptor as its target.
   const target = a.interceptedFromId ? `${a.targetName} (intercepted)` : a.targetName;
+  if (a.defended) return `${name} → ${target}: ${roll}${defendedDetail(a)}.`;
   if (!a.hit) return `${name} → ${target}: ${roll}miss.`;
   if (a.finishingBlow) return `${name} → ${target}: ${roll}hit, finishing them off.`;
   const after = !a.targetDefeated ? `${a.targetName} now ${Math.max(0, a.targetNewHp)} HP`
@@ -388,6 +394,7 @@ export function attackDetail(name: string, a: AttackResult): string {
   const bonus = (a.moveBonus > 0 ? `, incl. +${a.moveBonus} from moving` : '')
     + (condition !== 0 ? `, incl. ${condition > 0 ? '+' : ''}${condition} from conditions` : '');
   const ambush = a.ambushDamage ?? 0; // H2.1, SPRINT_H2_1 T8: Ambusher
+  const stamina = (a.windedDamage ? ` (+${a.windedDamage} winded)` : '') + (a.staminaDamage ? `, −${a.staminaDamage} stamina` : '');
   return `${name} → ${target}: ${roll}hit for ${a.damage}${bonus}${fromChanneling(a.channelingDamage ?? 0)}`
-    + `${ambush > 0 ? ` (+${ambush} ambush)` : ''} (${after}).`;
+    + `${ambush > 0 ? ` (+${ambush} ambush)` : ''}${stamina} (${after}).`;
 }

@@ -217,4 +217,23 @@ public class RedisCombatantStateTests(RedisFixture redis)
         Assert.Empty(await redis.State.GetConditionsAsync(encounterId, "c1"));
         Assert.False(await _db.HashExistsAsync($"encounter:{encounterId}:conditions", "c1"));
     }
+
+    // --- Stamina (SPRINT_STAMINA_PROTOTYPE P3) ---
+
+    [Fact]
+    public async Task Stamina_round_trips_as_json_per_combatant_and_is_cleared_with_the_encounter()
+    {
+        var encounterId = RedisFixture.NewId();
+        Assert.Empty(await redis.State.GetStaminaAsync(encounterId));
+
+        await redis.State.SetStaminaAsync(encounterId, "c1", new StaminaEntry(7));
+        await redis.State.SetStaminaAsync(encounterId, "c2", new StaminaEntry(-3, 2));
+
+        var all = await redis.State.GetStaminaAsync(encounterId);
+        Assert.Equal((new StaminaEntry(7), new StaminaEntry(-3, 2)), (all["c1"], all["c2"]));
+        Assert.Equal("""{"stamina":-3,"steadyRounds":2}""", (string?)await _db.HashGetAsync($"encounter:{encounterId}:stamina", "c2"));
+
+        await redis.State.ClearStaminaAsync(encounterId);
+        Assert.False(await _db.KeyExistsAsync($"encounter:{encounterId}:stamina"));
+    }
 }

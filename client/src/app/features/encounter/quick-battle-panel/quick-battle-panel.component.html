@@ -2,10 +2,12 @@
   <h3>⚡ Quick Battle <span class="preset">{{ presetId }}</span>
     <span class="fog-badge" *ngIf="fogOfWar$ | async" data-testid="fog-badge"
           title="Fog of war: you see only what your characters see">🌫 Fog</span>
+    <span class="fog-badge" *ngIf="staminaRules$ | async" data-testid="stamina-badge"
+          title="Played with the stamina rules (prototype)">💨 Stamina</span>
   </h3>
   <div class="buttons">
     <button (click)="forceResolve()" [disabled]="!(isPlanning$ | async)"
-            title="Resolve the round now; anyone without a plan defends">⚡ Force Resolve</button>
+            [title]="'Resolve the round now; anyone without a plan ' + ((staminaRules$ | async) ? 'rests' : 'defends')">⚡ Force Resolve</button>
     <button (click)="restart()" title="Start this battle again from the beginning">↻ Restart</button>
     <button (click)="leave()" title="Back to the lobby">Leave</button>
     @if (devMode) {

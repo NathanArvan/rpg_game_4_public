@@ -56,7 +56,7 @@ public class BattleReportHubTests(ApiFactory api) : IAsyncLifetime
     /// <summary>it-duel to victory: round 1 hits for 4 and misses nothing, round 2 for 6 (Goblin: 10 HP, Dodge 10).</summary>
     private async Task<string> WinDuelAsync(HubClient user)
     {
-        var battle = await user.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-duel");
+        var battle = await user.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-duel", false);
         var started = await user.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
         var ids = started.Combatants.ToDictionary(c => c.CharacterName, c => c.Id);
         for (int round = 1; round <= 2; round++)

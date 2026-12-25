@@ -32,7 +32,10 @@ internal static class ProfileFields
             case Speed: v.Speed += amount; break;
             case MeleeAccuracy: v.MeleeAccuracy += amount; break;
             case RangedAccuracy: v.RangedAccuracy += amount; break;
-            case Dodge: v.Dodge += amount; break;
+            case Dodge:
+                v.Dodge += amount;
+                if (v.Stamina is not null) v.Stamina.Defence += amount; // SPRINT_STAMINA_PROTOTYPE P2
+                break;
             case Ap: v.MaxAp = (v.MaxAp ?? CombatProfile.DefaultMaxAp) + amount; break;
             case VisionRange: v.VisionRange = (v.VisionRange ?? RulesConfig.DefaultVisionRange) + amount; break;
             case Perception: v.Perception = (v.Perception ?? 0) + amount; break;

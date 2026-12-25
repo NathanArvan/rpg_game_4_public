@@ -37,11 +37,14 @@ internal static class CombatantDtos
     /// <param name="position">Where it stands as the planning phase opens, and <paramref name="map"/> the battlefield: Channeling
     /// a ley cell there changes the round's budgets (3M.5, SPRINT_3M M16). Either null: no Channeling.</param>
     /// <param name="hidden">Hidden from its enemies (3C PR 4).</param>
+    /// <param name="config">The encounter's rules; null = the default ones (no stamina).</param>
+    /// <param name="stamina">Its stamina now, with the stamina rules; null = full.</param>
     public static PlanningCombatantDto Planning(
         EncounterCombatant c, int currentHp, CombatantStatus status = CombatantStatus.Standing, int bleedoutRoundsLeft = 0,
         IReadOnlyDictionary<string, int>? cooldowns = null, IReadOnlyList<ActiveConditionValues>? conditions = null,
-        GridPosition? position = null, BattleMap? map = null, bool hidden = false)
+        GridPosition? position = null, BattleMap? map = null, bool hidden = false, RulesConfig? config = null, int? stamina = null)
     {
+        config ??= RulesConfig.Default;
         conditions ??= [];
         // Budgets and blocks for the round this planning phase opens (3B.4 PR 3, SPRINT_3B4 C6): worked out here
         // once, so the client shows and checks the server's numbers instead of recomputing them.
@@ -65,7 +68,7 @@ internal static class CombatantDtos
         ConditionMath.EffectiveMaxAp(rulesProfile, budget),
         RulesWireMapping.ToWire(status),
         bleedoutRoundsLeft,
-        Abilities(c.Profile),
+        Abilities(c.Profile, config),
         cooldowns is null ? [] : new Dictionary<string, int>(cooldowns),
         conditions.Select(ActiveCondition).ToList(),
         CombatProfileMapping.MovementRange(c.Profile),
@@ -79,7 +82,8 @@ internal static class CombatantDtos
         IsHidden: hidden,
         Traits: Traits(c.Profile),
         ApCosts: ApCosts(c.Profile),
-        ChannelingPowerBonus: c.Profile?.ChannelingPowerBonus ?? 0);
+        ChannelingPowerBonus: c.Profile?.ChannelingPowerBonus ?? 0,
+        Stamina: StaminaMode.CombatantDto(c.Profile, stamina, config));
     }
 
     /// <summary>The trait hook's AP costs by wire type (SPRINT_H2_1 T6), or null when it has none.</summary>
@@ -118,8 +122,8 @@ internal static class CombatantDtos
         (v.Abilities ?? []).Select(a => new CombatProfileAbilityDto(a.Id, a.Name, a.Description, a.ApCost, a.Cooldown)).ToList());
 
     /// <summary>The loadout stored on the combatant (3B.3); rows from before 3B.3 have none.</summary>
-    public static List<AbilityDto> Abilities(CombatProfileValues? profile) =>
-        (profile?.Abilities ?? []).Select(Ability).ToList();
+    public static List<AbilityDto> Abilities(CombatProfileValues? profile, RulesConfig? config = null) =>
+        (profile?.Abilities ?? []).Select(a => config?.Stamina is { } rules ? StaminaMode.Ability(Ability(a), a, rules) : Ability(a)).ToList();
 
     public static AbilityDto Ability(AbilityValues a) => new(
         a.Id, a.Name, a.Description, a.ApCost, a.Cooldown, a.Tags,

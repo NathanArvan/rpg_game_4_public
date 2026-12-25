@@ -26,8 +26,8 @@ public sealed record StoredRoundStats(Dictionary<string, CombatantStats> Combata
         JsonSerializer.Deserialize<StoredRoundStats>(json, Json) ?? throw new InvalidDataException("Empty battle stats.");
 
     /// <param name="sightings">Who saw whom this round, in a fogged battle; null with fog off.</param>
-    public static StoredRoundStats Of(EncounterState start, RoundOutcome outcome, RoundSightings? sightings) =>
-        new(BattleStats.OfRound(start, outcome), sightings is null ? null : Seen(start, sightings));
+    public static StoredRoundStats Of(EncounterState start, RoundOutcome outcome, RoundSightings? sightings, RulesConfig? config = null) =>
+        new(BattleStats.OfRound(start, outcome, config), sightings is null ? null : Seen(start, sightings));
 
     private static List<string> Seen(EncounterState start, RoundSightings sightings)
     {

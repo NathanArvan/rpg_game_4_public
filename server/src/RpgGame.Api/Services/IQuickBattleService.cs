@@ -12,5 +12,5 @@ public interface IQuickBattleService
     /// Creates a campaign (caller is GM), a session and an encounter from the preset in one step.
     /// The caller controls every party combatant; enemies are AI-controlled. No planning timer.
     /// </summary>
-    Task<QuickBattleStart> StartAsync(string userId, string presetId);
+    Task<QuickBattleStart> StartAsync(string userId, string presetId, bool staminaRules = false);
 }

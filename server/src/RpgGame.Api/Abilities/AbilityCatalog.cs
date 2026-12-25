@@ -247,7 +247,20 @@ public sealed class AbilityCatalog
             Channeled = channeled,
             RequiresChanneling = requiresChanneling,
             Upgrades = string.IsNullOrWhiteSpace(a.Upgrades) ? null : a.Upgrades.Trim(),
+            Stamina = ValidateStamina(a.Stamina, effects, Fail),
         };
+    }
+
+    /// <summary>The optional <c>"stamina"</c> block (SPRINT_STAMINA_PROTOTYPE T3), read only with the stamina rules.</summary>
+    private static AbilityStaminaValues? ValidateStamina(StaminaDto? s, IReadOnlyList<AbilityEffectValues> effects, Func<string, string> fail)
+    {
+        if (s is null) return null;
+        if (s.Cost < 0) fail("'stamina.cost' can't be negative");
+        if (s.Impact < 0) fail("'stamina.impact' can't be negative");
+        var skip = s.SkipConditions?.Select(id => id.Trim()).ToList() ?? [];
+        if (skip.FirstOrDefault(id => effects.All(e => e.Condition?.Id != id)) is { } unknown)
+            fail($"'stamina.skipConditions': it doesn't apply '{unknown}'");
+        return new AbilityStaminaValues { Cost = s.Cost, Impact = s.Impact, SkipConditions = skip };
     }
 
     /// <summary>
@@ -386,6 +399,14 @@ public sealed class AbilityCatalog
         public bool? RequiresChanneling { get; set; }
         /// <summary>The ability this one upgrades (H2.1, K4).</summary>
         public string? Upgrades { get; set; }
+        public StaminaDto? Stamina { get; set; }
+    }
+
+    private sealed class StaminaDto
+    {
+        public int? Cost { get; set; }
+        public int? Impact { get; set; }
+        public List<string>? SkipConditions { get; set; }
     }
 
     private sealed class ChanneledDto
@@ -465,6 +486,7 @@ internal static class AbilityMapping
     {
         Channeled = a.Channeled is { } c ? new ChanneledEffects(c.MinPower, c.Aspect, c.Effects.Select(ToRules).ToList()) : null,
         RequiresChanneling = a.RequiresChanneling,
+        Stamina = a.Stamina is { } s ? new AbilityStamina(s.Cost, s.Impact, s.SkipConditions) : null,
         Trigger = a.Trigger is { } t ? new ReactionTrigger(ParseTrigger(t.Kind), t.Range,
             t.AttackKind switch { "melee" => AttackKind.Melee, "ranged" => AttackKind.Ranged, _ => null }) : null,
     };

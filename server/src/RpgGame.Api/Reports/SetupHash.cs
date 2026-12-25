@@ -12,7 +12,8 @@ namespace RpgGame.Api.Reports;
 internal static class SetupHash
 {
     /// <param name="start">The state round 1 started from.</param>
-    public static string Of(Encounter encounter, EncounterState start)
+    /// <param name="staminaRules">Played with the stamina rules (SPRINT_STAMINA_PROTOTYPE P3): never the same fight as one without.</param>
+    public static string Of(Encounter encounter, EncounterState start, bool staminaRules = false)
     {
         var states = start.Combatants.ToDictionary(c => c.Id);
         var setup = new
@@ -21,7 +22,8 @@ internal static class SetupHash
             {
                 c.CombatantType,
                 c.IsAiControlled,
-                c.Profile,
+                // Stamina values change nothing without their rules, so they don't change the hash either.
+                Profile = staminaRules ? c.Profile : c.Profile?.WithoutStamina(),
                 states[c.Id.ToString()].Hp,
                 X = states[c.Id.ToString()].Position?.X,
                 Y = states[c.Id.ToString()].Position?.Y,
@@ -33,6 +35,7 @@ internal static class SetupHash
             encounter.FogOfWar,
             encounter.IntelSharing,
         };
-        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(setup)))[..16];
+        byte[] json = [.. JsonSerializer.SerializeToUtf8Bytes(setup), .. staminaRules ? "stamina"u8 : default];
+        return Convert.ToHexStringLower(SHA256.HashData(json))[..16];
     }
 }

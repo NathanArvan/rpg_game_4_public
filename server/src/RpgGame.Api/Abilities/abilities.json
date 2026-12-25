@@ -199,6 +199,7 @@
       "id": "shield_bash", "name": "Shield Bash",
       "description": "A d4 shield blow: a hit Stuns the target for the rest of this round, so it's worth most early in your queue.",
       "ap": 3, "cooldown": 3, "tags": ["melee"],
+      "stamina": { "impact": 5, "skipConditions": ["stunned"] },
       "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
       "effects": [
         { "kind": "attack", "roll": "melee", "damage": { "die": "d4" } },
@@ -250,6 +251,7 @@
       "id": "shield_bash_2", "name": "Shield Bash II", "upgrades": "shield_bash",
       "description": "A d8 shield blow: a hit Stuns the target for the rest of this round, so it's worth most early in your queue.",
       "ap": 3, "cooldown": 2, "tags": ["melee"],
+      "stamina": { "impact": 5, "skipConditions": ["stunned"] },
       "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
       "effects": [
         { "kind": "attack", "roll": "melee", "damage": { "die": "d8" } },
@@ -419,6 +421,7 @@
       "id": "garrote", "name": "Garrote",
       "description": "A wire around the throat: weapon damage, and a hit Stuns the target for the rest of this round.",
       "ap": 3, "cooldown": 3, "tags": ["melee"],
+      "stamina": { "impact": 5, "skipConditions": ["stunned"] },
       "target": { "kind": "combatant", "filter": "enemy", "range": 1 },
       "effects": [
         { "kind": "attack", "roll": "melee", "damage": { "die": "weapon" } },
