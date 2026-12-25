@@ -189,7 +189,7 @@ public sealed class AbilityCatalog
             if (aspect is not null && !Aspects.Contains(aspect)) Fail($"channeled 'aspect' '{ch.Aspect}' isn't an aspect ({string.Join(", ", RulesConfig.Aspects)})");
             if (ch.Effects is not { Count: > 0 }) Fail("channeled 'effects' must list at least one effect");
             var extra = ch.Effects!.Select((e, i) => ValidateEffect(e, $"channeled effect {i + 1}", Fail, conditions, attacks)).ToList();
-            if (extra.FirstOrDefault(e => e.Kind is "move" or "modify_incoming" or "redirect" or "hide") is { } bad)
+            if (extra.FirstOrDefault(e => e.Kind is "move" or "modify_incoming" or "redirect" or "hide" or "restore_stamina") is { } bad)
                 Fail($"a \"{bad.Kind}\" effect can't be channeled");
             channeled = new AbilityChanneledValues { MinPower = ch.MinPower!.Value, Aspect = aspect, Effects = extra };
         }
@@ -199,6 +199,8 @@ public sealed class AbilityCatalog
         if (self && all.Any(e => e.Kind == "attack")) Fail("a \"self\" ability can't attack (it would hit its caster)");
         if (!self && effects.Any(e => e.Kind == "hide")) Fail("a \"hide\" effect needs a \"self\" target kind (3C.3)");
         if (prepared && effects.Any(e => e.Kind == "hide")) Fail("a prepared ability can't hide");
+        if (effects.Any(e => e.Kind == "restore_stamina") && (!self || prepared))
+            Fail("a \"restore_stamina\" effect needs an active ability with a \"self\" target kind");
         if (prepared && trigger is not null && TriggerEffect.GetValueOrDefault(trigger.Kind) is { } wanted)
         {
             if (effects.FirstOrDefault(e => e.Kind != wanted) is { } other)
@@ -346,6 +348,7 @@ public sealed class AbilityCatalog
                 return new AbilityEffectValues
                 {
                     Kind = "move", To = to, MaxCells = e.MaxCells!.Value, UsesMovementBudget = e.UsesMovementBudget ?? true,
+                    Disengage = e.Disengage ?? false,
                 };
             case "apply_condition":
                 var id = e.Condition?.Trim() ?? "";
@@ -369,8 +372,12 @@ public sealed class AbilityCatalog
                 return new AbilityEffectValues { Kind = "redirect" };
             case "hide":
                 return new AbilityEffectValues { Kind = "hide" };
+            case "restore_stamina":
+                if (e.Amount?.Die is not null || e.Amount?.Bonus is not >= 1)
+                    fail($"{which}: a \"restore_stamina\" needs an 'amount' with a 'bonus' of at least 1 and no 'die'");
+                return new AbilityEffectValues { Kind = "restore_stamina", Amount = new AbilityAmountValues { Bonus = e.Amount!.Bonus!.Value } };
             default:
-                fail($"{which}: unknown effect kind '{e.Kind}' (supported: \"attack\", \"heal\", \"move\", \"apply_condition\", \"modify_incoming\", \"redirect\", \"hide\")");
+                fail($"{which}: unknown effect kind '{e.Kind}' (supported: \"attack\", \"heal\", \"move\", \"apply_condition\", \"modify_incoming\", \"redirect\", \"hide\", \"restore_stamina\")");
                 return null!;
         }
     }
@@ -443,6 +450,7 @@ public sealed class AbilityCatalog
         public string? To { get; set; }
         public int? MaxCells { get; set; }
         public bool? UsesMovementBudget { get; set; }
+        public bool? Disengage { get; set; }
         public string? Path { get; set; }
         public string? Condition { get; set; }
         public int? Duration { get; set; }
@@ -510,7 +518,7 @@ internal static class AbilityMapping
                 e.Damage?.Multiplier ?? 1,
                 e.Damage?.BonusIfMoved is { } m ? new MovedBonus(m.MinCells, m.Bonus) : null),
             e.AccuracyBonus),
-        "move" => new MoveEffect(e.To == "target" ? MoveTo.Target : MoveTo.Cell, e.MaxCells, e.UsesMovementBudget),
+        "move" => new MoveEffect(e.To == "target" ? MoveTo.Target : MoveTo.Cell, e.MaxCells, e.UsesMovementBudget, Disengage: e.Disengage),
         "heal" => new HealEffect(
             e.Amount?.Die is { } die ? DamageDie.Parse(die) : null,
             e.Amount?.Bonus ?? 0,
@@ -522,6 +530,7 @@ internal static class AbilityMapping
         "modify_incoming" => new ModifyIncomingEffect(e.Dodge),
         "redirect" => new RedirectEffect(),
         "hide" => new HideEffect(),
+        "restore_stamina" => new RestoreStaminaEffect(e.Amount?.Bonus ?? 0),
         _ => throw new InvalidDataException($"Unknown ability effect kind '{e.Kind}'."),
     };
 

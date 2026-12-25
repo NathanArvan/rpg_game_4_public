@@ -41,8 +41,8 @@ public class QuickBattleService(
             CharacterName = p.Name,
             CombatantType = p.Side == BattlePresetCatalog.Party ? "player" : "monster",
             IsAiControlled = p.IsAiControlled,
-            // Each row gets its own copy of the preset's values; stamina values only when the battle uses them.
-            Profile = staminaRules ? p.Profile.Copy() : p.Profile.WithoutStamina(),
+            // Each row gets its own copy of the preset's values; stamina values and escapes only when the battle uses them.
+            Profile = p.ProfileFor(staminaRules),
         })).ToList();
 
         var encounter = new Encounter

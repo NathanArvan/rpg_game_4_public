@@ -267,6 +267,17 @@ Where it differs from the plan, or the plan left it open:
 - **Setup hashes don't change** for battles without the mode: stamina values are left out of them.
 - **The switch is Quick Battle only.** Sessions run by a GM always use today's rules.
 
+## PR 3 as built (2026-12-25)
+
+All of E1–E3. What the plan left open:
+
+- **Which escape a class has** is `"escape"` in `classes.json`; `PresetCombatant.ProfileFor` adds it to the loadout when the battle uses the stamina rules. Profile-built combatants, enemies included, have none, so the AI never uses one.
+- **Hold Fast** resolves before everything else in its tick, so a Winded Vanguard can block the blows of that same tick. A blow can still wind them, just not Stagger them. Its 2 AP count as rest, so it brings back 4 more at the end of the round.
+- **Break Away** is a movement ability, so its 2 AP bring nothing back. "Provokes nothing" means opportunity attacks, as with Disengage: a readied Brace or Overwatch still fires.
+- **A Staggered combatant can lose its escape,** because it loses its next action whatever that is.
+- **The forecast** counts Hold Fast's stamina, and warns about attacks queued before it that you're too Winded to make.
+- **Outnumbered** is a blank 32×16 map, each hero with a Grunt 6 cells away on three sides. `/lab?scene=stamina-escapes` shows both escapes used while Winded.
+
 ---
 
 ## Order of work

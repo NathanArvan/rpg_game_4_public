@@ -43,6 +43,7 @@ public static class RoundResolver
             var staminaBefore = new Dictionary<string, int>(round.Stamina);
             ResolveBlocks(round, tick);
             ResolveAbilityActivations(round, tick);
+            ResolveStaminaRestores(round);
             ResolveGuards(round, tick);
             var movements = ResolveMovementPhase(round, tick);
             var (attacks, heals) = ResolveAttackPhase(round, tick);
@@ -1457,6 +1458,23 @@ public static class RoundResolver
             round.SpendStamina(id, StaminaMath.Cost(action, profile, rules));
             if (StaminaMath.IsEffort(action, profile))
                 round.EffortAp[id] = round.EffortAp.GetValueOrDefault(id) + round.Config.ApCost(action, profile);
+        }
+    }
+
+    /// <summary>
+    /// Hold Fast (E1): its user gets stamina back before the tick's movement and attacks, so one that was Winded can defend
+    /// in this very tick, and can't be Staggered for the rest of the round.
+    /// </summary>
+    private static void ResolveStaminaRestores(RoundContext round)
+    {
+        foreach (var (id, active) in round.TickAbilities)
+        {
+            if (round.StaminaProfileOf(id) is not { } profile
+                || active.Ability.Effects.OfType<RestoreStaminaEffect>().FirstOrDefault() is not { } restore) continue;
+            int before = round.Stamina[id];
+            round.Stamina[id] = Math.Min(profile.Max, before + restore.Amount);
+            round.SteadyRounds[id] = Math.Max(1, round.SteadyRounds[id]);
+            round.TickUses[active.UseIndex] = round.TickUses[active.UseIndex] with { StaminaRestored = round.Stamina[id] - before };
         }
     }
 

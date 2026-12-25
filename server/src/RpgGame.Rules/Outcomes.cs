@@ -279,6 +279,9 @@ public sealed record AbilityUse(
 
     /// <summary>Rounds Channeling took off its cooldown (SPRINT_3M M17); the end of round sets it to the cooldown minus this, at least 1.</summary>
     public int CooldownReduction { get; init; }
+
+    /// <summary>Stamina it gave its user back (Hold Fast, stamina rules), 0 at full stamina; null for an ability that gives none.</summary>
+    public int? StaminaRestored { get; init; }
 }
 
 /// <param name="Path">Cells actually traversed, starting with the origin cell. A single cell means the combatant stayed put.</param>

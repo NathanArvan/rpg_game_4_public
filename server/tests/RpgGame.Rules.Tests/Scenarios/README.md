@@ -190,7 +190,7 @@ max. A heal on someone **Downed or Stable** gets them back up (Standing, healed 
 unless a finishing blow hits them in the same tick (the blow wins). They stay off their queue for the
 rest of the round. Dead targets can't be healed.
 
-Movement (3B.3 PR 3): `{ "kind": "move", "to": "cell" | "target", "maxCells": 3, "usesMovementBudget": true }`.
+Movement (3B.3 PR 3): `{ "kind": "move", "to": "cell" | "target", "maxCells": 3, "usesMovementBudget": true, "disengage": false }`.
 It moves with the tick's other moves, in lockstep (blocking and Speed tiebreaks as usual). `"cell"`
 goes to the planned cell (target kind `self`). `"target"` goes to the free cell next to the target's
 position at the start of the Movement phase, closest to the caster (ties: most in line with the
@@ -419,7 +419,8 @@ Defaults: `max` 12, `defence` 12, `kind` `"dodge"` (or `"block"`), `dodgeCost` 2
 else 0 / false. `steady` = rounds, this one included, in which it can't be Staggered. An ability may carry
 `"stamina": { "cost", "impact", "skipConditions" }`. `expect.stamina` checks stamina **after** the end-of-round recovery.
 Log lines: `t1 Ogre melee Rogue: dodged`, `… : blocked, 1 through`, `… : hit 9 (+4 winded)`, `t1 Hero stamina 2 to -4, staggered`
-(or `winded`), `t2 Hero winded: melee Ogre blocked`, `end Hero stamina +6 to 0`. `expect.hits` lists clean hits only.
+(or `winded`), `t2 Hero winded: melee Ogre blocked`, `end Hero stamina +6 to 0`. An ability with
+`{ "kind": "restore_stamina", "amount": { "bonus": 4 } }` (Hold Fast) logs `t1 Hero uses hold_fast (+4 stamina)`. `expect.hits` lists clean hits only.
 
 ### `config` (optional)
 

@@ -157,7 +157,11 @@ public sealed class BattlePresetCatalog
             combatants.Add(new PresetCombatant(
                 c.Name!.Trim(), side!, profile, x, y,
                 IsAiControlled: side == Enemy && (c.Ai ?? true),
-                StartHp: c.StartHp) { Hidden = c.Hidden ?? false });
+                StartHp: c.StartHp)
+            {
+                Hidden = c.Hidden ?? false,
+                Escape = byClass ? profiles.Abilities.Find(profiles.Classes.Find(c.Class!.Trim())!.Escape) : null,
+            });
         }
 
         if (combatants.All(c => c.Side != Party)) Fail("needs at least one party combatant");

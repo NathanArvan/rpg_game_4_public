@@ -37,6 +37,8 @@ export function forecastStamina(
       lostAttacks++; // Winded by then; the AP counts as rest
       continue;
     }
+    // Hold Fast gives stamina back as its tick starts.
+    left = Math.min(stamina.max, left + (ability?.stamina?.restores ?? 0));
     // A prepared reaction pays only if it fires, so it's not in the forecast.
     const cost = basicAttack ? rules.attackCost : ability && ability.activation !== 'prepared' ? ability.stamina?.cost ?? 0 : 0;
     left = Math.max(-rules.debtLimit, left - cost);
@@ -52,12 +54,13 @@ export function forecastLine(f: StaminaForecast): string {
   return `Stamina ${f.before === f.after ? f.before : `${f.before} → ${f.after}`}, then +${f.recovered} at the end of the round`;
 }
 
-/** What the plan costs you when it empties your stamina; null when it doesn't. */
+/** What the plan costs you when it empties your stamina, or queues attacks you're too tired for; null when neither. */
 export function forecastWarning(f: StaminaForecast, rules: StaminaRulesDto): string | null {
-  if (f.after > 0) return null;
+  const lost = f.lostAttacks === 1 ? "1 queued attack won't" : `${f.lostAttacks} queued attacks won't`;
+  if (f.after > 0) return f.lostAttacks > 0 ? `You're Winded at first: ${lost} happen` : null; // queued before a Hold Fast
   const winded = `You'll be Winded: no defence, +${rules.windedDamage} damage taken`;
   if (f.lostAttacks === 0) return winded;
-  return `${winded}. ${f.lostAttacks === 1 ? "1 queued attack won't" : `${f.lostAttacks} queued attacks won't`} happen`;
+  return `${winded}. ${lost} happen`;
 }
 
 /** Tooltip lines about a combatant's stamina values: "Stamina 7/12 · Defence 15 (block: −3 damage, ranged too) · …". */

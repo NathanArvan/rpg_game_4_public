@@ -325,7 +325,7 @@ export function makeAbilityUse(overrides: Partial<AbilityUseResult> = {}): Abili
   const abilityId = overrides.abilityId ?? 'power_strike';
   return {
     combatantId, combatantName: combatantId, abilityId, abilityName: abilityId, targetIds: [], wastedReason: null, feedText: '',
-    ...overrides,
+    staminaRestored: null, ...overrides,
   };
 }
 

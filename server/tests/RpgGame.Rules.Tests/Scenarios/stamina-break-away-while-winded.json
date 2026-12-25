@@ -1,0 +1,12 @@
+{
+  "description": "Break Away works while Winded: 4 cells out of two goblins' reach with no opportunity attack, before their swings land",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Rogue", "side": "party", "at": [5, 5], "hp": 14, "move": 5, "damage": "d4", "abilities": ["break_away"], "stamina": {"max": 12, "defence": 15, "now": -1}},
+    {"id": "Goblin 1", "side": "enemy", "at": [4, 6], "hp": 10, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Goblin 2", "side": "enemy", "at": [6, 6], "hp": 10, "damage": "d4", "stamina": {"max": 8, "defence": 12}}
+  ],
+  "plans": {"Rogue": ["ability break_away 5,1"], "Goblin 1": ["melee Rogue"], "Goblin 2": ["melee Rogue"]},
+  "dice": [],
+  "expect": {"hp": {"Rogue": 14}, "positions": {"Rogue": [5, 1]}, "stamina": {"Rogue": 5}, "events": ["t1 Rogue moves to 5,1 (break_away) (disengage)"]}
+}

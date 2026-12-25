@@ -99,13 +99,13 @@ public class AbilityTargetValues
 
 public class AbilityEffectValues
 {
-    /// <summary>"attack", "heal" or "move" (3B.3), "apply_condition" (3B.4), "modify_incoming" or "redirect" (prepared reactions, 3B.6).</summary>
+    /// <summary>"attack", "heal" or "move" (3B.3), "apply_condition" (3B.4), "modify_incoming" or "redirect" (prepared reactions, 3B.6), "hide" (3C.3), "restore_stamina" (stamina rules).</summary>
     public string Kind { get; set; } = "";
     /// <summary>Attack: "melee", "ranged" or "none" (always hits).</summary>
     public string? Roll { get; set; }
     public int AccuracyBonus { get; set; }
     public AbilityDamageValues? Damage { get; set; }
-    /// <summary>Heal: HP restored (die + bonus).</summary>
+    /// <summary>Heal: HP restored (die + bonus). Restore stamina: the stamina (bonus only).</summary>
     public AbilityAmountValues? Amount { get; set; }
     /// <summary>Heal: brings a downed or stable target back on their feet.</summary>
     public bool CanRevive { get; set; } = true;
@@ -115,6 +115,9 @@ public class AbilityEffectValues
     public int MaxCells { get; set; }
     /// <summary>Move: the cells come out of the round's movement budget (false: on top of it, like Dash).</summary>
     public bool UsesMovementBudget { get; set; } = true;
+    /// <summary>Move: provokes no opportunity attacks (Break Away). Left out of JSON when false.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Disengage { get; set; }
     /// <summary>Apply condition (3B.4): the full condition definition, copied in when the ability was loaded.</summary>
     public ConditionValues? Condition { get; set; }
     /// <summary>Apply condition: full rounds it lasts after the current one (0 = until the end of this round).</summary>
@@ -127,7 +130,7 @@ public class AbilityEffectValues
     public AbilityEffectValues Copy() => new()
     {
         Kind = Kind, Roll = Roll, AccuracyBonus = AccuracyBonus, Damage = Damage?.Copy(), Amount = Amount?.Copy(),
-        CanRevive = CanRevive, To = To, MaxCells = MaxCells, UsesMovementBudget = UsesMovementBudget,
+        CanRevive = CanRevive, To = To, MaxCells = MaxCells, UsesMovementBudget = UsesMovementBudget, Disengage = Disengage,
         Condition = Condition?.Copy(), Duration = Duration, RequiresHit = RequiresHit, Dodge = Dodge,
     };
 }

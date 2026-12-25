@@ -326,6 +326,9 @@ internal static class ResolutionFeedFormatter
             ? $"{combatantName} uses {abilityName} — {WastedReasonText(use.WastedReason)}"
             : use.Wasted
             ? $"{combatantName} can't use {abilityName} — {WastedReasonText(use.WastedReason)}"
+            // Hold Fast (SPRINT_STAMINA_PROTOTYPE E1).
+            : use.StaminaRestored is { } restored
+            ? $"{combatantName} uses {abilityName}{(restored > 0 ? $" and regains {restored} stamina" : "")} (can't be Staggered this round)"
             : targetNames.Count == 0
                 ? $"{combatantName} uses {abilityName}"
                 : $"{combatantName} uses {abilityName} on {string.Join(", ", targetNames)}";

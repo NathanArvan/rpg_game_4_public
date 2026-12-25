@@ -1024,6 +1024,22 @@ describe('playback timeline: fog of war (3C PR 2)', () => {
       expect(beats[at + 1].feed).toEqual(['b → g', 'g is Winded']);
     });
 
+    it('shows Hold Fast before anyone moves, and runs the blows down from there (PR 3)', () => {
+      const beats = buildTimeline(makePayload({ ticks: [tick(0, {
+        movements: [move('g', [[3, 3], [3, 4]])],
+        abilityUses: [makeAbilityUse({ combatantId: 'b', abilityId: 'hold_fast', abilityName: 'Hold Fast', staminaRestored: 4, feedText: 'b holds fast' })],
+        attacks: [
+          attack('g', 'b', false, 1, 9, { defended: 'blocked', staminaDamage: 1 }),
+          attack('o', 'b', false, 1, 8, { defended: 'blocked', staminaDamage: 1 }),
+        ],
+        stamina: [makeStaminaChange({ combatantId: 'b', before: -2, stamina: 0 })],
+      })] }));
+      expect(beats[0].feed).toContain('b holds fast');
+      expect(beats[0].floats).toEqual([{ combatantId: 'b', text: 'Hold Fast +4 stamina', kind: 'stamina' }]);
+      expect(beats.flatMap(b => b.stamina && 'b' in b.stamina ? [b.stamina['b']] : [])).toEqual([2, 1, 0]);
+      expect(beats.flatMap(b => b.floats ?? []).filter(f => f.text.startsWith('Hold Fast')).length).toBe(1);
+    });
+
     it('gives stamina back on the closing beat, under End of round', () => {
       const beats = buildTimeline(round({
         staminaRecovered: [{ combatantId: 'b', combatantName: 'b', amount: 4, stamina: 6, feedText: 'b recovers 4 stamina' }],

@@ -1,0 +1,11 @@
+{
+  "description": "Holding fast, a heavy blow can still Wind the Vanguard but not Stagger them, so their next action goes ahead",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Vanguard", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "abilities": ["hold_fast"], "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1, "now": 1}},
+    {"id": "Ogre", "side": "enemy", "at": [5, 6], "hp": 20, "damage": "d10", "stamina": {"max": 14, "defence": 11, "impact": 7}}
+  ],
+  "plans": {"Vanguard": ["ability hold_fast", "move 4,5"], "Ogre": ["melee Vanguard"]},
+  "dice": [16, 5],
+  "expect": {"hp": {"Vanguard": 19}, "positions": {"Vanguard": [4, 5]}, "events": ["t1 Vanguard stamina 1 to -1, winded"]}
+}

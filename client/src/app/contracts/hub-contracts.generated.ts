@@ -22,6 +22,7 @@ export interface AbilityStaminaDto {
   cost: number;
   isAttack: boolean;
   isEffort: boolean;
+  restores: number;
 }
 
 export interface AbilityChanneledDto {
@@ -75,6 +76,7 @@ export interface AbilityUseResult {
   targetIds: string[];
   wastedReason: string | null;
   feedText: string;
+  staminaRestored: number | null;
 }
 
 export interface ActionRejectedPayload {
