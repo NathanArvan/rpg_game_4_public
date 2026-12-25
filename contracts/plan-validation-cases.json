@@ -22,7 +22,9 @@
     "Call Out (3C PR 3): 'call_out' (1 AP, no target) is allowed only with 'callOutAllowed': true (a \"callout\" encounter).",
     "Trait hooks (SPRINT_H2_1 T6): optional 'apCosts' ({ wire type: AP }, e.g. { \"stabilize\": 1 }) override the combatant's basic",
     "action costs (Field Medic, Relentless). The server reads them from the profile; the client merges the planning row's",
-    "'apCosts' over the phase's."
+    "'apCosts' over the phase's.",
+    "Stamina rules (SPRINT_STAMINA_PROTOTYPE T8): 'staminaRules': true switches the mode on, which has no Defend. The client",
+    "knows from the phase's AP costs, which then don't list it."
   ],
   "grid": { "width": 20, "height": 20 },
   "defaults": { "maxAp": 4, "movementRange": 6, "start": [0, 0] },
@@ -267,6 +269,10 @@
     { "name": "Call Out is refused when allies share sight", "queue": ["call_out"],
       "expect": { "error": "Call Out isn't used in this encounter." } },
     { "name": "Call Out counts toward the AP budget", "callOutAllowed": true, "maxAp": 2,
-      "queue": ["defend", "call_out", "call_out"], "expect": { "error": "Not enough AP: this plan costs 3 AP but only 2 AP are available." } }
+      "queue": ["defend", "call_out", "call_out"], "expect": { "error": "Not enough AP: this plan costs 3 AP but only 2 AP are available." } },
+    { "name": "stamina rules: Defend is refused", "staminaRules": true, "queue": ["move 1,0", "defend"],
+      "expect": { "error": "Defend isn't used with stamina rules." } },
+    { "name": "stamina rules: an empty queue is a rest", "staminaRules": true, "queue": [], "expect": { "ap": 0, "cells": 0 } },
+    { "name": "stamina rules: attacks cost the same AP", "staminaRules": true, "queue": ["melee g", "melee g"], "expect": { "ap": 4, "cells": 0 } }
   ]
 }

@@ -228,6 +228,30 @@ Run the Rules, Api, integration and client suites in parallel; they don't depend
 
 ---
 
+## PR 1 as built (2026-12-25)
+
+All of T1–T9, in `RpgGame.Rules/Stamina.cs` and the resolver. T9 on the real engine, 1,000 seeded fights each, win %:
+
+| | All-out | Mix | One attack | Today's rules | Rounds (mix / today) |
+|---|---|---|---|---|---|
+| Vanguard v 2 | 69 | **89** | 70 | 53 | 8.3 / 5.0 |
+| Vanguard v 3 | 11 | **28** | 12 | 3 | 8.5 / 3.8 |
+| Reaver v 3 | 31 | **61** | 19 | 6 | 7.7 / 3.3 |
+| Rogue v 2 | 17 | **31** | 23 | 19 | 6.9 / 4.5 |
+
+It agrees with the model, so no retune. Battles run about 1.5–2.3 × as many rounds as today, over the playtest's 1.5 × limit: watch this first.
+
+Details the spec left open:
+
+- **An attack that turns out to be wasted** (target out of reach or already down) still costs its stamina, and its AP doesn't recover any.
+- **Parry and Intercept don't fire while Winded,** because a Winded combatant can't defend.
+- **A combatant that can't defend gets no Dodge bonuses either,** Parry included. Dodge penalties never lower a defence under 8.
+- **Everyone who was standing when the round started and still is recovers.** Someone healed back up mid-round has their half stamina and starts recovering next round.
+- `AttackOutcome.Hit` means a **clean hit**; a blocked attack has `Defended = Blocked` and may still carry `Damage`. Battle report hit % therefore counts clean hits, and blocked damage counts as damage.
+- The client learns that Defend is off from the phase's AP costs not listing it, as with Call Out. PR 2 has to leave it out there. Until PR 2, `EnemyAi` can still queue a Defend, which does nothing in this mode and recovers as rest.
+
+---
+
 ## Order of work
 
 1. **PR 1** `feat/stamina-rules`: engine and balance test. Nothing visible changes.

@@ -1,0 +1,11 @@
+{
+  "description": "Someone Staggered a round ago can be Winded but not Staggered: its next action, a move, still happens",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Hero", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "now": 1, "steady": 1}},
+    {"id": "Goblin", "side": "enemy", "at": [5, 6], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}}
+  ],
+  "plans": {"Goblin": ["melee Hero"], "Hero": ["stabilize Goblin", "disengage 5,2"]},
+  "dice": [16, 2],
+  "expect": {"hp": {"Hero": 22}, "positions": {"Hero": [5, 2]}, "events": ["t1 Hero stamina 1 to -1, winded", "t2 Hero moves to 5,2 (disengage)"]}
+}

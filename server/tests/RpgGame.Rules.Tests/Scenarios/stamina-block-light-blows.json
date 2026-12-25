@@ -1,0 +1,14 @@
+{
+  "description": "A block takes damage off and costs impact less poise; a roll under 8 misses for free; a clean hit ignores the block",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "G1", "side": "enemy", "at": [4, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "G2", "side": "enemy", "at": [5, 4], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "G3", "side": "enemy", "at": [6, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "G4", "side": "enemy", "at": [4, 4], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Vanguard", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1}}
+  ],
+  "plans": {"G1": ["melee Vanguard"], "G2": ["melee Vanguard"], "G3": ["melee Vanguard"], "G4": ["melee Vanguard"]},
+  "dice": [10, 4, 9, 2, 15, 3, 7],
+  "expect": {"hp": {"Vanguard": 20}, "hits": [{"tick": 1, "attacker": "G3"}], "events": ["t1 G1 melee Vanguard: blocked, 1 through", "t1 G2 melee Vanguard: blocked, 0 through", "t1 G3 melee Vanguard: hit 3", "t1 G4 melee Vanguard: miss", "t1 Vanguard stamina 12 to 9"]}
+}

@@ -1,0 +1,11 @@
+{
+  "description": "One stamina is enough to attack at full cost. Running out by yourself is Winded, not Staggered, and stops the next attack",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Hero", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "now": 1}},
+    {"id": "Dummy", "side": "enemy", "at": [5, 6], "hp": 24, "damage": "d6", "stamina": {"max": 8, "defence": 12, "impact": 0}}
+  ],
+  "plans": {"Hero": ["melee Dummy", "melee Dummy"]},
+  "dice": [12, 4],
+  "expect": {"hp": {"Dummy": 20}, "stamina": {"Hero": 4}, "events": ["t1 Hero stamina 1 to -2, winded", "t2 Hero winded: melee Dummy blocked", "end Hero stamina +6 to 4"]}
+}

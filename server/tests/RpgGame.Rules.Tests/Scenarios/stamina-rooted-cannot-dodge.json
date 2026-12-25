@@ -1,0 +1,13 @@
+{
+  "description": "A Rooted dodger is hit on 8 or more, without the Winded damage; a Rooted blocker still blocks",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "G1", "side": "enemy", "at": [4, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "G2", "side": "enemy", "at": [8, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Rogue", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "conditions": [{"id": "rooted"}], "stamina": {"max": 12, "defence": 15}},
+    {"id": "Vanguard", "side": "party", "at": [9, 5], "hp": 24, "damage": "d6", "conditions": [{"id": "rooted"}], "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1}}
+  ],
+  "plans": {"G1": ["melee Rogue"], "G2": ["melee Vanguard"]},
+  "dice": [8, 2, 8, 2],
+  "expect": {"events": ["t1 G1 melee Rogue: hit 2", "t1 G2 melee Vanguard: blocked, 0 through"]}
+}

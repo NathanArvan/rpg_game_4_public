@@ -33,6 +33,8 @@ interface SharedCase {
   affinities?: { name: string; movement: number; ap: number }[];
   /** A "callout" encounter (3C PR 3): the server lists `call_out` among the AP costs. */
   callOutAllowed?: boolean;
+  /** The stamina rules mode: the phase's AP costs don't list Defend. */
+  staminaRules?: boolean;
   /** Trait hooks (SPRINT_H2_1 T6): the combatant's own basic-action costs, merged over the phase's. */
   apCosts?: Record<string, number>;
   queue: string[];
@@ -115,6 +117,8 @@ describe('validatePlan: shared plan-validation cases', () => {
       const ley = compileLeyField((c.leyPoints ?? []).map(leyPointFromFile), grid);
       const power = (start && leyAt(ley, at(start))?.power) || 0;
       const channel = (f: 'movement' | 'ap') => (c.affinities ?? []).reduce((n, a) => n + a[f], 0) * power;
+      const { defend, ...withoutDefend } = DEFAULT_AP_COSTS;
+      const phaseCosts: Record<string, number> = c.staminaRules ? withoutDefend : { ...withoutDefend, defend };
       const result = validatePlan(c.queue.map(parse), {
         maxAp: Math.max(0, (c.maxAp ?? file.defaults.maxAp) + sum(x => x.ap) + channel('ap')),
         movementRange: Math.max(0, (c.movementRange ?? file.defaults.movementRange) + sum(x => x.movement) + channel('movement')),
@@ -129,7 +133,7 @@ describe('validatePlan: shared plan-validation cases', () => {
         terrain: c.terrain,
         terrainTypes,
         heights: parseHeights(c.heights),
-        costs: { ...DEFAULT_AP_COSTS, ...(c.callOutAllowed ? { call_out: 1 } : {}), ...(c.apCosts ?? {}) },
+        costs: { ...phaseCosts, ...(c.callOutAllowed ? { call_out: 1 } : {}), ...(c.apCosts ?? {}) },
       });
 
       if (c.expect.error !== undefined) {

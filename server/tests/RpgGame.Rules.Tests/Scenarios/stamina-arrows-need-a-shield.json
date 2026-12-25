@@ -1,0 +1,12 @@
+{
+  "description": "A shield blocks arrows; a weapon does not",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Archer", "side": "enemy", "at": [5, 1], "hp": 24, "damage": "d6", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Shield", "side": "party", "at": [2, 9], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1}},
+    {"id": "Sword", "side": "party", "at": [8, 9], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 2}}
+  ],
+  "plans": {"Archer": ["ranged Shield", "ranged Sword"]},
+  "dice": [10, 5, 10, 5],
+  "expect": {"events": ["t1 Archer ranged Shield: blocked, 2 through", "t2 Archer ranged Sword: hit 5"]}
+}

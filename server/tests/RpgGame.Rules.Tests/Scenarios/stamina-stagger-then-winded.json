@@ -1,0 +1,12 @@
+{
+  "description": "A blow that empties stamina Staggers: the next action is lost and hits do +4. Next round, still Winded, it cannot attack but rests",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Vanguard", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 0, "now": 2}},
+    {"id": "Ogre", "side": "enemy", "at": [5, 6], "hp": 30, "damage": "d10", "stamina": {"max": 14, "defence": 11, "impact": 3}}
+  ],
+  "rounds": [
+    {"plans": {"Vanguard": ["melee Ogre", "melee Ogre"], "Ogre": ["melee Vanguard", "melee Vanguard"]}, "dice": [5, 10, 5, 8, 5], "expect": {"hp": {"Vanguard": 13}, "stamina": {"Vanguard": 0, "Ogre": 10}, "events": ["t1 Vanguard melee Ogre: miss", "t1 Ogre melee Vanguard: blocked, 2 through", "t1 Vanguard stamina 2 to -4, staggered", "t2 Vanguard staggered: melee Ogre blocked", "t2 Ogre melee Vanguard: hit 9 (+4 winded)", "t2 Vanguard stamina -4 to -6", "end Vanguard stamina +6 to 0"]}},
+    {"plans": {"Vanguard": ["melee Ogre", "melee Ogre"]}, "dice": [], "expect": {"stamina": {"Vanguard": 10}, "events": ["t1 Vanguard winded: melee Ogre blocked", "t2 Vanguard winded: melee Ogre blocked", "end Vanguard stamina +10 to 10"]}}
+  ]
+}

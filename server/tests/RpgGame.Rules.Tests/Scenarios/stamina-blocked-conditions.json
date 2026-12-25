@@ -1,0 +1,13 @@
+{
+  "description": "An ability's condition lands through a block only if some damage did",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "G1", "side": "enemy", "at": [4, 5], "hp": 24, "damage": "d6", "abilities": ["hamstring"], "stamina": {"max": 8, "defence": 12}},
+    {"id": "G2", "side": "enemy", "at": [8, 5], "hp": 24, "damage": "d6", "abilities": ["hamstring"], "stamina": {"max": 8, "defence": 12}},
+    {"id": "V1", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1}},
+    {"id": "V2", "side": "party", "at": [9, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1}}
+  ],
+  "plans": {"G1": ["ability hamstring V1"], "G2": ["ability hamstring V2"]},
+  "dice": [10, 3, 10, 5],
+  "expect": {"hp": {"V1": 24, "V2": 22}, "conditions": {"V1": {}, "V2": {"slowed": 0}}}
+}

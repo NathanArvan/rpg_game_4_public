@@ -1,0 +1,11 @@
+{
+  "description": "Armour comes off a clean hit but never all of it",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Goblin", "side": "enemy", "at": [5, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Reaver", "side": "party", "at": [5, 6], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 11, "kind": "block", "blockValue": 2, "poise": 2, "armour": 3}}
+  ],
+  "plans": {"Goblin": ["melee Reaver"]},
+  "dice": [15, 2],
+  "expect": {"hp": {"Reaver": 23}, "stamina": {"Reaver": 12}, "events": ["t1 Goblin melee Reaver: hit 1"]}
+}

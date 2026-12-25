@@ -435,6 +435,7 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
     const fail = (error: string): PlanCheck => ({ error, ap, cells: walked.cells });
     if (queuedPrepared(before, facts.abilities)) return fail(PREPARED_NOT_LAST);
     if (action.type === 'call_out' && !callOutAllowed(costs)) return fail(CALL_OUT_NOT_ALLOWED);
+    if (action.type === 'defend' && costs['defend'] === undefined) return fail(DEFEND_NOT_USED);
 
     const ability = action.type === 'ability' ? facts.abilities.find(a => a.id === action.abilityId) : undefined;
     if (action.type === 'ability') {
@@ -479,6 +480,9 @@ export function validatePlan(queue: readonly PlannedActionEntry[], facts: PlanFa
 
 /** The server's message for a Call Out in an encounter that doesn't use them (3C PR 3, PlanValidator.CallOutNotAllowed). */
 export const CALL_OUT_NOT_ALLOWED = "Call Out isn't used in this encounter.";
+
+/** The server's message for a Defend with the stamina rules, whose AP costs don't list it (PlanValidator.DefendNotUsed). */
+export const DEFEND_NOT_USED = "Defend isn't used with stamina rules.";
 
 /** Allies Call Out in this encounter (3C PR 3): the server lists `call_out` among the round's AP costs only then. */
 export function callOutAllowed(costs: Readonly<Record<string, number>>): boolean {

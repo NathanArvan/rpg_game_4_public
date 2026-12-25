@@ -1,0 +1,11 @@
+{
+  "description": "A dodge costs 2 stamina however hard the blow, and avoids it entirely; both recover for the AP they held",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Ogre", "side": "enemy", "at": [5, 5], "hp": 24, "damage": "d10", "stamina": {"max": 14, "defence": 11, "impact": 3}},
+    {"id": "Rogue", "side": "party", "at": [5, 6], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15}}
+  ],
+  "plans": {"Ogre": ["melee Rogue"], "Rogue": []},
+  "dice": [14],
+  "expect": {"hp": {"Rogue": 24}, "hits": [], "stamina": {"Ogre": 14, "Rogue": 12}, "events": ["t1 Ogre melee Rogue: dodged", "t1 Ogre stamina 14 to 11", "t1 Rogue stamina 12 to 10", "end Ogre stamina +3 to 14", "end Rogue stamina +2 to 12"]}
+}

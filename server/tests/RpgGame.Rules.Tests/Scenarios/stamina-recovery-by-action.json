@@ -1,0 +1,14 @@
+{
+  "description": "Moving and attacking bring nothing back; holding AP or spending it on healing does",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Fighter", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 20, "defence": 12, "now": 1}},
+    {"id": "Runner", "side": "party", "at": [1, 1], "hp": 24, "damage": "d6", "stamina": {"max": 20, "defence": 12, "now": 1}},
+    {"id": "Sitter", "side": "party", "at": [1, 9], "hp": 24, "damage": "d6", "stamina": {"max": 20, "defence": 12, "now": 1}},
+    {"id": "Healer", "side": "party", "at": [9, 9], "hp": 24, "damage": "d6", "abilities": ["mend"], "stamina": {"max": 20, "defence": 12, "now": 1}},
+    {"id": "Dummy", "side": "enemy", "at": [5, 6], "hp": 24, "damage": "d6", "stamina": {"max": 8, "defence": 12}}
+  ],
+  "plans": {"Fighter": ["melee Dummy"], "Runner": ["move 1,3"], "Healer": ["ability mend Healer"]},
+  "dice": [3, 2],
+  "expect": {"stamina": {"Fighter": 4, "Runner": 9, "Sitter": 11, "Healer": 11}}
+}

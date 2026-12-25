@@ -1,0 +1,14 @@
+{
+  "description": "In this mode Shield Bash knocks out 5 stamina instead of Stunning, and costs 5 for its 3 AP",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Vanguard", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "abilities": ["shield_bash"], "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1}},
+    {"id": "Goblin", "side": "enemy", "at": [5, 6], "hp": 10, "damage": "d4", "stamina": {"max": 8, "defence": 12, "now": 4}}
+  ],
+  "abilities": [
+    {"id": "shield_bash", "name": "Shield Bash", "ap": 3, "cooldown": 3, "tags": ["melee"], "stamina": {"impact": 5, "skipConditions": ["stunned"]}, "target": {"kind": "combatant", "filter": "enemy", "range": 1}, "effects": [{"kind": "attack", "roll": "melee", "damage": {"die": "d4"}}, {"kind": "apply_condition", "condition": "stunned", "duration": 0}]}
+  ],
+  "plans": {"Vanguard": ["ability shield_bash Goblin"], "Goblin": ["stabilize Vanguard", "melee Vanguard"]},
+  "dice": [12, 2],
+  "expect": {"hp": {"Goblin": 8}, "conditions": {"Goblin": {}}, "events": ["t1 Vanguard stamina 12 to 7", "t1 Goblin stamina 4 to -1, staggered", "t2 Goblin staggered: melee Vanguard blocked"]}
+}

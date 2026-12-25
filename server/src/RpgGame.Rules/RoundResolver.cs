@@ -40,6 +40,7 @@ public static class RoundResolver
             // Combatants defeated in an earlier tick are skipped (CanAct), which voids
             // their remaining queued actions.
             // A combatant a condition stops from acting (Stunned) loses this tick's action (C8).
+            var staminaBefore = new Dictionary<string, int>(round.Stamina);
             ResolveBlocks(round, tick);
             ResolveAbilityActivations(round, tick);
             ResolveGuards(round, tick);
@@ -59,6 +60,7 @@ public static class RoundResolver
                 Hides = round.TickHides.ToList(),
                 Revealed = round.TickRevealed.ToList(),
                 SpotChecks = round.TickSpotChecks.ToList(),
+                Stamina = StaminaChanges(round, staminaBefore),
             });
         }
 
@@ -74,6 +76,7 @@ public static class RoundResolver
         var endOfRound = ResolveBleedout(round);
         var cooldowns = ResolveCooldowns(round);
         var (conditions, expired) = ResolveConditionCountdown(round);
+        var recovered = ResolveStaminaRecovery(round);
 
         var next = state with
         {
@@ -86,6 +89,8 @@ public static class RoundResolver
                 Cooldowns = cooldowns[c.Id],
                 Conditions = conditions[c.Id],
                 Hidden = round.Hidden.Contains(c.Id),
+                Stamina = round.Stamina.TryGetValue(c.Id, out var stamina) ? stamina : c.Stamina,
+                SteadyRounds = Math.Max(0, round.SteadyRounds.GetValueOrDefault(c.Id, c.SteadyRounds) - 1),
             }).ToList(),
         };
 
@@ -98,6 +103,7 @@ public static class RoundResolver
             ExpiredConditions = expired,
             PeriodicEffects = periodic,
             UnusedReactions = unused,
+            StaminaRecovered = recovered,
         };
     }
 
@@ -121,9 +127,15 @@ public static class RoundResolver
         foreach (var (combatantId, queue) in round.Plans)
         {
             if (!round.CanAct(combatantId) || ActionAt(queue, tick) is not { } action) continue;
-            if (ConditionMath.BlockingCondition(round.Conditions[combatantId], BlockKind.All) is not { } stun) continue;
+            var stopped = ConditionMath.BlockingCondition(round.Conditions[combatantId], BlockKind.All)?.Id
+                // Stamina rules (SPRINT_STAMINA_PROTOTYPE T5): a Staggered combatant loses its next action; a Winded one can't attack.
+                ?? (round.Staggered.Contains(combatantId) ? StaminaMath.StaggeredId
+                    : round.IsWinded(combatantId) && StaminaMath.IsAttack(action, round.Combatants[combatantId].Profile) ? StaminaMath.WindedId
+                    : null);
+            if (stopped is null) continue;
+            round.Staggered.Remove(combatantId);
             round.TickStunned.Add(combatantId);
-            round.TickBlocked.Add(new BlockedAction(combatantId, action, stun.Id));
+            round.TickBlocked.Add(new BlockedAction(combatantId, action, stopped));
         }
     }
 
@@ -268,7 +280,8 @@ public static class RoundResolver
     {
         foreach (var (combatantId, queue) in round.Plans)
         {
-            if (!round.Acts(combatantId) || ActionAt(queue, tick)?.Type != ActionType.Defend) continue;
+            if (round.Config.Stamina is not null // no Defend in the stamina mode (SPRINT_STAMINA_PROTOTYPE T8)
+                || !round.Acts(combatantId) || ActionAt(queue, tick)?.Type != ActionType.Defend) continue;
             round.TickConditions.Add(round.ApplyCondition(
                 combatantId, combatantId, round.Config.GuardedCondition, duration: 0, abilityId: null));
         }
@@ -571,6 +584,7 @@ public static class RoundResolver
             {
                 if (reactor.Id == mover.CombatantId
                     || round.IsOut(reactor.Id)
+                    || round.IsWinded(reactor.Id) // too tired to react (SPRINT_STAMINA_PROTOTYPE T5)
                     || Relations.Between(reactor, moverState) != Relation.Enemy
                     || !round.Positions.TryGetValue(reactor.Id, out var at))
                     continue;
@@ -587,6 +601,7 @@ public static class RoundResolver
                     && LineOfSight.Clear(round.State.Map, at, from)) // it must see the cell the mover leaves (M14)
                 {
                     round.PassiveUsedThisTick.Add(reactor.Id);
+                    round.SpendStamina(reactor.Id, round.Config.Stamina?.AttackCost ?? 0);
                     fired.Add((reactor.Id, mover.CombatantId, ReactionKind.Opportunity, null,
                         RollAttack(round, hpDeltas, reactor.Id, mover.CombatantId, ActionType.MeleeAttack,
                             AttackKind.Melee, DamageSpec.Weapon, accuracyBonus: 0, WastedReason.None, ability: null,
@@ -597,6 +612,7 @@ public static class RoundResolver
                     && MovementTriggerMet(round.State.Map, watch.Trigger!, at, from, to, reach))
                 {
                     round.Watching.Remove(reactor.Id); // fires once (X9)
+                    if (round.Config.Stamina is { } rules) round.SpendStamina(reactor.Id, StaminaMath.Cost(watch, rules));
                     var attacks = watch.Effects.OfType<AttackEffect>().ToList();
                     if (attacks.Count == 0)
                         fired.Add((reactor.Id, mover.CombatantId, ReactionKind.Prepared, watch, null));
@@ -614,6 +630,7 @@ public static class RoundResolver
             round.Hp[targetId] += delta;
         var fell = new HashSet<string>();
         ResolveFalls(round, fell);
+        round.SettleStamina();
 
         foreach (var (mover, _, _) in stepped)
             if (fell.Contains(mover.CombatantId))
@@ -678,6 +695,10 @@ public static class RoundResolver
             TraitDamage = a.TraitDamage,
             TraitDamageName = a.TraitDamageName,
             AmbushDamage = a.AmbushDamage,
+            Defended = a.Defended,
+            StaminaDamage = a.StaminaDamage,
+            WindedDamage = a.WindedDamage,
+            DamageAbsorbed = a.DamageAbsorbed,
         };
 
     /// <summary>
@@ -803,6 +824,12 @@ public static class RoundResolver
 
         /// <summary>Extra damage for attacking from hiding (SPRINT_H2_1 T8: Ambusher).</summary>
         public int AmbushDamage { get; init; }
+
+        // Stamina rules (SPRINT_STAMINA_PROTOTYPE T6, T7), as on AttackOutcome.
+        public DefenceResult Defended { get; init; }
+        public int StaminaDamage { get; init; }
+        public int WindedDamage { get; init; }
+        public int DamageAbsorbed { get; init; }
     }
 
     private sealed record PendingHeal(
@@ -916,6 +943,7 @@ public static class RoundResolver
                 items[i] = intent with { Ambush = true };
 
         ResolveAttackTriggers(round, items);
+        SpendOnActions(round, tick);
 
         var pending = new List<PendingAttack>();
         var heals = new List<PendingHeal>();
@@ -931,7 +959,8 @@ public static class RoundResolver
             var rolled = RollAttack(round, hpDeltas, a.AttackerId, a.TargetId, a.Type, a.Kind, a.Damage, a.AccuracyBonus,
                 a.Wasted, a.Ability, a.CellsMoved, reactionDodge: a.ReactionDodge) with { InterceptedFromId = a.InterceptedFromId };
             pending.Add(rolled);
-            if (a.Ability is not null && rolled.Hit)
+            // A blow that got through a block counts for the ability's conditions (SPRINT_STAMINA_PROTOTYPE T7).
+            if (a.Ability is not null && (rolled.Hit || rolled is { Defended: DefenceResult.Blocked, Damage: > 0 }))
                 (round.TickHits.TryGetValue(a.AttackerId, out var hits) ? hits : round.TickHits[a.AttackerId] = []).Add(a.TargetId);
         }
 
@@ -967,11 +996,13 @@ public static class RoundResolver
             round.OutAtStart.Remove(h.TargetId);
             round.DownedAtStart.Remove(h.TargetId);
             revivedThisTick.Add(h.TargetId);
+            if (round.StaminaProfileOf(h.TargetId) is { } tired) round.Stamina[h.TargetId] = tired.Max / 2;
         }
 
         // The 0-HP check runs once, after ALL damage is applied — enables mutual kills
         // (DESIGN_SPIKE Decision 2).
         ResolveFalls(round, fellThisTick);
+        round.SettleStamina();
 
         var attackOutcomes = pending.Select(a => ToOutcome(round, a, hpBefore, fellThisTick)).ToList();
 
@@ -1014,7 +1045,7 @@ public static class RoundResolver
     private static void ResolveAttackTriggers(RoundContext round, List<object> items)
     {
         if (round.Watching.Count == 0) return;
-        var watchers = round.State.Combatants.Where(c => round.Watching.ContainsKey(c.Id)).ToList();
+        var watchers = round.State.Combatants.Where(c => round.Watching.ContainsKey(c.Id) && !round.IsWinded(c.Id)).ToList();
 
         foreach (var watcher in watchers)
         {
@@ -1203,6 +1234,7 @@ public static class RoundResolver
         int amount = 0, moveBonus = 0, conditionDamage = 0, channelingDamage = 0, ambushDamage = 0;
         AttackRoll? roll = null;
         DamageShares traits = default;
+        StaminaResult stamina = default;
         if (wasted == WastedReason.None)
         {
             // Downed or Stable before this tick's attacks: any hit kills, with no damage roll.
@@ -1222,13 +1254,17 @@ public static class RoundResolver
             // From hiding (SPRINT_3C H6): +2 to hit, plus the attacker's ambush hooks (SPRINT_H2_1 T8: Ambusher).
             var attacker = round.Combatants[attackerId];
             bool ambush = round.HiddenFrom(targetId, attackerId);
+            var defence = finishing || kind == AttackKind.None ? null : DefenceOf(round, targetId, kind, ability);
             (hit, amount, isCrit, roll, moveBonus, conditionDamage, channelingDamage, traits, ambushDamage) = ComputeAttack(
                 attacker, round.Combatants[targetId], kind, damage, accuracyBonus, round.Dice,
                 mods, rollDamage: !finishing, cellsMoved, reactionDodge,
                 heightAccuracy: round.HeightAccuracy(attackerId, targetId), // where each stands now (M21 #6)
                 ambushAccuracy: ambush ? RulesConfig.AmbushAccuracy + attacker.Profile.AmbushAccuracyBonus : 0,
-                ambushDamage: ambush ? attacker.Profile.AmbushDamageBonus : 0);
-            if (hit && !finishing)
+                ambushDamage: ambush ? attacker.Profile.AmbushDamageBonus : 0,
+                defence: defence);
+            if (defence is not null)
+                (amount, stamina) = ResolveDefence(round, targetId, defence, roll!, hit, amount, StaminaMath.Impact(attacker.Profile, ability, defence.Rules), StaminaMath.IsSpell(ability));
+            if ((hit || amount > 0) && !finishing)
                 hpDeltas[targetId] = hpDeltas.GetValueOrDefault(targetId, 0) - amount;
         }
         return new PendingAttack(attackerId, targetId, type, wasted, hit, amount, isCrit, roll, finishing, ability?.Id, moveBonus, conditionDamage)
@@ -1237,6 +1273,10 @@ public static class RoundResolver
             TraitDamage = traits.Amount,
             TraitDamageName = traits.Name,
             AmbushDamage = ambushDamage,
+            Defended = stamina.Defended,
+            StaminaDamage = stamina.StaminaDamage,
+            WindedDamage = stamina.WindedDamage,
+            DamageAbsorbed = stamina.Absorbed,
         };
     }
 
@@ -1271,7 +1311,7 @@ public static class RoundResolver
     private static (bool Hit, int Damage, bool IsCrit, AttackRoll? Roll, int MoveBonus, int ConditionDamage, int ChannelingDamage, DamageShares Traits, int AmbushDamage) ComputeAttack(
         CombatantState attacker, CombatantState target, AttackKind kind, DamageSpec spec, int accuracyBonus,
         IDiceRoller dice, AttackConditions conditions, bool rollDamage = true, int cellsMoved = 0, int reactionDodge = 0,
-        int heightAccuracy = 0, int ambushAccuracy = 0, int ambushDamage = 0)
+        int heightAccuracy = 0, int ambushAccuracy = 0, int ambushDamage = 0, TargetDefence? defence = null)
     {
         AttackRoll? roll = null;
         if (kind != AttackKind.None)
@@ -1282,10 +1322,13 @@ public static class RoundResolver
             int channelingDodge = ConditionMath.DodgeBonus(conditions.TargetChanneling, kind);
             int traitAccuracy = ConditionMath.AccuracyBonus(conditions.AttackerTraits, kind);
             int traitDodge = ConditionMath.DodgeBonus(conditions.TargetTraits, kind);
+            // Someone who can't defend gets nothing from Dodge bonuses either (SPRINT_STAMINA_PROTOTYPE T6).
+            if (defence is { CanDefend: false }) conditionDodge = channelingDodge = traitDodge = reactionDodge = 0;
+            int dodgeBonus = conditionDodge + channelingDodge + traitDodge + reactionDodge;
             int accuracy = (kind == AttackKind.Melee ? attacker.Profile.MeleeAccuracy : attacker.Profile.RangedAccuracy)
                 + accuracyBonus + conditionAccuracy + channelingAccuracy + traitAccuracy + heightAccuracy + ambushAccuracy;
             roll = new AttackRoll(dice.RollD20(), accuracy,
-                target.Profile.Dodge + conditionDodge + channelingDodge + traitDodge + reactionDodge)
+                defence?.Against(dodgeBonus) ?? target.Profile.Dodge + dodgeBonus)
             {
                 TraitAccuracy = traitAccuracy,
                 TraitDodge = traitDodge,
@@ -1301,7 +1344,8 @@ public static class RoundResolver
                 HeightAccuracy = heightAccuracy,
                 AmbushAccuracy = ambushAccuracy,
             };
-            if (roll.Total < roll.TargetDodge)
+            // A blocked blow does damage too, so it carries on to the damage roll (Hit is worked out again at the end).
+            if (roll.Total < roll.TargetDodge && defence?.Blocks(roll) != true)
                 return (false, 0, false, roll, 0, 0, 0, default, 0);
         }
         if (!rollDamage)
@@ -1341,8 +1385,112 @@ public static class RoundResolver
             conditions.AttackerTraits.Where(c => ConditionMath.DamageDealtBonus([c], kind) != 0)
                 .Concat(conditions.TargetTraits.Where(c => c.Definition.Modifiers.DamageTaken is { } t && t.AppliesTo(conditions.SourceTags)))));
 
-        return (true, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage - traitDamage, channelingDamage, traits,
+        return (roll is null || roll.Total >= roll.TargetDodge, final, isCrit, roll, moveBonus, final - beforeConditions - channelingDamage - traitDamage, channelingDamage, traits,
             ambushModifier * spec.Multiplier);
+    }
+
+    // ----- Stamina rules mode (docs/roadmap/SPRINT_STAMINA_PROTOTYPE.md) -----
+
+    /// <summary>How a target meets one attack (T6).</summary>
+    private sealed record TargetDefence(StaminaRules Rules, StaminaProfile Profile, bool CanDefend, bool Winded)
+    {
+        /// <summary>The number a clean hit needs. Never under the base, whatever lowers it.</summary>
+        public int Against(int dodgeBonus) =>
+            CanDefend ? Math.Max(Rules.BaseDefence, Profile.Defence + dodgeBonus) : Rules.BaseDefence;
+
+        /// <summary>The defence stopped it: over the base, short of a clean hit.</summary>
+        public bool Defends(AttackRoll roll) => roll.Total >= Rules.BaseDefence && roll.Total < roll.TargetDodge;
+
+        public bool Blocks(AttackRoll roll) => Profile.Kind == DefenceKind.Block && Defends(roll);
+    }
+
+    private readonly record struct StaminaResult(DefenceResult Defended, int StaminaDamage, int WindedDamage, int Absorbed);
+
+    /// <summary>The target's defence against this attack, or null outside the stamina rules (its plain Dodge counts).</summary>
+    private static TargetDefence? DefenceOf(RoundContext round, string targetId, AttackKind kind, AbilityDefinition? ability)
+    {
+        if (round.StaminaProfileOf(targetId) is not { } profile) return null;
+        var conditions = round.Conditions[targetId];
+        bool winded = round.IsWinded(targetId);
+        bool works = profile.Kind == DefenceKind.Dodge
+            ? !ConditionMath.IsBlocked(conditions, BlockKind.Move) // a Rooted combatant can't get out of the way
+            : !StaminaMath.IsSpell(ability) && (kind == AttackKind.Melee || profile.BlocksRanged);
+        return new TargetDefence(round.Config.Stamina!, profile,
+            works && !winded && !ConditionMath.IsBlocked(conditions, BlockKind.All), winded);
+    }
+
+    /// <summary>What a rolled attack does to the target's stamina, and to its damage through armour, a block or being Winded (T7).</summary>
+    private static (int Damage, StaminaResult Result) ResolveDefence(
+        RoundContext round, string targetId, TargetDefence defence, AttackRoll roll, bool hit, int damage, int impact, bool spell)
+    {
+        var target = defence.Profile;
+        if (!hit && !defence.Defends(roll)) return (0, default); // missed by itself
+        if (!hit && target.Kind == DefenceKind.Dodge)
+        {
+            round.SpendStamina(targetId, target.DodgeCost);
+            return (0, new StaminaResult(DefenceResult.Dodged, target.DodgeCost, 0, 0));
+        }
+
+        int winded = hit && defence.Winded ? defence.Rules.WindedDamage : 0;
+        int raw = damage + winded;
+        int final = Math.Max(0, raw - (spell ? 0 : target.Armour) - (hit ? 0 : target.BlockValue));
+        // Armour never stops a clean hit completely; something that already took no damage (a ward) still takes none.
+        if (hit && raw > 0) final = Math.Max(1, final);
+        int lost = spell ? 0 : Math.Max(hit ? 0 : 1, impact - target.Poise);
+        round.SpendStamina(targetId, lost, struck: true);
+        return (final, new StaminaResult(hit ? DefenceResult.None : DefenceResult.Blocked, lost, winded, raw - final));
+    }
+
+    /// <summary>
+    /// Charges every action going ahead this tick (T3), and notes the AP that went on moving and attacking (T4). A swing at
+    /// nobody costs as much as one that lands.
+    /// </summary>
+    private static void SpendOnActions(RoundContext round, int tick)
+    {
+        if (round.Config.Stamina is not { } rules) return;
+        foreach (var (id, queue) in round.Plans)
+        {
+            if (!round.Acts(id) || ActionAt(queue, tick) is not { } action) continue;
+            if (action.Type == ActionType.Ability && !round.TickAbilities.ContainsKey(id)
+                && !round.TickWatching.Any(w => w.CombatantId == id)) continue; // refused
+            var profile = round.Combatants[id].Profile;
+            round.SpendStamina(id, StaminaMath.Cost(action, profile, rules));
+            if (StaminaMath.IsEffort(action, profile))
+                round.EffortAp[id] = round.EffortAp.GetValueOrDefault(id) + round.Config.ApCost(action, profile);
+        }
+    }
+
+    private static List<StaminaChange> StaminaChanges(RoundContext round, Dictionary<string, int> before)
+    {
+        var changes = round.State.Combatants
+            .Where(c => round.Stamina.TryGetValue(c.Id, out var now) && now != before[c.Id])
+            .Select(c => new StaminaChange(c.Id, before[c.Id], round.Stamina[c.Id],
+                Winded: before[c.Id] > 0 && round.IsWinded(c.Id) && !round.IsOut(c.Id),
+                Staggered: round.TickStaggered.Contains(c.Id) && !round.IsOut(c.Id)))
+            .ToList();
+        round.TickStaggered.Clear();
+        return changes;
+    }
+
+    /// <summary>
+    /// End of round (T4): everyone still on their feet since it started gets some stamina back, plus more for each AP they
+    /// didn't put into moving or attacking (unspent, spent on something else, or lost to being Winded or Staggered).
+    /// </summary>
+    private static List<StaminaRecovered> ResolveStaminaRecovery(RoundContext round)
+    {
+        var recovered = new List<StaminaRecovered>();
+        if (round.Config.Stamina is not { } rules) return recovered;
+        foreach (var c in round.State.Combatants)
+        {
+            if (!round.CanAct(c.Id) || round.StaminaProfileOf(c.Id) is not { } profile) continue;
+            int rested = Math.Max(0, round.MaxAp[c.Id] - round.EffortAp.GetValueOrDefault(c.Id));
+            int before = round.Stamina[c.Id];
+            int after = Math.Min(profile.Max, before + rules.Recovery + rules.RecoveryPerAp * rested);
+            if (after == before) continue;
+            round.Stamina[c.Id] = after;
+            recovered.Add(new StaminaRecovered(c.Id, after - before, after));
+        }
+        return recovered;
     }
 
     // ----- Phase 3: Effects -----
@@ -1358,7 +1506,7 @@ public static class RoundResolver
             var action = ActionAt(queue, tick);
             switch (action?.Type)
             {
-                case ActionType.Defend:
+                case ActionType.Defend when round.Config.Stamina is null:
                     // Its effect, Guarded, was applied at the start of the tick (ResolveGuards).
                     results.Add(new EffectOutcome(combatantId, EffectType.Defend));
                     break;
@@ -1414,6 +1562,8 @@ public static class RoundResolver
         var hits = round.TickHits.GetValueOrDefault(casterId);
         foreach (var effect in EffectsOf(ability, round.TickChanneled.Contains(casterId)).OfType<ApplyConditionEffect>())
         {
+            // In the stamina mode some abilities hit stamina instead (Shield Bash, SPRINT_STAMINA_PROTOTYPE T3).
+            if (round.Config.Stamina is not null && ability.Stamina?.Skips(effect.Condition.Id) == true) continue;
             foreach (var targetId in targets)
             {
                 // An attack an Intercept took (3B.6 PR 3): its condition follows it, with the range waived like the attack's.
@@ -1865,6 +2015,61 @@ public static class RoundResolver
         /// </summary>
         private HashSet<string> Acting { get; }
 
+        // ----- Stamina rules mode (SPRINT_STAMINA_PROTOTYPE); all empty with it off -----
+
+        /// <summary>Stamina now, for combatants under the stamina rules. Changes of a batch wait in the deltas until it settles.</summary>
+        public Dictionary<string, int> Stamina { get; } = [];
+
+        /// <summary>AP each combatant can spend this round, and how much of it went on moving and attacking (T4).</summary>
+        public Dictionary<string, int> MaxAp { get; }
+        public Dictionary<string, int> EffortAp { get; } = [];
+
+        /// <summary>Rounds left, this one included, during which a combatant can't be Staggered.</summary>
+        public Dictionary<string, int> SteadyRounds { get; } = [];
+
+        /// <summary>Staggered and yet to lose an action for it this round.</summary>
+        public HashSet<string> Staggered { get; } = [];
+
+        /// <summary>Staggered during the current tick, for its report.</summary>
+        public HashSet<string> TickStaggered { get; } = [];
+
+        private readonly Dictionary<string, int> _staminaSpent = [];
+        private readonly HashSet<string> _struck = [];
+
+        /// <summary>The combatant's stamina values when the mode is on, else null.</summary>
+        public StaminaProfile? StaminaProfileOf(string id) => Config.Stamina is null ? null : Combatants[id].Profile.Stamina;
+
+        /// <summary>Out of stamina (T5): can't attack, react or defend. Read before a batch settles, so a batch is simultaneous.</summary>
+        public bool IsWinded(string id) => Stamina.TryGetValue(id, out var left) && left <= 0;
+
+        /// <summary>Adds a stamina cost to the current batch.</summary>
+        /// <param name="struck">A blow took it, so running out this way Staggers.</param>
+        public void SpendStamina(string id, int amount, bool struck = false)
+        {
+            if (amount <= 0 || !Stamina.ContainsKey(id)) return;
+            _staminaSpent[id] = _staminaSpent.GetValueOrDefault(id) + amount;
+            if (struck) _struck.Add(id);
+        }
+
+        /// <summary>Applies the batch's costs at once, down to the debt limit, and Staggers whoever a blow ran out of stamina (T4, T5).</summary>
+        public void SettleStamina()
+        {
+            foreach (var (id, spent) in _staminaSpent)
+            {
+                int before = Stamina[id];
+                Stamina[id] = Math.Max(-Config.Stamina!.DebtLimit, before - spent);
+                if (before > 0 && Stamina[id] <= 0 && _struck.Contains(id) && !IsOut(id)
+                    && SteadyRounds.GetValueOrDefault(id) == 0)
+                {
+                    SteadyRounds[id] = 2; // the rest of this round and the next one
+                    Staggered.Add(id);
+                    TickStaggered.Add(id);
+                }
+            }
+            _staminaSpent.Clear();
+            _struck.Clear();
+        }
+
         public RoundContext(
             EncounterState state,
             IReadOnlyDictionary<string, IReadOnlyList<PlannedAction>> plans,
@@ -1887,6 +2092,13 @@ public static class RoundResolver
             var budget = state.Combatants.ToDictionary(c => c.Id,
                 c => Channeling.WithBudget(Conditions[c.Id], c.Profile, c.IsDefeated ? null : c.Position, state.Map));
             MovementRange = state.Combatants.ToDictionary(c => c.Id, c => ConditionMath.EffectiveMovementRange(c.Profile, budget[c.Id]));
+            MaxAp = state.Combatants.ToDictionary(c => c.Id, c => ConditionMath.EffectiveMaxAp(c.Profile, budget[c.Id]));
+            foreach (var c in state.Combatants)
+                if (config.Stamina is not null && c.Profile.Stamina is { } tiring)
+                {
+                    Stamina[c.Id] = Math.Min(c.Stamina ?? tiring.Max, tiring.Max);
+                    SteadyRounds[c.Id] = c.SteadyRounds;
+                }
             DownedAtStart = state.Combatants.Where(c => c.Status == CombatantStatus.Downed).Select(c => c.Id).ToHashSet();
             OutAtStart = state.Combatants
                 .Where(c => c.Status is CombatantStatus.Downed or CombatantStatus.Stable).Select(c => c.Id).ToHashSet();

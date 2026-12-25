@@ -167,6 +167,9 @@ public sealed record CombatProfile(
     /// <summary>Damage added to an attack this combatant makes from hiding (T8: Ambusher +2), reported as <see cref="AttackOutcome.AmbushDamage"/>.</summary>
     public int AmbushDamageBonus { get; init; }
 
+    /// <summary>Its values in the stamina rules mode (<see cref="RulesConfig.Stamina"/>), or null: it's outside those rules.</summary>
+    public StaminaProfile? Stamina { get; init; }
+
     private static readonly IReadOnlyDictionary<ActionType, int> EmptyApCosts = new Dictionary<ActionType, int>();
 
     /// <summary>The loadout's ability with this id, or null.</summary>
@@ -186,7 +189,8 @@ public sealed record CombatProfile(
         && ApCostOverrides.Count == other.ApCostOverrides.Count
         && ApCostOverrides.All(kv => other.ApCostOverrides.TryGetValue(kv.Key, out var c) && c == kv.Value)
         && ChannelingPowerBonus == other.ChannelingPowerBonus
-        && AmbushAccuracyBonus == other.AmbushAccuracyBonus && AmbushDamageBonus == other.AmbushDamageBonus;
+        && AmbushAccuracyBonus == other.AmbushAccuracyBonus && AmbushDamageBonus == other.AmbushDamageBonus
+        && Stamina == other.Stamina;
 
     public override int GetHashCode() =>
         HashCode.Combine(MaxHp, MovementRange, Speed, MeleeAccuracy, RangedAccuracy, Dodge, BaseDamage, HashCode.Combine(MaxAp, CanBeDowned, Abilities.Count));
@@ -241,6 +245,14 @@ public sealed record CombatantState(
     /// </summary>
     public bool Hidden { get; init; }
 
+    /// <summary>
+    /// Stamina now, in the stamina rules mode (<see cref="RulesConfig.Stamina"/>); null = full. Can be below 0 (debt).
+    /// </summary>
+    public int? Stamina { get; init; }
+
+    /// <summary>Rounds, this one included, during which it can't be Staggered again (SPRINT_STAMINA_PROTOTYPE T5).</summary>
+    public int SteadyRounds { get; init; }
+
     /// <summary>Whether this condition is on the combatant.</summary>
     public bool HasCondition(string conditionId) => Conditions.Any(c => c.Id == conditionId);
 
@@ -252,6 +264,7 @@ public sealed record CombatantState(
         && Equals(Profile, other.Profile) && Position == other.Position
         && Status == other.Status && BleedoutRoundsLeft == other.BleedoutRoundsLeft
         && Team == other.Team && Hidden == other.Hidden
+        && Stamina == other.Stamina && SteadyRounds == other.SteadyRounds
         && Cooldowns.Count == other.Cooldowns.Count
         && Cooldowns.All(kv => other.Cooldowns.TryGetValue(kv.Key, out var v) && v == kv.Value)
         && Conditions.SequenceEqual(other.Conditions);
