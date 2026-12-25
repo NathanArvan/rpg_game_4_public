@@ -42,6 +42,16 @@
       "effects": [ { "kind": "move", "to": "cell", "maxCells": 3, "usesMovementBudget": false } ]
     },
     {
+      "id": "hold_fast", "name": "Hold Fast", "ap": 2, "cooldown": 3, "tags": [], "stamina": { "cost": 0 },
+      "target": { "kind": "self", "filter": "ally", "range": 0 },
+      "effects": [ { "kind": "restore_stamina", "amount": { "bonus": 4 } } ]
+    },
+    {
+      "id": "break_away", "name": "Break Away", "ap": 2, "cooldown": 3, "tags": ["movement"], "stamina": { "cost": 0 },
+      "target": { "kind": "self", "filter": "ally", "range": 0 },
+      "effects": [ { "kind": "move", "to": "cell", "maxCells": 4, "usesMovementBudget": false, "disengage": true } ]
+    },
+    {
       "id": "firebolt", "name": "Firebolt", "ap": 3, "cooldown": 1, "tags": ["flame", "ranged", "spell"],
       "target": { "kind": "combatant", "filter": "enemy", "range": 8 },
       "effects": [ { "kind": "attack", "roll": "ranged", "damage": { "die": "d8", "bonus": 1 } } ]

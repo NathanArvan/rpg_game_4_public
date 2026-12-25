@@ -1,0 +1,21 @@
+{
+  // Stamina prototype PR 3 (SPRINT_STAMINA_PROTOTYPE E3): two duels against three, far enough apart that neither hero can
+  // help the other early. Played with the stamina rules it asks whether being caught once is survivable, and whether Bram
+  // (block, Hold Fast) and Wren (dodge, Break Away) feel different; without them it's the same fight on today's rules.
+  // Each trio starts 6 cells out on three sides (Grunts move 5), so it closes in over round 1. E2E: Bram is planned first.
+  "id": "outnumbered",
+  "name": "Outnumbered",
+  "description": "A Vanguard and a Rogue, cut off from each other, each with three goblins closing in. Best with the stamina rules: Hold Fast and Break Away are your ways out.",
+  "order": 24,
+  "grid": [32, 16],
+  "combatants": [
+    { "name": "Bram",     "side": "party", "class": "vanguard", "at": [7, 8] },
+    { "name": "Wren",     "side": "party", "class": "rogue",    "at": [24, 8] },
+    { "name": "Goblin 1", "side": "enemy", "profile": "grunt", "at": [1, 8] },
+    { "name": "Goblin 2", "side": "enemy", "profile": "grunt", "at": [7, 2] },
+    { "name": "Goblin 3", "side": "enemy", "profile": "grunt", "at": [7, 14] },
+    { "name": "Goblin 4", "side": "enemy", "profile": "grunt", "at": [30, 8] },
+    { "name": "Goblin 5", "side": "enemy", "profile": "grunt", "at": [24, 2] },
+    { "name": "Goblin 6", "side": "enemy", "profile": "grunt", "at": [24, 14] }
+  ]
+}

@@ -843,14 +843,23 @@ function pushExchange(
 /**
  * A tick's stamina (stamina rules, SPRINT_STAMINA_PROTOTYPE P6) on the beats it already has: an actor pays as its exchange
  * lands, each hit, block and dodge takes its share, and the last exchange that involves someone ends on the server's number
- * and says WINDED or STAGGERED over them. Anyone no exchange involved (a Dash) changes on the tick's last beat.
+ * and says WINDED or STAGGERED over them. Anyone no exchange involved (a Dash) changes on the tick's last beat. Stamina
+ * from Hold Fast (`restores`, by combatant) comes first, on `restoreBeat`, and the rest runs down from there.
  */
-function addStaminaCues(changes: readonly StaminaChangeDto[], exchanges: readonly Exchange[], lastBeat: PlaybackBeat): void {
+function addStaminaCues(
+  changes: readonly StaminaChangeDto[], exchanges: readonly Exchange[], lastBeat: PlaybackBeat,
+  restores: ReadonlyMap<string, number>, restoreBeat: PlaybackBeat | null,
+): void {
   for (const c of changes) {
     const lossIn = (ex: Exchange) => (ex.staminaLoss ?? []).filter(l => l.target === c.combatantId).reduce((n, l) => n + l.amount, 0);
     const involved = exchanges.filter(ex => ex.played && (ex.actor === c.combatantId || lossIn(ex) > 0));
-    let cost = Math.max(0, c.before - c.stamina - involved.reduce((n, ex) => n + lossIn(ex), 0));
-    let running = c.before;
+    const start = c.before + (restores.get(c.combatantId) ?? 0);
+    if (restoreBeat && restores.has(c.combatantId)) {
+      restoreBeat.stamina = { ...restoreBeat.stamina, [c.combatantId]: start };
+      if (start === c.stamina) continue; // nothing else changed it
+    }
+    let cost = Math.max(0, start - c.stamina - involved.reduce((n, ex) => n + lossIn(ex), 0));
+    let running = start;
     for (const ex of involved.slice(0, -1)) {
       running -= lossIn(ex);
       if (ex.actor === c.combatantId) { running -= cost; cost = 0; }
@@ -964,6 +973,20 @@ export function buildTimeline(
     const steps = Math.max(0, ...tick.movements.map(m => m.stopReason === 'fell' ? fallStep(m) : lastStep(m)),
       ...reactions.map(r => r.step), ...sightings.flatMap(x => x.steps));
     sight?.startTick(tick);
+    // Stamina given back as the tick starts (Hold Fast, stamina rules): its own beat, before anyone moves or strikes.
+    const restoring = uses.filter(u => u.staminaRestored != null);
+    let restoreBeat: PlaybackBeat | null = null;
+    if (restoring.length > 0) {
+      pendingFeed.push(...restoring.map(u => u.feedText));
+      restoreBeat = {
+        tick: t, phase: 'attacks', durationMs: timing.impactMs, feed: takeFeed(),
+        auras: restoring.map(u => ({ combatantId: u.combatantId, kind: 'buff' as const })),
+        floats: restoring.map(u => ({
+          combatantId: u.combatantId, text: u.staminaRestored ? `${u.abilityName} +${u.staminaRestored} stamina` : u.abilityName, kind: 'stamina' as const,
+        })),
+      };
+      beats.push(restoreBeat);
+    }
     // An ability that moves its user (Dash, Charge) shows its name as the move starts.
     const movedByAbility = new Set(tick.movements.filter(m => m.abilityId && m.path.length > 1).map(m => m.combatantId));
 
@@ -1037,7 +1060,7 @@ export function buildTimeline(
 
     // Abilities with nothing else to show them (no attacks, heals, conditions or Hide, and their user didn't move): the
     // name floats over the user.
-    const quietUses = uses.filter(u => !u.wastedReason && !movedByAbility.has(u.combatantId)
+    const quietUses = uses.filter(u => !u.wastedReason && u.staminaRestored == null && !movedByAbility.has(u.combatantId)
       && !tick.attacks.some(a => a.attackerId === u.combatantId && a.abilityId === u.abilityId)
       && !heals.some(h => h.healerId === u.combatantId && h.abilityId === u.abilityId)
       && !tickConditions.some(c => c.sourceId === u.combatantId && c.abilityId === u.abilityId)
@@ -1117,7 +1140,10 @@ export function buildTimeline(
     if (beats.length === beatsBefore)
       beats.push({ tick: t, phase: 'idle', durationMs: timing.idleMs, feed: takeFeed() });
 
-    if (tick.stamina?.length) addStaminaCues(tick.stamina, played, beats[beats.length - 1]);
+    if (tick.stamina?.length) {
+      const restores = new Map(restoring.map(u => [u.combatantId, u.staminaRestored ?? 0]));
+      addStaminaCues(tick.stamina, played, beats[beats.length - 1], restores, restoreBeat);
+    }
 
     // Fog (3C PR 2): who is in sight after the movement, from the tick's first beat after it (else its last).
     const afterMovement = beats[Math.min(beatsBefore + movementBeats, beats.length - 1)];

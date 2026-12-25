@@ -231,6 +231,10 @@ public class AbilityCatalogTests : IDisposable
     // Hide (3C PR 4).
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "ally", "range": 1 }, "effects": [ { "kind": "hide" } ] }""", "a \"hide\" effect needs a \"self\" target kind")]
     [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "self" }, "effects": [ { "kind": "hide" } ], "channeled": { "minPower": 1, "effects": [ { "kind": "hide" } ] } }""", "can't be channeled")]
+    // Restore stamina (stamina prototype PR 3).
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "combatant", "filter": "ally", "range": 1 }, "effects": [ { "kind": "restore_stamina", "amount": { "bonus": 4 } } ] }""", "needs an active ability with a \"self\" target kind")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "self" }, "effects": [ { "kind": "restore_stamina", "amount": { "die": "d4", "bonus": 1 } } ] }""", "'bonus' of at least 1 and no 'die'")]
+    [InlineData("""{ "id": "x", "name": "X", "ap": 1, "target": { "kind": "self" }, "effects": [ { "kind": "restore_stamina" } ] }""", "'bonus' of at least 1 and no 'die'")]
     public void BrokenAbility_FailsWithTheFileAndAbility(string ability, string expected)
     {
         var path = Write("abilities.json", $$"""{ "abilities": [ {{ability}} ] }""");

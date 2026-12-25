@@ -42,7 +42,8 @@ internal static class StaminaMode
             Description = description,
             AppliesConditions = dto.AppliesConditions?.Where(c => ability.Stamina?.Skips(c.Condition.Id) != true).ToList(),
             Stamina = new AbilityStaminaDto(StaminaMath.Cost(ability, rules),
-                StaminaMath.IsWeaponAbility(ability), StaminaMath.IsWeaponAbility(ability) || ability.Move is not null),
+                StaminaMath.IsWeaponAbility(ability), StaminaMath.IsWeaponAbility(ability) || ability.Move is not null,
+                ability.Effects.OfType<RestoreStaminaEffect>().FirstOrDefault()?.Amount ?? 0),
         };
     }
 }

@@ -90,8 +90,11 @@ internal static class PlaybackEstimate
         foreach (var wasted in exchanges)
             ms += Exchange(timing, wasted);
 
+        // Stamina restored (Hold Fast) shows before the tick's movement, one beat for everyone who did.
+        if (uses.Any(u => u.StaminaRestored is not null)) ms += timing.ImpactMs;
+
         // An ability with nothing else to show it (a condition-less, move-less one): its name floats over the user.
-        if (uses.Any(u => u.WastedReason is null && !movedByAbility.Contains(u.CombatantId)
+        if (uses.Any(u => u.WastedReason is null && u.StaminaRestored is null && !movedByAbility.Contains(u.CombatantId)
                 && !tick.Attacks.Any(a => a.AttackerId == u.CombatantId && a.AbilityId == u.AbilityId)
                 && !heals.Any(h => h.HealerId == u.CombatantId && h.AbilityId == u.AbilityId)
                 && !conditions.Any(c => c.SourceId == u.CombatantId && c.AbilityId == u.AbilityId)

@@ -1,3 +1,4 @@
+using RpgGame.Api.Contracts.Hub;
 using RpgGame.Api.Services;
 using RpgGame.Rules;
 
@@ -45,6 +46,37 @@ public class StaminaModeTests
         var stamina = CombatantDtos.Abilities(new() { Abilities = [values] }, StaminaMode.Config(true))[0];
         Assert.Equal((5, true, true), (stamina.Stamina!.Cost, stamina.Stamina.IsAttack, stamina.Stamina.IsEffort));
         Assert.Empty(stamina.AppliesConditions!);
+    }
+
+    [Fact]
+    public void Escapes_GoToClassBuiltCombatants_OnlyInTheMode()
+    {
+        var preset = QuickBattle.BattlePresetCatalog.FromAppDirectory(TestProfiles.Catalog).Find("outnumbered")!;
+        List<string> Loadout(string name, bool on) =>
+            preset.Combatants.Single(c => c.Name == name).ProfileFor(on).Abilities!.Select(a => a.Id).ToList();
+
+        Assert.Equal(["shield_bash", "intercept"], Loadout("Bram", false));
+        Assert.Equal(["shield_bash", "intercept", "hold_fast"], Loadout("Bram", true));
+        Assert.Equal(["hide", "envenom", "break_away"], Loadout("Wren", true));
+        Assert.All(preset.Combatants.Where(c => c.Side == "enemy"), c => Assert.Null(c.Escape));
+        Assert.All(TestProfiles.Catalog.Classes.All, c => Assert.Equal(c.Id == "vanguard" ? "hold_fast" : "break_away", c.Escape));
+    }
+
+    [Fact]
+    public void Escapes_CostNoStamina_AndSayWhatTheyGive()
+    {
+        AbilityStaminaDto Dto(string id) =>
+            CombatantDtos.Abilities(new() { Abilities = [TestProfiles.Catalog.Abilities.Find(id)!] }, StaminaMode.Config(true))[0].Stamina!;
+        Assert.Equal(new AbilityStaminaDto(0, IsAttack: false, IsEffort: false, Restores: 4), Dto("hold_fast"));
+        Assert.Equal(new AbilityStaminaDto(0, IsAttack: false, IsEffort: true), Dto("break_away"));
+
+        var move = Abilities.AbilityMapping.ToRules(TestProfiles.Catalog.Abilities.Find("break_away")!.Copy()).Move!;
+        Assert.Equal((4, false, true), (move.MaxCells, move.UsesMovementBudget, move.Disengage));
+
+        string Feed(int restored) =>
+            ResolutionFeedFormatter.AbilityUse(new AbilityUse("b", "hold_fast", []) { StaminaRestored = restored }, "Bram", "Hold Fast", []);
+        Assert.Equal("Bram uses Hold Fast and regains 4 stamina (can't be Staggered this round)", Feed(4));
+        Assert.Equal("Bram uses Hold Fast (can't be Staggered this round)", Feed(0));
     }
 
     [Fact]

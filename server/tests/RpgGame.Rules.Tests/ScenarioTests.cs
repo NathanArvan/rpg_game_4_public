@@ -442,6 +442,7 @@ public partial class ScenarioTests
             "modify_incoming" => new ModifyIncomingEffect(e.Dodge ?? 0),
             "redirect" => new RedirectEffect(),
             "hide" => new HideEffect(),
+            "restore_stamina" => new RestoreStaminaEffect(e.Amount?.Bonus ?? 0),
             _ => throw new InvalidDataException($"{where}: unknown effect kind '{e.Kind}'"),
         }).ToList();
 
@@ -674,7 +675,7 @@ public partial class ScenarioTests
             foreach (var u in t.AbilityUses)
             {
                 var targets = u.TargetIds.Count > 0 ? $" on {string.Join(",", u.TargetIds)}" : "";
-                log.Add($"{at} {u.CombatantId} uses {u.AbilityId}{targets}{(u.Wasted ? $" ({Snake(u.WastedReason)})" : "")}");
+                log.Add($"{at} {u.CombatantId} uses {u.AbilityId}{targets}{(u.Wasted ? $" ({Snake(u.WastedReason)})" : "")}{(u.StaminaRestored is { } r ? $" (+{r} stamina)" : "")}");
             }
             foreach (var w in t.Watching)
                 log.Add($"{at} {w.CombatantId} prepares {w.AbilityId}");

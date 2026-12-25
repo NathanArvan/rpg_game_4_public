@@ -47,4 +47,20 @@ public sealed record PresetCombatant(
 {
     /// <summary>Starts the battle Hidden from its enemies (3C.3, SPRINT_3C H2): the preset's <c>"hidden": true</c>.</summary>
     public bool Hidden { get; init; }
+
+    /// <summary>
+    /// Its class's escape (SPRINT_STAMINA_PROTOTYPE E1, E2), added to the loadout only when the battle uses the stamina rules;
+    /// null for one built from a profile.
+    /// </summary>
+    public AbilityValues? Escape { get; init; }
+
+    /// <summary>A fresh copy of the profile for one battle: stamina values and the escape only with the stamina rules.</summary>
+    public CombatProfileValues ProfileFor(bool staminaRules)
+    {
+        if (!staminaRules) return Profile.WithoutStamina();
+        var profile = Profile.Copy();
+        if (Escape is not null && profile.Abilities?.Any(a => a.Id == Escape.Id) != true)
+            profile.Abilities = [.. profile.Abilities ?? [], Escape.Copy()];
+        return profile;
+    }
 }

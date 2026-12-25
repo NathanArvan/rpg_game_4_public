@@ -732,6 +732,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
 
                                                     b4.Property<bool>("CanRevive");
 
+                                                    b4.Property<bool>("Disengage");
+
                                                     b4.Property<int>("Dodge");
 
                                                     b4.Property<int>("Duration");
@@ -1042,6 +1044,8 @@ namespace RpgGame.Infrastructure.Data.Migrations
                                             b3.Property<int>("AccuracyBonus");
 
                                             b3.Property<bool>("CanRevive");
+
+                                            b3.Property<bool>("Disengage");
 
                                             b3.Property<int>("Dodge");
 

@@ -167,5 +167,8 @@ describe('formatFeedLine conditions (3B.4)', () => {
     expect(styled('Goblin 1 is Winded')).toContain('[condition]Winded');
     expect(styled('Goblin 1 is Staggered and loses their next action this round')).toContain('[condition]Staggered');
     expect(styled('Zara Forge recovers 6 stamina')).toContain('[save]recovers 6 stamina');
+    expect(styled("Kestrel uses Hold Fast and regains 4 stamina (can't be Staggered this round)"))
+      .toEqual(['[party]Kestrel', ' uses ', '[ability]Hold Fast', ' and ', '[save]regains 4 stamina', " (can't be Staggered this round)"]);
+    expect(styled("Kestrel uses Hold Fast (can't be Staggered this round)")).toContain('[ability]Hold Fast');
   });
 });

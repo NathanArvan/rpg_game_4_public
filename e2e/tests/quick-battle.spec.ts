@@ -718,3 +718,30 @@ test('Stamina rules: the checkbox, the forecast, and stamina spent after a round
   const bram = page.locator('app-encounter-tracker tr', { hasText: 'Bram' }).getByTestId('tracker-stamina');
   await expect(bram).toHaveAttribute('title', /^Stamina -?\d\/12/); // under 10: at most 6 + 2
 });
+
+test('Outnumbered: Hold Fast and Break Away with the stamina rules (stamina prototype PR 3)', async ({ browser }) => {
+  const page = await newActor(browser);
+  await page.getByTestId('stamina-rules').check();
+  await startQuickBattle(page, 'Outnumbered');
+  await fitMap(page);
+
+  // Bram (7,8), a Vanguard, holds fast; Wren (24,8), a Rogue, breaks away.
+  const bar = page.locator('.action-bar');
+  await expect(bar).toContainText('Planning for Bram');
+  await expect(bar.locator('[data-ability=break_away]')).toHaveCount(0);
+  await bar.locator('[data-ability=hold_fast]').click();
+  await bar.getByRole('button', { name: 'Use Hold Fast' }).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Hold Fast');
+
+  await tokenAt(page, 24, 8).click();
+  await expect(bar).toContainText('Planning for Wren');
+  await expect(bar.locator('[data-ability=hold_fast]')).toHaveCount(0);
+  await bar.locator('[data-ability=break_away]').click();
+  await cell(page, 21, 8).click();
+  await expect(page.locator('.planned-action-display')).toContainText('Break Away to (21, 8)');
+
+  await page.getByRole('button', { name: /Lock In All/ }).click();
+  await expectPlanningRound(page, 2);
+  await expect(feedEntries(page).filter({ hasText: "Bram uses Hold Fast (can't be Staggered this round)" })).toHaveCount(1); // already full
+  await expect(feedEntries(page).filter({ hasText: 'Wren moves to (21, 8) with Break Away' })).toHaveCount(1);
+});

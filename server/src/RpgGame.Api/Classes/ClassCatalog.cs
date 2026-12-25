@@ -45,6 +45,11 @@ public sealed record ClassDefinition(
     /// <summary>Stamina values at every level, for battles with the stamina rules (SPRINT_STAMINA_PROTOTYPE T2); null = none.</summary>
     public Domain.Entities.StaminaValues? Stamina { get; init; }
 
+    /// <summary>
+    /// The ability id it gets on top of its loadout in battles with the stamina rules (SPRINT_STAMINA_PROTOTYPE E1, E2); null = none.
+    /// </summary>
+    public string? Escape { get; init; }
+
     public ClassLevel Level(int level) => Levels[level];
 }
 
@@ -139,6 +144,7 @@ public sealed class ClassCatalog
             if (Abilities.Find(id) is null) Fail($"'abilities': unknown ability '{id}'");
             if (Abilities.BaseOf(id) is { } b) Fail($"'abilities': '{id}' upgrades '{b}', so it can't be a level-1 ability");
         }
+        if (c.Escape is { } escape && Abilities.Find(escape) is null) Fail($"'escape': unknown ability '{escape}'");
         foreach (var id in c.Traits)
             if (Traits.Find(id) is null) Fail($"'traits': unknown trait '{id}'");
         foreach (var id in c.LeyAffinities)
@@ -278,7 +284,7 @@ public sealed class ClassCatalog
         return new ClassDefinition(
             c.Id!.Trim(), c.Name!.Trim(), c.Role!.Trim(), c.Description?.Trim() ?? "", primary!,
             baseValues, damage!, perLevel, abilities, traits, affinities, weapons, armour, levels,
-            Ids(c.WorldTraits, "'worldTraits'", Fail)) { Stamina = c.Stamina?.ToValues(Fail) };
+            Ids(c.WorldTraits, "'worldTraits'", Fail)) { Stamina = c.Stamina?.ToValues(Fail), Escape = c.Escape?.Trim() };
     }
 
     private static ClassLevel ValidateLevel(int n, LevelDto l, Func<string, string> fail)
@@ -352,6 +358,7 @@ public sealed class ClassCatalog
         public ProficienciesDto? Proficiencies { get; set; }
         public Dictionary<string, LevelDto?>? Levels { get; set; }
         public StaminaFile? Stamina { get; set; }
+        public string? Escape { get; set; }
     }
 
     private sealed class ProficienciesDto

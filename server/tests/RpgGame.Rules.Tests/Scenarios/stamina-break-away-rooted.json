@@ -1,0 +1,11 @@
+{
+  "description": "Rooted stops Break Away: the Rogue stays where they are and gets hit",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Rogue", "side": "party", "at": [5, 5], "hp": 14, "damage": "d4", "abilities": ["break_away"], "conditions": [{"id": "rooted", "roundsLeft": 1}], "stamina": {"max": 12, "defence": 15}},
+    {"id": "Goblin", "side": "enemy", "at": [5, 6], "hp": 10, "damage": "d4", "stamina": {"max": 8, "defence": 12}}
+  ],
+  "plans": {"Rogue": ["ability break_away 5,1"], "Goblin": ["melee Rogue"]},
+  "dice": [12, 3],
+  "expect": {"hp": {"Rogue": 11}, "positions": {"Rogue": [5, 5]}}
+}

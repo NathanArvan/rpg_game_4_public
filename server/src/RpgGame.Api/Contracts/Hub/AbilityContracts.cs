@@ -30,7 +30,8 @@ public record AbilityDto(
 /// <param name="Cost">Stamina it costs; a prepared reaction pays only if it fires.</param>
 /// <param name="IsAttack">A weapon attack: a Winded combatant can't use it.</param>
 /// <param name="IsEffort">Attacking or moving: the AP it costs brings no stamina back.</param>
-public record AbilityStaminaDto(int Cost, bool IsAttack, bool IsEffort);
+/// <param name="Restores">Stamina it gives its user at the start of its tick (Hold Fast); 0 for most.</param>
+public record AbilityStaminaDto(int Cost, bool IsAttack, bool IsEffort, int Restores = 0);
 
 /// <summary>An ability's channeled effects (3M.5, SPRINT_3M M18).</summary>
 /// <param name="MinPower">The power for the ability its user must be Channeling (an aspect it's tagged with counts one higher).</param>
@@ -107,6 +108,7 @@ public record AbilityTargetingDto(
 /// ability that found nobody ("no_targets", which still starts the cooldown). For an "auto"
 /// ability, <see cref="TargetIds"/> are the targets it found.
 /// </summary>
+/// <param name="StaminaRestored">Stamina it gave its user back at the start of the tick (Hold Fast); null for an ability that gives none.</param>
 public record AbilityUseResult(
     string CombatantId,
     string CombatantName,
@@ -114,4 +116,5 @@ public record AbilityUseResult(
     string AbilityName,
     IReadOnlyList<string> TargetIds,
     string? WastedReason,
-    string FeedText);
+    string FeedText,
+    int? StaminaRestored = null);

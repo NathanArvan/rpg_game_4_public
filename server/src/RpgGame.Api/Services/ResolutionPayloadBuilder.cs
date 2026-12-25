@@ -142,7 +142,8 @@ internal sealed class ResolutionPayloadBuilder(
             return new AbilityUseResult(
                 u.CombatantId, name, u.AbilityId, abilityName, known,
                 RulesWireMapping.ToWire(u.WastedReason),
-                ResolutionFeedFormatter.AbilityUse(u, name, abilityName, targetNames));
+                ResolutionFeedFormatter.AbilityUse(u, name, abilityName, targetNames),
+                u.StaminaRestored);
         }).ToList();
 
         var heals = tick.Heals.Select(h => ToHeal(h, attackMoment, view)).OfType<HealResult>().ToList();

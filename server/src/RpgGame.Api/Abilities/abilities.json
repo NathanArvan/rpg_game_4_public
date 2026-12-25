@@ -27,12 +27,13 @@
   //               "weapon" rolls the caster's own damage die. One hit roll per target.
   //               bonusIfMoved (optional): extra damage if the ability's move covered minCells+ cells (cells walked,
   //               not movement points)
-  //               { "kind": "move", "to": "cell" | "target", "maxCells": 3, "usesMovementBudget": true }
+  //               { "kind": "move", "to": "cell" | "target", "maxCells": 3, "usesMovementBudget": true, "disengage": false }
   //               resolved with the tick's other moves. "cell": a planned cell (needs a "self"
   //               target). "target": the free cell next to the target closest to the caster (needs
   //               a "combatant" target). maxCells is movement points since 3M PR 5 (a step costs the terrain of the
   //               cell stepped into: floor 1, rough ground / water / thicket 2), not cells; the name is kept.
   //               usesMovementBudget false: on top of the round's movement
+  //               disengage true: the move provokes no opportunity attacks (Brace and Overwatch still react)
   //               { "kind": "heal", "amount": { "die": "d6", "bonus": 2 }, "canRevive": true }
   //               resolved with the attacks and netted with the tick's damage, capped at max HP.
   //               canRevive (default true): brings a downed or stable ally back on their feet
@@ -43,6 +44,8 @@
   //               the same ability's attack hit get it (default: true if the ability attacks)
   //               { "kind": "hide" }  (3C.3) "self" abilities only: in the Effects phase the caster becomes Hidden from
   //               its enemies unless a standing enemy sees it then (wasted, "seen")
+  //               { "kind": "restore_stamina", "amount": { "bonus": 4 } }  (stamina rules only) "self" abilities: at the
+  //               start of its tick the caster gets stamina back, and can't be Staggered for the rest of the round
   //   channeled   optional (3M.5, SPRINT_3M M18): { "minPower": 3, "aspect": "flame", "effects": [ … ] }. When the
   //               ability resolves and its user stands on a ley cell (is Channeling) with a power for it of at least
   //               minPower (an aspect it's tagged with counts one higher, max 4), and the cell has "aspect" if given,
@@ -570,6 +573,24 @@
         { "kind": "attack", "roll": "ranged", "damage": { "die": "d8" } },
         { "kind": "apply_condition", "condition": "burning", "duration": 1 }
       ]
+    },
+    // ----- Escapes (SPRINT_STAMINA_PROTOTYPE E1, E2): added to class-built combatants by "escape" in classes.json, only in
+    // battles with the stamina rules. Both work while Winded -----
+    {
+      "id": "hold_fast", "name": "Hold Fast",
+      "description": "Set your feet: regain 4 stamina before anything else happens this tick, and you can't be Staggered this round. Works while Winded.",
+      "ap": 2, "cooldown": 3, "tags": [],
+      "target": { "kind": "self" },
+      "effects": [ { "kind": "restore_stamina", "amount": { "bonus": 4 } } ],
+      "stamina": { "cost": 0 }
+    },
+    {
+      "id": "break_away", "name": "Break Away",
+      "description": "Get out: move up to 4 (4 cells on open ground) on top of your normal movement, provoking no opportunity attacks. Works while Winded.",
+      "ap": 2, "cooldown": 3, "tags": ["movement"],
+      "target": { "kind": "self" },
+      "effects": [ { "kind": "move", "to": "cell", "maxCells": 4, "usesMovementBudget": false, "disengage": true } ],
+      "stamina": { "cost": 0 }
     }
   ]
 }

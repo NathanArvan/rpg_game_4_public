@@ -47,7 +47,7 @@ export function basicAttacks(costs: Readonly<Record<string, number>>, attackStam
     basicAction(costs, 'melee_attack', 'Melee Attack', ['melee'], 'enemy', MELEE_REACH, 'A basic weapon attack. Use it as often as your AP allows.'),
     basicAction(costs, 'ranged_attack', 'Ranged Attack', ['ranged'], 'enemy', UNLIMITED_RANGE, 'A basic shot. Use it as often as your AP allows.'),
   ];
-  return attackStamina === null ? attacks : attacks.map(a => ({ ...a, stamina: { cost: attackStamina, isAttack: true, isEffort: true } }));
+  return attackStamina === null ? attacks : attacks.map(a => ({ ...a, stamina: { cost: attackStamina, isAttack: true, isEffort: true, restores: 0 } }));
 }
 
 /** Stabilize (3B.5). Offered to party characters only: monsters die at 0 HP. */

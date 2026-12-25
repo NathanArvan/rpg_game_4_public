@@ -164,8 +164,7 @@ public sealed record HealEffect(DamageDie? Die, int Bonus = 0, bool CanRevive = 
 /// The cells come out of the round's shared <see cref="CombatProfile.MovementRange"/> (Charge). False:
 /// the ability's own cells, on top of the budget (Dash).
 /// </param>
-/// <param name="Disengage">The move doesn't provoke passive opportunity attacks (3B.6, SPRINT_3B6 X2). No shipped
-/// ability sets it yet (a future "Tumble").</param>
+/// <param name="Disengage">The move doesn't provoke passive opportunity attacks (3B.6, SPRINT_3B6 X2): Break Away.</param>
 public sealed record MoveEffect(
     MoveTo To,
     int MaxCells,
@@ -203,6 +202,13 @@ public sealed record RedirectEffect : AbilityEffect;
 /// can't hide in plain sight). Self-targeted abilities only.
 /// </summary>
 public sealed record HideEffect : AbilityEffect;
+
+/// <summary>
+/// Gives the caster stamina back (stamina rules only, SPRINT_STAMINA_PROTOTYPE E1, Hold Fast) at the start of the ability's
+/// tick, before anything else happens in it, and keeps it from being Staggered for the rest of the round. Does nothing
+/// without those rules. Self-targeted abilities only.
+/// </summary>
+public sealed record RestoreStaminaEffect(int Amount) : AbilityEffect;
 
 /// <summary>
 /// Extra effects an ability gains when its user is Channeling strong enough ley energy (SPRINT_3M M18): a power for that

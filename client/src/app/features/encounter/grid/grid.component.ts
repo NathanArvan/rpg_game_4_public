@@ -901,6 +901,7 @@ export class GridComponent implements OnInit {
       const who = t.filter === 'enemy' ? 'an enemy' : t.filter === 'ally' ? 'an ally' : 'a target';
       return `${ability.name}: click ${who} up to ${t.range} cells away. You run next to them (path shown on hover) and act in the same tick; the run uses your movement. ${cancel}`;
     }
+    if (t.kind === 'self') return `${ability.name}: click the grid or press Enter to queue it. ${cancel}`;
     if (!abilityTakesTargets(ability)) {
       const whom = t.filter === 'enemy' ? 'enemy' : t.filter === 'downed_ally' ? 'downed ally' : t.filter === 'ally' ? 'ally' : 'combatant';
       const hits = t.count ? `the nearest ${t.count} ${whom === 'ally' ? 'allies' : whom + 's'}` : `every ${whom}`;
