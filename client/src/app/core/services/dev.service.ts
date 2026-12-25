@@ -16,7 +16,8 @@ export class DevService {
   }
 
   randomUser(): { username: string; displayName: string; password: string } {
-    const suffix = String(this.roll(100, 999));
+    // Long enough that a dev database full of E2E users doesn't make sign-ups hit a taken name.
+    const suffix = String(this.roll(10_000_000, 99_999_999));
     return {
       username: this.pick(this.adjectives) + this.pick(this.nouns) + suffix,
       displayName: this.pick(this.fantasyNames),

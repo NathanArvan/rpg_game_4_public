@@ -155,6 +155,17 @@
         </span>
       </ng-container>
       <ng-template #planning>
+        <app-ability-bar
+          [combatant]="selected"
+          [queue]="selectedPlan"
+          [apCosts]="apCosts"
+          [armedAbilityId]="armedAbilityId"
+          [disabled]="lockedIn"
+          [leyCell]="queueEndLeyCell"
+          [leyKnown]="true"
+          [hideWatchers]="hideWatchers"
+          [allyDown]="downedAllies.length > 0"
+          (toggle)="toggleAbility($event)"></app-ability-bar>
         <span class="ap-budget" *ngIf="selected" [class.ap-spent]="apUsed >= maxAp"
               [title]="'Movement left this round: ' + moveCellsLeft + (moveNote ? ' (' + moveNote + ')' : '')">
           AP {{ apUsed }}/{{ maxAp }}<span class="budget-note" *ngIf="apNote"> ({{ apNote }})</span>
@@ -165,16 +176,6 @@
         <span class="root-note" *ngIf="selected && selected.blocks.length && selected.blocks[0].kind === 'move'" data-testid="rooted">
           {{ selected.blocks[0].conditionName }}: can't move this round
         </span>
-        <app-ability-bar
-          [combatant]="selected"
-          [queue]="selectedPlan"
-          [apCosts]="apCosts"
-          [armedAbilityId]="armedAbilityId"
-          [disabled]="lockedIn"
-          [leyCell]="queueEndLeyCell"
-          [leyKnown]="true"
-          [hideWatchers]="hideWatchers"
-          (toggle)="toggleAbility($event)"></app-ability-bar>
         <button
           class="action-btn"
           [class.active]="hasDefendPlanned"
@@ -223,7 +224,7 @@
     </div>
     <div class="stabilize-hint" *ngIf="downedAllies.length && !lockedIn">
       ✚ {{ downedAllies[0].characterName }}{{ downedAllies.length > 1 ? ' and others are' : ' is' }} bleeding out:
-      queue a move next to them, then click them to stabilize ({{ stabilizeCost }} AP).
+      queue a move next to them, then use ✚ Stabilize on them ({{ stabilizeCost }} AP).
     </div>
     <div class="channeling-note" *ngIf="channelingNote as note" data-testid="channeling-note"
          title="Ley energy where your queued moves end (3M.5): attacks and heals use where you stand after each tick's movement; movement and AP use where you start the round.">
@@ -232,6 +233,10 @@
     <div class="sight-warning" *ngIf="sightWarning as warning" data-testid="sight-warning"
          title="The server checks line of sight when the action resolves: if a wall still hides the target then, it's wasted.">
       🙈 {{ warning }}
+    </div>
+    <div class="sight-warning" *ngIf="reachWarning as warning" data-testid="reach-warning"
+         title="Melee attacks and Stabilize need their target next to you when they resolve. Queue a move first.">
+      ⚠ {{ warning }}
     </div>
     <div class="sight-warning" *ngIf="intelWarning as warning" data-testid="intel-warning"
          title="Intel from last round: the attack is checked against where the enemy really is when it resolves.">

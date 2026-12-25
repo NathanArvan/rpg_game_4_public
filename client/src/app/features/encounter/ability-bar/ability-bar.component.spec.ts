@@ -19,7 +19,9 @@ describe('AbilityBarComponent', () => {
   const hero = (cooldowns: Record<string, number> = {}): Combatant =>
     makeCombatant({ id: 'h', characterName: 'Hero', abilities: [powerStrike, firebolt], cooldowns });
 
-  const buttons = () => Array.from(fixture.nativeElement.querySelectorAll('.ability-btn')) as HTMLButtonElement[];
+  const allButtons = () => Array.from(fixture.nativeElement.querySelectorAll('.ability-btn')) as HTMLButtonElement[];
+  /** The abilities' buttons, after the two basic attacks. */
+  const buttons = () => allButtons().slice(2);
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -65,7 +67,53 @@ describe('AbilityBarComponent', () => {
   });
 
   it('shows nothing without a combatant', () => {
-    expect(buttons().length).toBe(0);
+    expect(allButtons().length).toBe(0);
+  });
+
+  it('offers the basic attacks first, to everyone, as buttons like the abilities', () => {
+    component.combatant = makeCombatant({ id: 'h', abilities: [], apCosts: { ranged_attack: 1 } });
+    const toggled: string[] = [];
+    component.toggle.subscribe((id: string) => toggled.push(id));
+    fixture.detectChanges();
+
+    const [melee, ranged] = allButtons();
+    expect(melee.textContent).toMatch(/⚔\s*Melee Attack\s*2 AP/);
+    expect(ranged.textContent).toMatch(/🏹\s*Ranged Attack\s*1 AP/); // its own AP cost
+    expect(melee.title).toContain('Target: an enemy adjacent');
+    expect(ranged.title).toContain('Target: an enemy anywhere in sight');
+    melee.click();
+    ranged.click();
+    expect(toggled).toEqual(['melee_attack', 'ranged_attack']);
+  });
+
+  it('ends with Stabilize for party characters, disabled until an ally is down', () => {
+    component.combatant = makeCombatant({ id: 'h', combatantType: 'player', abilities: [powerStrike], apCosts: { stabilize: 1 } });
+    fixture.detectChanges();
+    const button = allButtons()[3];
+    expect(button.textContent).toMatch(/✚\s*Stabilize\s*1 AP/); // Field Medic's cost
+    expect(button.disabled).toBeTrue();
+    expect(button.title).toContain('No ally is down');
+
+    component.allyDown = true;
+    fixture.detectChanges();
+    expect(button.disabled).toBeFalse();
+    expect(button.title).toContain('Target: a downed ally adjacent');
+
+    component.combatant = makeCombatant({ id: 'm', combatantType: 'monster', abilities: [] });
+    fixture.detectChanges();
+    expect(allButtons().length).toBe(2);
+  });
+
+  it('allows a basic attack again after one is queued, until AP runs out', () => {
+    component.combatant = makeCombatant({ id: 'h', maxAp: 4 });
+    component.queue = [entry('melee_attack', { targetCombatantId: 'g' })];
+    fixture.detectChanges();
+    expect(allButtons()[0].disabled).toBeFalse();
+
+    component.queue = [...component.queue, entry('melee_attack', { targetCombatantId: 'g' })];
+    fixture.detectChanges();
+    expect(allButtons()[0].disabled).toBeTrue();
+    expect(allButtons()[0].title).toContain('Not enough AP left');
   });
 
   it('shows one button per ability, with its AP cost and any cooldown', () => {

@@ -8,7 +8,7 @@ import {
 import { Position } from '../../../state/map/map.state.model';
 import { BattleGrid, gridFor, hasHeights, hasSightBlockers, isPassable, PathObstacles, pathToward, reachable, TerrainInfo } from '../../../rules/pathfinder';
 import { lineOfSightClear } from '../../../rules/line-of-sight';
-import { acrossCliff, heightAccuracy } from '../../../rules/elevation';
+import { acrossCliff, heightAccuracy, inMeleeReach } from '../../../rules/elevation';
 
 /**
  * Every highlight the grid shows on its cells, worked out once whenever what they depend on changes (SPRINT_3M M2),
@@ -192,6 +192,27 @@ export function sightWarning(
     if (ability?.move?.to === 'target') continue; // Charge checks its target when the run starts; the run is a forecast
     if (ids.some(id => id !== planner.id && positions[id] && !lineOfSightClear(grid, from, positions[id])))
       return `${noSightText(from)} right now`;
+  }
+  return null;
+}
+
+/**
+ * The action bar's warning for a queued Melee Attack or Stabilize (their buttons let you aim at anyone; an enemy may come to you): the
+ * first one whose target isn't in melee reach of where the moves queued before it end. Null when none.
+ */
+export function reachWarning(
+  grid: BattleGrid, planner: Combatant, queue: readonly PlannedActionEntry[], combatants: readonly Combatant[],
+  positions: Readonly<Record<string, Position>>,
+): string | null {
+  for (let i = 0; i < queue.length; i++) {
+    const a = queue[i];
+    const target = a.type === 'melee_attack' || a.type === 'stabilize' ? combatants.find(c => c.id === a.targetCombatantId) : undefined;
+    if (!target || !positions[target.id]) continue;
+    const from = walkQueue(positions[planner.id], queue.slice(0, i), planner.abilities, planner.movementRange, positions, grid).position;
+    if (from && !inMeleeReach(grid, from, positions[target.id], MELEE_REACH))
+      return a.type === 'stabilize'
+        ? `${target.characterName} is out of reach from (${from.x}, ${from.y}): move next to them before you Stabilize`
+        : `${target.characterName} is out of melee reach from (${from.x}, ${from.y}): wasted unless they come next to you`;
   }
   return null;
 }

@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import { DEFAULT_AP_COSTS, abilityUnavailableReason, costsFor, isPrepared } from '../../../state/encounter/plan-queue';
+import { STABILIZE, UNLIMITED_RANGE, basicActionIcon, basicAttacks, isBasicAttack, stabilizeAction } from '../../../state/encounter/basic-actions';
 import { describeAppliedDuration, describeModifiers } from '../condition-chips/condition-format';
 import { LeyCell } from '../../../rules/ley-field';
 import { abilityChannelingNotes } from '../../../rules/channeling-preview';
@@ -16,11 +17,14 @@ export interface AbilityButton {
   armed: boolean;
   /** A prepared reaction (3B.6): queued on click, it ends the queue and watches for its trigger. */
   prepared: boolean;
+  /** ⚔ / 🏹 / ✚ on a basic action; null for an ability. */
+  icon: string | null;
   tooltip: string;
 }
 
 /**
- * The selected combatant's abilities (3B.3): one button each, with its AP cost and cooldown.
+ * What the selected combatant can use: the basic attacks everyone has first (`basic-actions.ts`), then its abilities
+ * (3B.3), then Stabilize for a party character: one button each, with its AP cost and cooldown.
  * Clicking a ready ability arms it (the next grid click picks its target); clicking the armed one
  * disarms it. A prepared reaction (3B.6, 👁) takes no target: the parent queues it on the click.
  * Presentational: the parent dispatches ArmAbility / DisarmAbility or queues the reaction.
@@ -50,14 +54,19 @@ export class AbilityBarComponent {
    */
   @Input() hideWatchers: readonly string[] = [];
 
+  /** An ally is Downed: without one the Stabilize button is there but disabled. */
+  @Input() allyDown = false;
+
   /** The ability clicked: arm it, or disarm it if it was armed. */
   @Output() toggle = new EventEmitter<string>();
 
   get buttons(): AbilityButton[] {
     const c = this.combatant;
     if (!c) return [];
-    return c.abilities.map(ability => {
-      const unavailable = abilityUnavailableReason(ability, this.queue, c.maxAp, costsFor(c, this.apCosts), c.abilities, c.cooldowns, c.blocks,
+    const costs = costsFor(c, this.apCosts);
+    const stabilize = c.combatantType === 'player' ? [stabilizeAction(costs)] : [];
+    return [...basicAttacks(costs), ...c.abilities, ...stabilize].map(ability => {
+      const unavailable = ability.id === STABILIZE && !this.allyDown ? 'No ally is down' : abilityUnavailableReason(ability, this.queue, c.maxAp, costs, c.abilities, c.cooldowns, c.blocks,
         this.leyKnown ? !!this.leyCell : undefined);
       const ley = this.leyKnown ? abilityChannelingNotes(ability, this.leyCell ?? undefined, c.leyAffinities ?? [], c.channelingPowerBonus ?? 0) : [];
       return {
@@ -66,6 +75,7 @@ export class AbilityBarComponent {
         cooldownLeft: c.cooldowns[ability.id] ?? 0,
         armed: this.armedAbilityId === ability.id,
         prepared: isPrepared(ability),
+        icon: basicActionIcon(ability.id),
         tooltip: AbilityBarComponent.tooltip(ability, unavailable,
           isHideAbility(ability) ? [...ley, HIDDEN_DESCRIPTION, c.isHidden ? 'You are already Hidden' : '', hideWarning(this.hideWatchers) ?? ''] : ley),
       };
@@ -81,7 +91,7 @@ export class AbilityBarComponent {
   static tooltip(ability: AbilityDto, unavailable: string | null, ley: readonly string[] = []): string {
     const t = ability.targeting;
     const who = t.filter === 'enemy' ? 'an enemy' : t.filter === 'ally' ? 'an ally' : t.filter === 'downed_ally' ? 'a downed ally' : 'anyone';
-    const reach = t.range === 1 ? 'adjacent' : `within ${t.range} cells`;
+    const reach = t.range === UNLIMITED_RANGE ? 'anywhere in sight' : t.range === 1 ? 'adjacent' : `within ${t.range} cells`;
     const cooldown = ability.cooldown > 0 ? ` · cooldown ${ability.cooldown} ${ability.cooldown === 1 ? 'round' : 'rounds'}` : '';
     const move = ability.move;
     const target = isPrepared(ability)
@@ -102,6 +112,7 @@ export class AbilityBarComponent {
       ...conditions,
       ability.requiresChanneling ? '⚡ Only works on a ley point' : '',
       ...ley,
+      isBasicAttack(ability.id) ? 'Shortcut: click an enemy on the map' : '',
     ];
     if (unavailable) lines.push(`(${unavailable})`);
     return lines.filter(l => l).join('\n');
