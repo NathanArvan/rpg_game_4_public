@@ -213,6 +213,7 @@ public partial class ScenarioTests
                 ChannelingPowerBonus = c.ChannelingPowerBonus ?? 0,
                 AmbushAccuracyBonus = c.AmbushAccuracyBonus ?? 0,
                 AmbushDamageBonus = c.AmbushDamageBonus ?? 0,
+                Stamina = c.Stamina?.ToProfile(),
             };
             // "status" sets a starting status (3B.5); the older "defeated": true means dead.
             var status = c.Status is { } st ? ParseStatus(st, $"{file}: combatant {c.Id} 'status'")
@@ -228,6 +229,8 @@ public partial class ScenarioTests
             {
                 Team = c.Side ?? "",
                 Hidden = c.Hidden ?? false,
+                Stamina = c.Stamina?.Now,
+                SteadyRounds = c.Stamina?.Steady ?? 0,
                 Cooldowns = c.Cooldowns ?? [],
                 Conditions = (c.Conditions ?? []).Select(cc => new ActiveCondition(
                     conditions.TryGetValue(cc.Id, out var def) ? def
@@ -243,6 +246,7 @@ public partial class ScenarioTests
                 MeleeReach = s.Config.MeleeReach ?? RulesConfig.Default.MeleeReach,
                 BleedoutRounds = s.Config.BleedoutRounds ?? RulesConfig.Default.BleedoutRounds,
             };
+        if (s.StaminaRules == true) config = config with { Stamina = StaminaRules.Default };
 
         BattleMap map;
         if (s.Terrain is { } terrain)
@@ -404,7 +408,7 @@ public partial class ScenarioTests
         if (a.RequiresChanneling == true && channeled is null)
             throw new InvalidDataException($"{where}: 'requiresChanneling' needs a 'channeled' block");
         return new AbilityDefinition(a.Id, a.Name ?? a.Id, a.Ap ?? 2, a.Cooldown ?? 0, a.Tags ?? [], targeting, effects,
-            Activation: activation) { Trigger = trigger, Channeled = channeled, RequiresChanneling = a.RequiresChanneling ?? false };
+            Activation: activation) { Trigger = trigger, Channeled = channeled, RequiresChanneling = a.RequiresChanneling ?? false, Stamina = a.Stamina };
     }
 
     /// <summary>Ability effects; <paramref name="all"/> is every effect of the ability (an apply_condition needs a hit when one attacks).</summary>
@@ -547,6 +551,13 @@ public partial class ScenarioTests
             var actual = final.TryGetValue(id, out var c) ? c.Hp : (int?)null;
             if (actual != hp)
                 failures.Add($"hp of {id}: expected {hp}, got {actual?.ToString() ?? "unknown combatant"}");
+        }
+
+        foreach (var (id, stamina) in e.Stamina ?? [])
+        {
+            var actual = final.TryGetValue(id, out var c) ? c.Stamina : null;
+            if (actual != stamina)
+                failures.Add($"stamina of {id}: expected {stamina}, got {actual?.ToString() ?? "none"}");
         }
 
         if (e.Defeated is { } defeated)
@@ -731,6 +742,9 @@ public partial class ScenarioTests
                 log.Add(sc.Automatic ? $"{at} {sc.HiddenId} spotted by {sc.SpotterId} (adjacent)"
                     : sc.Success ? $"{at} {sc.SpotterId} spots {sc.HiddenId}: {sc.Total} ≥ {RulesConfig.SpotDifficulty}"
                     : $"{at} {sc.SpotterId} fails to spot {sc.HiddenId}: {sc.Total} < {RulesConfig.SpotDifficulty}");
+            // Stamina rules: "t1 Hero stamina 12 to 9", "t1 Hero stamina 2 to -1, staggered".
+            foreach (var s in t.Stamina)
+                log.Add($"{at} {s.CombatantId} stamina {s.Before} to {s.After}{(s.Staggered ? ", staggered" : s.Winded ? ", winded" : "")}");
             // Call Out (3C PR 3): "t2 Scout calls out: Goblin 4,1, Ogre 6,2 (downed)" / "t2 Scout calls out: nothing".
             foreach (var c in t.CallOuts)
                 log.Add($"{at} {c.CallerId} calls out: " + (c.Reported.Count == 0 ? "nothing" : string.Join(", ", c.Reported.Select(r =>
@@ -749,6 +763,8 @@ public partial class ScenarioTests
             log.Add($"end {x.CombatantId}: {x.ConditionId} expires");
         foreach (var u in o.UnusedReactions)
             log.Add($"end {u.CombatantId}: {u.AbilityId} unused");
+        foreach (var r in o.StaminaRecovered)
+            log.Add($"end {r.CombatantId} stamina +{r.Amount} to {r.After}");
         return log;
     }
 
@@ -775,6 +791,8 @@ public partial class ScenarioTests
     private static string AttackResult(AttackOutcome a)
     {
         var result = a.Wasted ? $"wasted {Snake(a.WastedReason)}"
+            : a.Defended == DefenceResult.Dodged ? "dodged"
+            : a.Defended == DefenceResult.Blocked ? $"blocked, {a.Damage} through"
             : !a.Hit ? "miss"
             : a.FinishingBlow ? "finishing blow"
             : a.MoveBonus > 0 ? $"hit {a.Damage} (+{a.MoveBonus} moved)"
@@ -795,6 +813,8 @@ public partial class ScenarioTests
             result += $" (+{ambush.AmbushAccuracy} ambush)"; // SPRINT_3C H6
         if (a.Hit && a.AmbushDamage != 0)
             result += $" (+{a.AmbushDamage} ambush damage)"; // SPRINT_H2_1 T8
+        if (a.WindedDamage != 0)
+            result += $" (+{a.WindedDamage} winded)"; // SPRINT_STAMINA_PROTOTYPE T5
         return result;
     }
 
@@ -840,6 +860,8 @@ public partial class ScenarioTests
         public Dictionary<string, List<string>>? Plans { get; set; }
         public int[]? Dice { get; set; }
         public ConfigDto? Config { get; set; }
+        /// <summary>Plays the scenario with the stamina rules (SPRINT_STAMINA_PROTOTYPE).</summary>
+        public bool? StaminaRules { get; set; }
         public ExpectDto? Expect { get; set; }
         /// <summary>Ability definitions combatants can list (3B.3), same shape as abilities.json. They override the shared library.</summary>
         public List<AbilityDto>? Abilities { get; set; }
@@ -958,6 +980,28 @@ public partial class ScenarioTests
         public ChanneledDto? Channeled { get; set; }
         /// <summary>Only does anything while Channeling (3M.5).</summary>
         public bool? RequiresChanneling { get; set; }
+        /// <summary>{ cost, impact, skipConditions }, stamina rules only.</summary>
+        public AbilityStamina? Stamina { get; set; }
+    }
+
+    private sealed class StaminaDto
+    {
+        public int? Max { get; set; }
+        public int? Defence { get; set; }
+        public string? Kind { get; set; }
+        public int? DodgeCost { get; set; }
+        public int? BlockValue { get; set; }
+        public bool? BlocksRanged { get; set; }
+        public int? Poise { get; set; }
+        public int? Armour { get; set; }
+        public int? Impact { get; set; }
+        /// <summary>Stamina at the start (default: full).</summary>
+        public int? Now { get; set; }
+        /// <summary>Rounds it can't be Staggered, this one included.</summary>
+        public int? Steady { get; set; }
+
+        public StaminaProfile ToProfile() => new(Max ?? 12, Defence ?? 12, Enum.Parse<DefenceKind>(Kind ?? "dodge", ignoreCase: true),
+            DodgeCost ?? 2, BlockValue ?? 0, BlocksRanged ?? false, Poise ?? 0, Armour ?? 0, Impact ?? 2);
     }
 
     private sealed class TriggerDto
@@ -1016,6 +1060,8 @@ public partial class ScenarioTests
 
     private sealed class CombatantDto
     {
+        /// <summary>Stamina values (stamina rules only).</summary>
+        public StaminaDto? Stamina { get; set; }
         public string Id { get; set; } = "";
         public string? Name { get; set; }
         public int? Hp { get; set; }
@@ -1083,6 +1129,8 @@ public partial class ScenarioTests
 
     private sealed class ExpectDto
     {
+        /// <summary>Stamina after the round, its recovery included.</summary>
+        public Dictionary<string, int>? Stamina { get; set; }
         public int? Ticks { get; set; }
         public Dictionary<string, int[]>? Positions { get; set; }
         /// <summary>The cells each mover walked this round, start first, all its moves joined (SPRINT_3M M24).</summary>

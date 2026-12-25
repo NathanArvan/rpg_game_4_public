@@ -1,0 +1,12 @@
+{
+  "description": "An opportunity attack costs 3 stamina, and a Winded combatant makes none",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Runner", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15}},
+    {"id": "Fresh", "side": "enemy", "at": [4, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Tired", "side": "enemy", "at": [6, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12, "now": 0}}
+  ],
+  "plans": {"Runner": ["move 5,8"]},
+  "dice": [14],
+  "expect": {"events": ["t1 s2 Fresh opportunity Runner: dodged", "t1 Runner stamina 12 to 10", "t1 Fresh stamina 8 to 5"]}
+}

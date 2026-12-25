@@ -28,6 +28,9 @@ public sealed record RoundOutcome(
     /// </summary>
     public IReadOnlyList<string> RevivedThisRound { get; init; } = [];
 
+    /// <summary>Stamina got back at the end of the round, in combatant order (stamina rules mode only).</summary>
+    public IReadOnlyList<StaminaRecovered> StaminaRecovered { get; init; } = [];
+
     /// <summary>
     /// Prepared reactions still watching when the round ended (3B.6, SPRINT_3B6 X10), in combatant order: they never
     /// fired. No AP is refunded and the cooldown has already started.
@@ -101,6 +104,9 @@ public sealed record TickOutcome(
     /// order; failed rolls are listed too (<see cref="SpotOutcome.Success"/>). At most one success per hidden combatant.
     /// </summary>
     public IReadOnlyList<SpotOutcome> SpotChecks { get; init; } = [];
+
+    /// <summary>Whose stamina changed this tick, in combatant order (stamina rules mode only).</summary>
+    public IReadOnlyList<StaminaChange> Stamina { get; init; } = [];
 
     /// <summary>The successful spot checks of this tick: who was spotted, and by whom.</summary>
     public IEnumerable<SpotOutcome> Spotted => SpotChecks.Where(s => s.Success);
@@ -407,6 +413,21 @@ public sealed record AttackOutcome(
     string? InterceptedFromId = null)
 {
     public bool Wasted => WastedReason != WastedReason.None;
+
+    /// <summary>
+    /// The target dodged or blocked it (stamina rules mode, SPRINT_STAMINA_PROTOTYPE T6). <see cref="Hit"/> is then false,
+    /// though a blocked attack can still do some <see cref="Damage"/>.
+    /// </summary>
+    public DefenceResult Defended { get; init; }
+
+    /// <summary>Stamina it cost the target: the dodge, or the impact its poise didn't absorb.</summary>
+    public int StaminaDamage { get; init; }
+
+    /// <summary>The part of <see cref="Damage"/> from the target being Winded, before armour.</summary>
+    public int WindedDamage { get; init; }
+
+    /// <summary>Damage the target's armour and block took off.</summary>
+    public int DamageAbsorbed { get; init; }
 
     /// <summary>
     /// How much Channeling changed <see cref="Damage"/> (SPRINT_3M M18 (d)): the attacker's damage dealt plus the target's

@@ -1,0 +1,12 @@
+{
+  "description": "Attacks in one tick are simultaneous: the last stamina dodges both. The tick after, nothing does",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "G1", "side": "enemy", "at": [4, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "G2", "side": "enemy", "at": [6, 5], "hp": 24, "damage": "d4", "stamina": {"max": 8, "defence": 12}},
+    {"id": "Rogue", "side": "party", "at": [5, 5], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "now": 1}}
+  ],
+  "plans": {"G1": ["melee Rogue", "melee Rogue"], "G2": ["melee Rogue"]},
+  "dice": [14, 8, 8, 1],
+  "expect": {"hp": {"Rogue": 19}, "events": ["t1 G1 melee Rogue: dodged", "t1 G2 melee Rogue: dodged", "t1 Rogue stamina 1 to -3, winded", "t2 G1 melee Rogue: hit 5 (+4 winded)"]}
+}

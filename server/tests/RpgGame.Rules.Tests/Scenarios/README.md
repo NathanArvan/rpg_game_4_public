@@ -405,6 +405,22 @@ then Channeling, then traits). The event log names their share after Channeling'
 several: `t1 Goblin melee Vanguard: hit 4 (-1 Last Stand)`, and for hit chance `(+1 Sentinel to hit)` / `(+1 Hide Armour
 dodge)`. See `trait-*.json`.
 
+### `staminaRules` (optional, stamina prototype)
+
+`"staminaRules": true` plays the scenario with the stamina rules (`docs/roadmap/SPRINT_STAMINA_PROTOTYPE.md`), with the
+shared numbers from `StaminaRules`. Each combatant that takes part has a `stamina` block; one without it never tires and
+uses its plain `dodge`:
+
+```jsonc
+"stamina": { "max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1, "armour": 0, "impact": 2, "now": 5, "steady": 1 }
+```
+
+Defaults: `max` 12, `defence` 12, `kind` `"dodge"` (or `"block"`), `dodgeCost` 2, `impact` 2, `now` = `max`, everything
+else 0 / false. `steady` = rounds, this one included, in which it can't be Staggered. An ability may carry
+`"stamina": { "cost", "impact", "skipConditions" }`. `expect.stamina` checks stamina **after** the end-of-round recovery.
+Log lines: `t1 Ogre melee Rogue: dodged`, `… : blocked, 1 through`, `… : hit 9 (+4 winded)`, `t1 Hero stamina 2 to -4, staggered`
+(or `winded`), `t2 Hero winded: melee Ogre blocked`, `end Hero stamina +6 to 0`. `expect.hits` lists clean hits only.
+
 ### `config` (optional)
 
 These override rule constants for this scenario only: `meleeReach` (default 1) and
@@ -433,6 +449,7 @@ Every key is optional, and only what you list gets checked. **Ticks are numbered
 | `heals` | The exact set of `{ "tick", "id" (healer), "target", "amount" }` heals (`amount` = die + bonus, before the max-HP cap); add `"revived": true` when it got the target back up, or `"wasted": "out_of_range"` (amount ignored) |
 | `revived` | The exact set of combatants who were down at the start of the round and are standing at its end |
 | `plans` | `{ "id": "move 0,13" }` or `{ "id": ["move 5,6", "melee Hero"] }`, the queue the AI chose for an `"ai"` plan (same syntax as `plans`). A single string means a one-action queue |
+| `stamina` | Stamina at the end of the round, by id (with `staminaRules`) |
 | `events` | Lines of the round's **event log** (below) that must happen, in the order listed. Other lines may come between them |
 | `hidden` | `["G1"]`, the **exact** set of combatants Hidden at the end of the round (3C PR 4) |
 | `seen` | `{ "party": ["G1"] }`, per side, the **exact** set of enemies its members (any of them, with their `vision`) see at the end of the round (3C) |

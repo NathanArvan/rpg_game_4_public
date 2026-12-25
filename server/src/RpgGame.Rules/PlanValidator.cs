@@ -90,6 +90,9 @@ public static class PlanValidator
                 return new PlanCheck(PreparedNotLast, ap, cells);
             preparedQueued = action.Type == ActionType.Ability && profile.FindAbility(action.AbilityId) is { IsPrepared: true };
 
+            if (action.Type == ActionType.Defend && config.Stamina is not null)
+                return new PlanCheck(DefendNotUsed, ap, cells);
+
             if (action.Type == ActionType.CallOut && !callOutAllowed)
                 return new PlanCheck(CallOutNotAllowed, ap, cells);
 
@@ -162,6 +165,9 @@ public static class PlanValidator
 
     /// <summary>SPRINT_3C S2: Call Out planned in an encounter whose allies share sight anyway (or with no fog).</summary>
     public const string CallOutNotAllowed = "Call Out isn't used in this encounter.";
+
+    /// <summary>SPRINT_STAMINA_PROTOTYPE T8: AP held back restores stamina instead.</summary>
+    public const string DefendNotUsed = "Defend isn't used with stamina rules.";
 
     /// <summary>The X7 rule's message (SPRINT_3B6): nothing can follow a prepared reaction.</summary>
     public const string PreparedNotLast = "A prepared reaction must be the last action in the queue.";

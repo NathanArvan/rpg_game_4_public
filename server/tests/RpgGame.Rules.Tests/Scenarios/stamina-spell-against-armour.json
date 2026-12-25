@@ -1,0 +1,13 @@
+{
+  "description": "A spell cannot be blocked, ignores armour, has no impact and costs its caster no stamina; it can be dodged",
+  "staminaRules": true,
+  "combatants": [
+    {"id": "Mage", "side": "enemy", "at": [5, 1], "hp": 24, "damage": "d6", "abilities": ["firebolt"], "stamina": {"max": 8, "defence": 12}},
+    {"id": "Mage2", "side": "enemy", "at": [8, 1], "hp": 24, "damage": "d6", "abilities": ["firebolt"], "stamina": {"max": 8, "defence": 12}},
+    {"id": "Knight", "side": "party", "at": [5, 6], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15, "kind": "block", "blockValue": 3, "blocksRanged": true, "poise": 1, "armour": 2}},
+    {"id": "Rogue", "side": "party", "at": [8, 6], "hp": 24, "damage": "d6", "stamina": {"max": 12, "defence": 15}}
+  ],
+  "plans": {"Mage": ["ability firebolt Knight"], "Mage2": ["ability firebolt Rogue"]},
+  "dice": [8, 5, 14],
+  "expect": {"hp": {"Knight": 18, "Rogue": 24}, "events": ["t1 Mage firebolt Knight: hit 6", "t1 Mage2 firebolt Rogue: dodged", "t1 Rogue stamina 12 to 10"]}
+}

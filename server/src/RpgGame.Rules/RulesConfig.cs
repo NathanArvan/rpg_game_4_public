@@ -13,6 +13,11 @@ public sealed record RulesConfig
 
     public static RulesConfig Default { get; } = new();
 
+    /// <summary>
+    /// The stamina rules mode (docs/roadmap/SPRINT_STAMINA_PROTOTYPE.md T1), or null (the default): off, and nothing changes.
+    /// </summary>
+    public StaminaRules? Stamina { get; init; }
+
     /// <summary>Largest map side, in cells (SPRINT_3M M1): maps are at most 60×60.</summary>
     public const int MaxGridSize = 60;
 

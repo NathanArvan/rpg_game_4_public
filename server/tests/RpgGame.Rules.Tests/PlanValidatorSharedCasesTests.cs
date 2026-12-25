@@ -55,6 +55,7 @@ public partial class PlanValidatorTests
         if (c.LeyPoints is { Count: > 0 } ley)
             map = map.WithLeyPoints(ley.Select(LeyFieldTests.ToSpec).ToList());
         var check = PlanValidator.Validate(start, profile, queue, map,
+            c.StaminaRules ? RulesConfig.Default with { Stamina = StaminaRules.Default } : null,
             cooldowns: c.Cooldowns, positions: positions, conditions: conditions, callOutAllowed: c.CallOutAllowed);
 
         if (c.Expect.Error is { } error)
@@ -173,6 +174,7 @@ public partial class PlanValidatorTests
         public List<LeyFieldTests.LeyPointCase>? LeyPoints { get; init; }
         public List<AffinityCase>? Affinities { get; init; }
         public bool CallOutAllowed { get; init; }
+        public bool StaminaRules { get; init; }
         public Dictionary<string, int>? ApCosts { get; init; }
         public List<string> Queue { get; init; } = [];
         public Expectation Expect { get; init; } = new(null, null, null);

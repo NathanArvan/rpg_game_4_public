@@ -244,6 +244,9 @@ public sealed record AbilityDefinition(
     /// </summary>
     public bool RequiresChanneling { get; init; }
 
+    /// <summary>Its own values in the stamina rules mode (<see cref="RulesConfig.Stamina"/>), or null.</summary>
+    public AbilityStamina? Stamina { get; init; }
+
     /// <summary>A prepared reaction (3B.6): it ends its queue and watches for <see cref="Trigger"/>.</summary>
     public bool IsPrepared => Activation == AbilityActivation.Prepared;
 
@@ -253,6 +256,7 @@ public sealed record AbilityDefinition(
         && Id == other.Id && Name == other.Name && ApCost == other.ApCost && Cooldown == other.Cooldown
         && Targeting == other.Targeting && Charges == other.Charges && Activation == other.Activation
         && Trigger == other.Trigger && Equals(Channeled, other.Channeled) && RequiresChanneling == other.RequiresChanneling
+        && Equals(Stamina, other.Stamina)
         && Tags.SequenceEqual(other.Tags) && Effects.SequenceEqual(other.Effects);
 
     public override int GetHashCode() => HashCode.Combine(Id, ApCost, Cooldown, Targeting, Effects.Count);
