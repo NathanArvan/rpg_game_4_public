@@ -437,6 +437,8 @@ test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', a
   const tracker = page.locator('app-encounter-tracker');
   const archerRow = tracker.locator('tr', { hasText: 'Archer' });
 
+  await expect(page.locator('[data-ability=stabilize]')).toBeDisabled(); // nobody is down yet
+
   // Round 1: the Ogre (AI) hits the 1-HP Archer, who goes down instead of dying. Its queued
   // second attack is wasted: finishing blows have to be planned.
   await page.getByRole('button', { name: /Defend/ }).click();               // the Knight defends
@@ -447,7 +449,8 @@ test('Rescue: a downed hero bleeds out unless an ally stabilizes them (3B.5)', a
   await expect(tokenAt(page, 9, 10)).toHaveClass(/downed-token/);
   await expect(page.locator('.stabilize-hint')).toContainText('Archer is bleeding out');
 
-  // Round 2: the Knight (already next to the Archer) clicks them to queue Stabilize.
+  // Round 2: the Knight (already next to the Archer) uses the Stabilize button, disabled until now, on them.
+  await page.locator('[data-ability=stabilize]').click();
   await tokenAt(page, 9, 10).click();
   await expect(page.locator('.planned-action-display')).toContainText('Stabilize Archer');
   await page.getByRole('button', { name: 'Lock In', exact: true }).click();

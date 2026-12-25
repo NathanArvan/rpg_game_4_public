@@ -14,7 +14,7 @@ import {
   blockOf, canAffordEntry, canTargetWithAbility, chebyshev, describeQueue, entry, entryMoves,
   isMoveType, maxTargets, skipsRoundReason, walkQueue, queuedPrepared, isPrepared, callOutAllowed, costsFor } from '../../../state/encounter/plan-queue';
 
-import { UNLIMITED_RANGE, armedEntry, basicAttacks, isBasicAttack } from '../../../state/encounter/basic-attacks';
+import { UNLIMITED_RANGE, armedEntry, basicAttacks, isBasicAction, isBasicAttack, stabilizeAction } from '../../../state/encounter/basic-actions';
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { Combatant, isControlledBy } from '../../../state/encounter/encounter.model';
 import { Position } from '../../../state/map/map.state.model';
@@ -673,7 +673,7 @@ export class GridComponent implements OnInit {
     return me && !this.lockedIn ? sightWarning(this.grid(), me, this.selectedPlan, this.positions) : null;
   }
 
-  /** "Goblin is out of melee reach from (x, y)" for the selected character's queued Melee Attack, or null. */
+  /** "Goblin is out of melee reach from (x, y)" for the selected character's queued Melee Attack or Stabilize, or null. */
   get reachWarning(): string | null {
     const me = this.selected;
     return me && !this.lockedIn ? reachWarning(this.grid(), me, this.selectedPlan, this.combatants, this.positions) : null;
@@ -810,11 +810,12 @@ export class GridComponent implements OnInit {
     return this.isGm ? this.enemyQueue(combatant.id) : this.myPlans[combatant.id] ?? [];
   }
 
-  /** The armed button's ability: one of the user's own, or a basic attack. */
+  /** The armed button's ability: one of the user's own, or a basic action. */
   get armedAbility(): AbilityDto | null {
     const user = this.abilityUser;
     if (!user || !this.armedAbilityId) return null;
-    const options = isBasicAttack(this.armedAbilityId) ? basicAttacks(costsFor(user, this.apCosts)) : user.abilities;
+    const costs = costsFor(user, this.apCosts);
+    const options = isBasicAction(this.armedAbilityId) ? [...basicAttacks(costs), stabilizeAction(costs)] : user.abilities;
     return options.find(a => a.id === this.armedAbilityId) ?? null;
   }
 

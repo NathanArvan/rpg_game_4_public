@@ -280,6 +280,19 @@ describe('GridComponent', () => {
       expect(grid.plannedActionSummary).toBe('1. Move to (2, 0) → 2. Stabilize Scout');
     });
 
+    it('the Stabilize button targets downed allies only, and warns when they are out of reach', () => {
+      const find = (id: string) => store.selectSnapshot(EncounterState.combatants).find(c => c.id === id)!;
+      grid.toggleAbility('stabilize');
+      expect(grid.armedHint).toContain('Stabilize: click a downed ally (adjacent when it resolves)');
+      expect(grid.isAbilityTarget(find('scout'))).toBeTrue();
+      expect(grid.isAbilityTarget(find('bruiser'))).toBeFalse();
+
+      grid.onCellClick({ x: 3, y: 0 }); // the Scout, too far from (0, 0)
+      expect(grid.selectedPlan.map(a => [a.type, a.targetCombatantId])).toEqual([['stabilize', 'scout']]);
+      expect(grid.armedAbilityId).toBeNull();
+      expect(grid.reachWarning).toBe('Scout is out of reach from (0, 0): move next to them before you Stabilize');
+    });
+
     it('a downed ally is not selectable for planning, and shows the stabilize hint', () => {
       expect(grid.myCombatants.map(c => c.id)).toEqual(['bruiser']);
       expect(grid.downedAllies.map(c => c.id)).toEqual(['scout']);

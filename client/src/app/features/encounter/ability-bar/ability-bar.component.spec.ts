@@ -86,6 +86,24 @@ describe('AbilityBarComponent', () => {
     expect(toggled).toEqual(['melee_attack', 'ranged_attack']);
   });
 
+  it('ends with Stabilize for party characters, disabled until an ally is down', () => {
+    component.combatant = makeCombatant({ id: 'h', combatantType: 'player', abilities: [powerStrike], apCosts: { stabilize: 1 } });
+    fixture.detectChanges();
+    const button = allButtons()[3];
+    expect(button.textContent).toMatch(/✚\s*Stabilize\s*1 AP/); // Field Medic's cost
+    expect(button.disabled).toBeTrue();
+    expect(button.title).toContain('No ally is down');
+
+    component.allyDown = true;
+    fixture.detectChanges();
+    expect(button.disabled).toBeFalse();
+    expect(button.title).toContain('Target: a downed ally adjacent');
+
+    component.combatant = makeCombatant({ id: 'm', combatantType: 'monster', abilities: [] });
+    fixture.detectChanges();
+    expect(allButtons().length).toBe(2);
+  });
+
   it('allows a basic attack again after one is queued, until AP runs out', () => {
     component.combatant = makeCombatant({ id: 'h', maxAp: 4 });
     component.queue = [entry('melee_attack', { targetCombatantId: 'g' })];

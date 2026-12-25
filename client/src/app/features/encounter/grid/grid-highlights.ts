@@ -197,7 +197,7 @@ export function sightWarning(
 }
 
 /**
- * The action bar's warning for a queued Melee Attack (its button lets you aim at anyone, since they may come to you): the
+ * The action bar's warning for a queued Melee Attack or Stabilize (their buttons let you aim at anyone; an enemy may come to you): the
  * first one whose target isn't in melee reach of where the moves queued before it end. Null when none.
  */
 export function reachWarning(
@@ -206,11 +206,13 @@ export function reachWarning(
 ): string | null {
   for (let i = 0; i < queue.length; i++) {
     const a = queue[i];
-    const target = a.type === 'melee_attack' ? combatants.find(c => c.id === a.targetCombatantId) : undefined;
+    const target = a.type === 'melee_attack' || a.type === 'stabilize' ? combatants.find(c => c.id === a.targetCombatantId) : undefined;
     if (!target || !positions[target.id]) continue;
     const from = walkQueue(positions[planner.id], queue.slice(0, i), planner.abilities, planner.movementRange, positions, grid).position;
     if (from && !inMeleeReach(grid, from, positions[target.id], MELEE_REACH))
-      return `${target.characterName} is out of melee reach from (${from.x}, ${from.y}): wasted unless they come next to you`;
+      return a.type === 'stabilize'
+        ? `${target.characterName} is out of reach from (${from.x}, ${from.y}): move next to them before you Stabilize`
+        : `${target.characterName} is out of melee reach from (${from.x}, ${from.y}): wasted unless they come next to you`;
   }
   return null;
 }

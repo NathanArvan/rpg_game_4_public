@@ -164,6 +164,7 @@
           [leyCell]="queueEndLeyCell"
           [leyKnown]="true"
           [hideWatchers]="hideWatchers"
+          [allyDown]="downedAllies.length > 0"
           (toggle)="toggleAbility($event)"></app-ability-bar>
         <span class="ap-budget" *ngIf="selected" [class.ap-spent]="apUsed >= maxAp"
               [title]="'Movement left this round: ' + moveCellsLeft + (moveNote ? ' (' + moveNote + ')' : '')">
@@ -223,7 +224,7 @@
     </div>
     <div class="stabilize-hint" *ngIf="downedAllies.length && !lockedIn">
       ✚ {{ downedAllies[0].characterName }}{{ downedAllies.length > 1 ? ' and others are' : ' is' }} bleeding out:
-      queue a move next to them, then click them to stabilize ({{ stabilizeCost }} AP).
+      queue a move next to them, then use ✚ Stabilize on them ({{ stabilizeCost }} AP).
     </div>
     <div class="channeling-note" *ngIf="channelingNote as note" data-testid="channeling-note"
          title="Ley energy where your queued moves end (3M.5): attacks and heals use where you stand after each tick's movement; movement and AP use where you start the round.">
@@ -234,8 +235,8 @@
       🙈 {{ warning }}
     </div>
     <div class="sight-warning" *ngIf="reachWarning as warning" data-testid="reach-warning"
-         title="A melee attack needs its target next to you when it resolves. Queue a move first, or use a Ranged Attack.">
-      ⚔ {{ warning }}
+         title="Melee attacks and Stabilize need their target next to you when they resolve. Queue a move first.">
+      ⚠ {{ warning }}
     </div>
     <div class="sight-warning" *ngIf="intelWarning as warning" data-testid="intel-warning"
          title="Intel from last round: the attack is checked against where the enemy really is when it resolves.">

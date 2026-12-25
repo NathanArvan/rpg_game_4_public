@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { AbilityDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
 import { Combatant } from '../../../state/encounter/encounter.model';
 import { DEFAULT_AP_COSTS, abilityUnavailableReason, costsFor, isPrepared } from '../../../state/encounter/plan-queue';
-import { UNLIMITED_RANGE, basicAttackIcon, basicAttacks, isBasicAttack } from '../../../state/encounter/basic-attacks';
+import { STABILIZE, UNLIMITED_RANGE, basicActionIcon, basicAttacks, isBasicAttack, stabilizeAction } from '../../../state/encounter/basic-actions';
 import { describeAppliedDuration, describeModifiers } from '../condition-chips/condition-format';
 import { LeyCell } from '../../../rules/ley-field';
 import { abilityChannelingNotes } from '../../../rules/channeling-preview';
@@ -17,14 +17,14 @@ export interface AbilityButton {
   armed: boolean;
   /** A prepared reaction (3B.6): queued on click, it ends the queue and watches for its trigger. */
   prepared: boolean;
-  /** ⚔ / 🏹 on a basic attack; null for an ability. */
+  /** ⚔ / 🏹 / ✚ on a basic action; null for an ability. */
   icon: string | null;
   tooltip: string;
 }
 
 /**
- * What the selected combatant can use: the basic attacks everyone has first (`basic-attacks.ts`), then its abilities
- * (3B.3), one button each, with its AP cost and cooldown.
+ * What the selected combatant can use: the basic attacks everyone has first (`basic-actions.ts`), then its abilities
+ * (3B.3), then Stabilize for a party character: one button each, with its AP cost and cooldown.
  * Clicking a ready ability arms it (the next grid click picks its target); clicking the armed one
  * disarms it. A prepared reaction (3B.6, 👁) takes no target: the parent queues it on the click.
  * Presentational: the parent dispatches ArmAbility / DisarmAbility or queues the reaction.
@@ -54,6 +54,9 @@ export class AbilityBarComponent {
    */
   @Input() hideWatchers: readonly string[] = [];
 
+  /** An ally is Downed: without one the Stabilize button is there but disabled. */
+  @Input() allyDown = false;
+
   /** The ability clicked: arm it, or disarm it if it was armed. */
   @Output() toggle = new EventEmitter<string>();
 
@@ -61,8 +64,9 @@ export class AbilityBarComponent {
     const c = this.combatant;
     if (!c) return [];
     const costs = costsFor(c, this.apCosts);
-    return [...basicAttacks(costs), ...c.abilities].map(ability => {
-      const unavailable = abilityUnavailableReason(ability, this.queue, c.maxAp, costs, c.abilities, c.cooldowns, c.blocks,
+    const stabilize = c.combatantType === 'player' ? [stabilizeAction(costs)] : [];
+    return [...basicAttacks(costs), ...c.abilities, ...stabilize].map(ability => {
+      const unavailable = ability.id === STABILIZE && !this.allyDown ? 'No ally is down' : abilityUnavailableReason(ability, this.queue, c.maxAp, costs, c.abilities, c.cooldowns, c.blocks,
         this.leyKnown ? !!this.leyCell : undefined);
       const ley = this.leyKnown ? abilityChannelingNotes(ability, this.leyCell ?? undefined, c.leyAffinities ?? [], c.channelingPowerBonus ?? 0) : [];
       return {
@@ -71,7 +75,7 @@ export class AbilityBarComponent {
         cooldownLeft: c.cooldowns[ability.id] ?? 0,
         armed: this.armedAbilityId === ability.id,
         prepared: isPrepared(ability),
-        icon: basicAttackIcon(ability.id),
+        icon: basicActionIcon(ability.id),
         tooltip: AbilityBarComponent.tooltip(ability, unavailable,
           isHideAbility(ability) ? [...ley, HIDDEN_DESCRIPTION, c.isHidden ? 'You are already Hidden' : '', hideWarning(this.hideWatchers) ?? ''] : ley),
       };
