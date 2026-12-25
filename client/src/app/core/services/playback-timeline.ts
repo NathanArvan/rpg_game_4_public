@@ -1,6 +1,6 @@
 import {
   AbilityUseResult, ActiveConditionDto, AttackResult, ConditionDto, ConditionResult, MovementResult, PeriodicResultDto, PositionDto,
-  ReactionResult, ResolutionPayload, RevealedResult, SightingDto, TickResult,
+  ReactionResult, ResolutionPayload, RevealedResult, SightingDto, StaminaChangeDto, TickResult,
 } from '../../contracts/hub-contracts.generated';
 import { CombatantStatus, toStatus } from '../../state/encounter/encounter.model';
 import {
@@ -47,9 +47,9 @@ export interface FloatCue {
    * someone back on their feet (3B.3); buff / debuff: a condition's name as it lands (3B.4);
    * periodic: orange end-of-round damage from a condition, with an icon for its tag (3B.4 PR 2);
    * reaction: the reaction's label (OPPORTUNITY, ⚡ BRACE, ⚡ PARRY, ⚡ INTERCEPT) above the reactor (3B.6), and
-   * AMBUSH! / ❗ SPOTTED over someone leaving hiding (3C PR 4).
+   * AMBUSH! / ❗ SPOTTED over someone leaving hiding (3C PR 4); stamina: got back at the end of the round.
    */
-  kind: 'damage' | 'miss' | 'wasted' | 'status' | 'ability' | 'heal' | 'buff' | 'debuff' | 'periodic' | 'reaction';
+  kind: 'damage' | 'miss' | 'wasted' | 'status' | 'ability' | 'heal' | 'buff' | 'debuff' | 'periodic' | 'reaction' | 'stamina';
 }
 
 /** A small icon for a periodic effect's tags (3B.4 PR 2): flame, poison, or none. */
@@ -151,6 +151,8 @@ export interface PlaybackBeat {
   floats?: FloatCue[];
   /** HP revealed at this beat. */
   hp?: Record<string, number>;
+  /** Stamina revealed at this beat (stamina rules, SPRINT_STAMINA_PROTOTYPE P6). */
+  stamina?: Record<string, number>;
   /** Statuses that change at this beat (going down, dying, stabilized, bleeding out) (3B.5). */
   statuses?: Record<string, StatusView>;
   /** Combatants whose conditions change at this beat, with their whole list as shown from now on (3B.4). */
@@ -510,6 +512,10 @@ interface Exchange {
   cues?: Pick<PlaybackBeat, 'statuses' | 'conditions' | 'hidden'>;
   /** A prepared reaction that fired: its 👁 badge comes off. */
   watchingOff?: string;
+  /** Stamina it knocks out of its targets (stamina rules). */
+  staminaLoss?: { target: string; amount: number }[];
+  /** Set once played: the beat it lands on and the one its line goes in the log with. */
+  played?: { land: PlaybackBeat; log: PlaybackBeat };
 }
 
 /** The pieces of an exchange most builders start from. */
@@ -535,13 +541,16 @@ function landAttack(ex: Exchange, a: AttackResult, damageText: (damage: number) 
     if (a.attackerId) ex.floats.push({ combatantId: a.attackerId, text: a.hit ? '🌫 hit' : '🌫 miss', kind: 'miss' });
     return;
   }
-  if (a.hit) ex.auras.push({ combatantId: a.targetId, kind: 'hurt' });
+  if (a.hit || a.damage > 0) ex.auras.push({ combatantId: a.targetId, kind: 'hurt' });
+  if (a.defended === 'blocked') ex.auras.push({ combatantId: a.targetId, kind: 'buff' }); // the parry's shield
+  if (a.staminaDamage) (ex.staminaLoss ??= []).push({ target: a.targetId, amount: a.staminaDamage });
   // From an enemy the viewer can't see (3C PR 2): a red edge flash, and the number says where it came from.
   if (!a.attackerId) ex.auras.push({ combatantId: a.targetId, kind: 'fog' });
-  if (!a.hit) ex.floats.push({ combatantId: a.targetId, text: 'MISS', kind: 'miss' });
+  if (a.defended) ex.floats.push({ combatantId: a.targetId, text: `${a.defended.toUpperCase()}${a.damage > 0 ? ` -${a.damage}` : ''}`, kind: a.damage > 0 ? 'damage' : 'miss' });
+  else if (!a.hit) ex.floats.push({ combatantId: a.targetId, text: 'MISS', kind: 'miss' });
   else if (a.finishingBlow) ex.floats.push({ combatantId: a.targetId, text: 'finished', kind: 'damage' });
   else ex.floats.push({ combatantId: a.targetId, text: a.attackerId ? damageText(a.damage) : `⚔ -${a.damage} from the fog`, kind: 'damage' });
-  ex.hp.push({ target: a.targetId, delta: a.hit && !a.finishingBlow ? -a.damage : 0, final: a.targetNewHp, finishing: a.finishingBlow });
+  ex.hp.push({ target: a.targetId, delta: (a.hit || a.defended) && !a.finishingBlow ? -a.damage : 0, final: a.targetNewHp, finishing: a.finishingBlow });
 }
 
 /**
@@ -827,7 +836,33 @@ function pushExchange(
   const log: PlaybackBeat = { tick, phase, step: 'log', durationMs: timing.betweenMs, feed: ex.feed };
   if (ex.actor) log.acted = [ex.actor];
   beats.push(log);
+  ex.played = { land: impact ?? announce, log };
   return impact;
+}
+
+/**
+ * A tick's stamina (stamina rules, SPRINT_STAMINA_PROTOTYPE P6) on the beats it already has: an actor pays as its exchange
+ * lands, each hit, block and dodge takes its share, and the last exchange that involves someone ends on the server's number
+ * and says WINDED or STAGGERED over them. Anyone no exchange involved (a Dash) changes on the tick's last beat.
+ */
+function addStaminaCues(changes: readonly StaminaChangeDto[], exchanges: readonly Exchange[], lastBeat: PlaybackBeat): void {
+  for (const c of changes) {
+    const lossIn = (ex: Exchange) => (ex.staminaLoss ?? []).filter(l => l.target === c.combatantId).reduce((n, l) => n + l.amount, 0);
+    const involved = exchanges.filter(ex => ex.played && (ex.actor === c.combatantId || lossIn(ex) > 0));
+    let cost = Math.max(0, c.before - c.stamina - involved.reduce((n, ex) => n + lossIn(ex), 0));
+    let running = c.before;
+    for (const ex of involved.slice(0, -1)) {
+      running -= lossIn(ex);
+      if (ex.actor === c.combatantId) { running -= cost; cost = 0; }
+      const land = ex.played!.land;
+      land.stamina = { ...land.stamina, [c.combatantId]: Math.max(c.stamina, running) };
+    }
+    const { land, log } = involved[involved.length - 1]?.played ?? { land: lastBeat, log: lastBeat };
+    land.stamina = { ...land.stamina, [c.combatantId]: c.stamina };
+    if (c.winded || c.staggered)
+      land.floats = [...(land.floats ?? []), { combatantId: c.combatantId, text: c.staggered ? 'STAGGERED' : 'WINDED', kind: 'damage' }];
+    if (c.feedText) log.feed = [...(log.feed ?? []), c.feedText];
+  }
 }
 
 /** Cells without repeats, in first-seen order. */
@@ -910,6 +945,8 @@ export function buildTimeline(
     const watchers = tick.watching ?? [];
     pendingFeed.push(...watchers.map(w => w.feedText));
 
+    const played: Exchange[] = [];
+
     // Movement: one beat per cell, every mover stepping in lockstep (as the rules resolve it).
     const uses = tick.abilityUses ?? [];
     const abilityNameOf = (m: MovementResult) => m.abilityId
@@ -975,6 +1012,7 @@ export function buildTimeline(
           const list = reactionExchanges(stepReactions, fellHere, tracker, finalBleedout);
           const hps = exchangeHp(list, hpNow);
           list.forEach((ex, i) => pushExchange(beats, t, 'reaction', ex, hps[i], timing, takeFeed, null));
+          played.push(...list);
         }
         // A fall the viewer saw no reaction for (fog): its line still goes in the log.
         const told = new Set(stepReactions.flatMap(r => r.attack?.targetDefeated && r.attack.targetId ? [r.attack.targetId] : []));
@@ -995,6 +1033,7 @@ export function buildTimeline(
     const exchanges = tickExchanges(tick, reactions, uses, movedByAbility);
     const runningHp = exchangeHp(exchanges, hpNow);
     exchanges.forEach((ex, i) => pushExchange(beats, t, 'attacks', ex, runningHp[i], timing, takeFeed, staggered));
+    played.push(...exchanges);
 
     // Abilities with nothing else to show them (no attacks, heals, conditions or Hide, and their user didn't move): the
     // name floats over the user.
@@ -1077,6 +1116,8 @@ export function buildTimeline(
     // Nothing visible happened this tick (defends, idles): a short beat for it.
     if (beats.length === beatsBefore)
       beats.push({ tick: t, phase: 'idle', durationMs: timing.idleMs, feed: takeFeed() });
+
+    if (tick.stamina?.length) addStaminaCues(tick.stamina, played, beats[beats.length - 1]);
 
     // Fog (3C PR 2): who is in sight after the movement, from the tick's first beat after it (else its last).
     const afterMovement = beats[Math.min(beatsBefore + movementBeats, beats.length - 1)];
@@ -1183,6 +1224,13 @@ export function buildTimeline(
     pushExchange(beats, lastTick, 'bleedout', ex, undefined, timing, takeFeed, null);
   }
 
+  // End of round: stamina comes back (stamina rules), on the closing beat.
+  const recovered = payload.staminaRecovered ?? [];
+  if (recovered.length > 0) {
+    endOfRound();
+    pendingFeed.push(...recovered.map(r => r.feedText));
+  }
+
   // End of round: conditions that ran out go (3B.4), named on one card; chips end on the server's lists.
   const expired = payload.expiredConditions ?? [];
   if (expired.length > 0) {
@@ -1196,6 +1244,12 @@ export function buildTimeline(
 
   if (pendingFeed.length > 0)
     beats.push({ tick: lastTick, phase: 'idle', durationMs: timing.idleMs, feed: takeFeed() });
+
+  if (recovered.length > 0) {
+    const closing = beats[beats.length - 1];
+    closing.stamina = Object.fromEntries(recovered.map(r => [r.combatantId, r.stamina]));
+    closing.floats = [...(closing.floats ?? []), ...recovered.map(r => ({ combatantId: r.combatantId, text: `+${r.amount} stamina`, kind: 'stamina' as const }))];
+  }
 
   // Who each beat involves, once every cue is on it, for the camera to follow (SPRINT_3M M4).
   for (const beat of beats) {

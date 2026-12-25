@@ -18,10 +18,11 @@ import { UNLIMITED_RANGE, armedEntry, basicAttacks, isBasicAction, isBasicAttack
 import { GameHubService } from '../../../core/services/game-hub.service';
 import { Combatant, isControlledBy } from '../../../state/encounter/encounter.model';
 import { Position } from '../../../state/map/map.state.model';
-import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry } from '../../../contracts/hub-contracts.generated';
+import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry, StaminaRulesDto } from '../../../contracts/hub-contracts.generated';
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { MOVE_EASING_CSS } from '../../../core/services/playback-timeline';
 import { ReviewFocusService } from '../../../core/ux/review-focus.service';
+import { StaminaForecast, forecastLine, forecastStamina, forecastWarning, staminaPercent, staminaTitle } from '../../../rules/stamina';
 import { GridHighlights, cellKey, computeHighlights, gridOf, reachWarning, sightWarning } from './grid-highlights';
 import { blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
@@ -157,6 +158,7 @@ export class GridComponent implements OnInit {
   private readonly selectedIdS = this.store.selectSignal(EncounterState.selectedCombatantId);
   private readonly gmSelectedEnemyIdS = this.store.selectSignal(EncounterState.gmSelectedEnemyId);
   private readonly enemyPlansS = this.store.selectSignal(EncounterState.enemyPlannedActions);
+  private readonly staminaRulesS = this.store.selectSignal(EncounterState.staminaRules);
   private readonly apCostsS = this.store.selectSignal(EncounterState.apCosts);
   private readonly armedAbilityIdS = this.store.selectSignal(EncounterState.armedAbilityId);
   private readonly intelS = this.store.selectSignal(EncounterState.intel);
@@ -175,6 +177,8 @@ export class GridComponent implements OnInit {
   get gmSelectedEnemyId(): string | null { return this.gmSelectedEnemyIdS(); }
   get enemyPlannedActions(): Record<string, PlannedActionEntry[]> { return this.enemyPlansS(); }
   get apCosts(): Record<string, number> { return this.apCostsS() ?? DEFAULT_AP_COSTS; }
+  /** The stamina rules, when this battle uses them (SPRINT_STAMINA_PROTOTYPE). */
+  get staminaRules(): StaminaRulesDto | null { return this.staminaRulesS() ?? null; }
   /** The selected character's AP costs: its own (a trait hook) over the phase's (SPRINT_H2_1 T6). */
   get selectedApCosts(): Readonly<Record<string, number>> { return costsFor(this.selected, this.apCosts); }
   /** What a Disengage costs the selected character: 2, or 1 with Relentless / Slippery. */
@@ -459,7 +463,39 @@ export class GridComponent implements OnInit {
 
   get lockInLabel(): string {
     if (this.lockedIn || this.allSkip) return 'Locked in ✓';
+    if (this.staminaRules && this.actingPlannedCount === 0) return 'Rest'; // an empty plan is a rest (T8)
     return this.controlsSeveral ? `Lock In All (${this.plannedCount}/${this.myCombatants.length} planned)` : 'Lock In';
+  }
+
+  /** Whether Lock In can be pressed: someone has a plan, or (stamina rules) nobody needs one. */
+  get canLockIn(): boolean {
+    return !this.lockedIn && (this.actingPlannedCount > 0 || (!!this.staminaRules && !this.allSkip));
+  }
+
+  /** What the selected character's queue does to their stamina; null without the stamina rules. */
+  private get staminaForecast(): StaminaForecast | null {
+    const [me, rules] = [this.selected, this.staminaRules];
+    return me && rules && !this.lockedIn ? forecastStamina(me, this.selectedPlan, rules, this.apCosts) : null;
+  }
+
+  get staminaLine(): string | null {
+    const f = this.staminaForecast;
+    return f && forecastLine(f);
+  }
+
+  get staminaWarning(): string | null {
+    const f = this.staminaForecast;
+    return f && forecastWarning(f, this.staminaRules!);
+  }
+
+  /** The thin bar under a token: width in percent as playback has shown it, or null for none. */
+  staminaBar(c: Combatant): number | null {
+    const now = this.playback.staminaOf(c);
+    return now === null || this.playback.isDefeated(c) ? null : staminaPercent(now, c.stamina!.max);
+  }
+
+  isWinded(c: Combatant): boolean {
+    return (this.playback.staminaOf(c) ?? 1) <= 0;
   }
 
   isMine(combatant: Combatant): boolean {
@@ -645,6 +681,7 @@ export class GridComponent implements OnInit {
     const notes = [outOfSight.get(combatant.id), acrossCliff.get(combatant.id), highGround.get(combatant.id)]
       .filter((n): n is string => !!n);
     return `${combatant.characterName} (HP: ${this.playback.hpOf(combatant)}/${combatant.maxHp})${state}${shown}`
+      + (combatant.stamina && !state ? ` — ${staminaTitle(combatant.stamina, this.playback.staminaOf(combatant)!)}` : '')
       + notes.map(n => ` — ${n}`).join('');
   }
 
@@ -1225,7 +1262,7 @@ export class GridComponent implements OnInit {
   }
 
   onLockIn(): void {
-    if (this.lockedIn || this.actingPlannedCount === 0) return;
+    if (!this.canLockIn) return;
     this.lockedIn = true;
     this.disengageArmed = false;
     if (this.armedAbilityId) this.store.dispatch(new DisarmAbility());

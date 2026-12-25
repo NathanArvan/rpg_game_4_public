@@ -351,5 +351,32 @@ public class EnemyAiTests
         Assert.All(plans.Values, q => Assert.Equal(ActionType.Move, q[0].Type));
         Assert.True(sw.ElapsedMilliseconds < 1500, $"10 AI plans on 60×60 took {sw.ElapsedMilliseconds} ms");
     }
-}
 
+    // ----- Stamina rules (SPRINT_STAMINA_PROTOTYPE P7) -----
+
+    [Theory]
+    [InlineData(null, 2)] // full: swings as often as its AP allows
+    [InlineData(5, 2)] // above half of 8
+    [InlineData(4, 1)] // half: one attack, the rest is a breather
+    [InlineData(3, 0)] // one attack would leave it Winded: rests
+    [InlineData(-1, 0)]
+    public void WithStaminaRules_ItPacesItself(int? stamina, int attacks)
+    {
+        var goblin = C("g1", 5, 6);
+        goblin = goblin with { Stamina = stamina, Profile = goblin.Profile with { Stamina = new StaminaProfile(8, 12) } };
+        var hero = C("hero", 5, 5);
+        var plans = EnemyAi.PlanRound(new EncounterState(20, 20, [hero, goblin]),
+            new Dictionary<string, string> { ["hero"] = "party", ["g1"] = "enemy" }, ["g1"],
+            RulesConfig.Default with { Stamina = StaminaRules.Default });
+        Assert.Equal(Enumerable.Repeat(PlannedAction.Melee("hero"), attacks), plans["g1"]);
+    }
+
+    [Fact]
+    public void WithStaminaRules_ItRestsInsteadOfDefending()
+    {
+        var plans = EnemyAi.PlanRound(new EncounterState(20, 20, [C("hero", 0, 1), OffMap("g1")]),
+            new Dictionary<string, string> { ["hero"] = "party", ["g1"] = "enemy" }, ["g1"],
+            RulesConfig.Default with { Stamina = StaminaRules.Default });
+        Assert.Empty(plans["g1"]);
+    }
+}

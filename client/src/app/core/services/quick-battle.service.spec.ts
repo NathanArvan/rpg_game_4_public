@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideStore, Store } from '@ngxs/store';
-import { QuickBattleService } from './quick-battle.service';
+import { QuickBattleService, STAMINA_RULES_KEY } from './quick-battle.service';
 import { GameHubService } from './game-hub.service';
 import { SessionState } from '../../state/session/session.state';
 import { EncounterState } from '../../state/encounter/encounter.state';
@@ -11,6 +11,8 @@ describe('QuickBattleService', () => {
   let service: QuickBattleService;
   let store: Store;
   const hub = jasmine.createSpyObj<GameHubService>('GameHubService', ['connect', 'startQuickBattle', 'getQuickBattlePresets']);
+
+  afterEach(() => localStorage.removeItem(STAMINA_RULES_KEY));
 
   beforeEach(() => {
     hub.connect.and.resolveTo();
@@ -25,7 +27,7 @@ describe('QuickBattleService', () => {
   it('starts a battle and remembers the session as a player-view quick battle', async () => {
     await service.start('skirmish');
 
-    expect(hub.startQuickBattle).toHaveBeenCalledWith('skirmish');
+    expect(hub.startQuickBattle).toHaveBeenCalledWith('skirmish', false);
     const session = store.snapshot().session;
     expect(session.joinCode).toBe('QB1234');
     expect(session.quickBattlePresetId).toBe('skirmish');
@@ -55,5 +57,13 @@ describe('QuickBattleService', () => {
     expect(store.snapshot().encounter.active).toBeFalse();
     expect(store.snapshot().session.quickBattlePresetId).toBeNull();
     expect(store.snapshot().session.joinCode).toBeNull();
+  });
+
+  it('remembers the Stamina rules checkbox, so Restart and Play again keep it', async () => {
+    service.staminaRules = true;
+    await service.start('skirmish');
+    await service.start('skirmish');
+    expect(hub.startQuickBattle.calls.mostRecent().args).toEqual(['skirmish', true]);
+    expect(localStorage.getItem(STAMINA_RULES_KEY)).toBe('true');
   });
 });

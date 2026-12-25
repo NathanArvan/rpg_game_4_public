@@ -22,12 +22,20 @@ public record ActiveEncounterEntry(
     bool FogOfWar = false,
     string? GmUserId = null,
     string IntelSharing = "shared",
-    string? QuickBattlePresetId = null)
+    string? QuickBattlePresetId = null,
+    bool StaminaRules = false)
 {
+    /// <summary>The rules this encounter is played by (stamina prototype, SPRINT_STAMINA_PROTOTYPE P3).</summary>
+    public RpgGame.Rules.RulesConfig Rules => Services.StaminaMode.Config(StaminaRules);
+
     /// <summary>Allies may Call Out (3C.2, SPRINT_3C S2): a fogged encounter whose players see only their own characters' sight.</summary>
     public bool CallOutAllowed => FogOfWar && IntelSharing == RpgGame.Domain.Entities.IntelSharingModes.CallOut;
 }
 public record Position(int X, int Y);
+
+/// <summary>A combatant's live stamina in <c>encounter:{id}:stamina</c> (SPRINT_STAMINA_PROTOTYPE P3); no entry = full.</summary>
+/// <param name="SteadyRounds">Rounds, the next one included, during which it can't be Staggered.</param>
+public record StaminaEntry(int Stamina, int SteadyRounds = 0);
 
 /// <summary>
 /// A last known enemy position (3C.2, SPRINT_3C S4): an enemy a viewer no longer sees, where it was last seen or reported.

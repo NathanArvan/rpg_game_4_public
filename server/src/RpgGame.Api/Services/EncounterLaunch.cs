@@ -24,7 +24,8 @@ internal static class EncounterLaunch
         bool planningTimerEnabled,
         string? mapName = null,
         string? gmUserId = null,
-        string? quickBattlePresetId = null)
+        string? quickBattlePresetId = null,
+        bool staminaRules = false)
     {
         var sessionIdStr = sessionId.ToString();
         var timerSeconds = planningTimerEnabled ? GameConstants.PlanningTimerSeconds : 0;
@@ -40,7 +41,8 @@ internal static class EncounterLaunch
             encounter.FogOfWar,
             gmUserId,
             encounter.FogOfWar ? encounter.IntelSharing : RpgGame.Domain.Entities.IntelSharingModes.Shared,
-            quickBattlePresetId);
+            quickBattlePresetId,
+            staminaRules);
 
         await redisState.SetActiveEncounterAsync(sessionIdStr, activeEncounterEntry);
         await redisState.SetMapAsync(encounter.Id.ToString(), map);
@@ -57,12 +59,13 @@ internal static class EncounterLaunch
         var battleMap = map.ToBattleMap();
         var planningCombatantDtos = starts.Select(s => CombatantDtos.Planning(s.Combatant, s.CurrentHp,
             position: map.Positions.TryGetValue(s.Combatant.Id.ToString(), out var p) ? new RpgGame.Rules.GridPosition(p.X, p.Y) : null,
-            map: battleMap, hidden: s.Hidden)).ToList();
+            map: battleMap, hidden: s.Hidden, config: activeEncounterEntry.Rules)).ToList();
 
         return new EncounterStartedResult(
             sessionId,
             new EncounterStartedPayload(encounter.Id.ToString(), combatantDtos, mapDto, encounter.FogOfWar, activeEncounterEntry.IntelSharing),
-            new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts(activeEncounterEntry.CallOutAllowed)));
+            new PlanningPhaseStartedPayload(1, timerSeconds, planningCombatantDtos, RulesWireMapping.ApCosts(activeEncounterEntry.CallOutAllowed, activeEncounterEntry.Rules),
+                StaminaRules: StaminaMode.RulesDto(activeEncounterEntry.Rules)));
     }
 
     /// <summary>The wire map (SPRINT_3M M6): size, positions, the terrain snapshot, the terrain table, the heights by row

@@ -220,6 +220,23 @@ public class RedisGameState : IRedisGameState
             await db.SetAddAsync(key, combatantIds.Select(id => (RedisValue)id).ToArray());
     }
 
+    // Stamina (stamina prototype, SPRINT_STAMINA_PROTOTYPE P3): encounter:{id}:stamina, combatantId → JSON { stamina,
+    // steadyRounds }. Written after each round for those it changed; deleted when the encounter ends.
+    public async Task<Dictionary<string, StaminaEntry>> GetStaminaAsync(string encounterId)
+    {
+        var db = _redis.GetDatabase();
+        var entries = await db.HashGetAllAsync($"encounter:{encounterId}:stamina");
+        return entries.ToDictionary(e => e.Name.ToString(),
+            e => JsonSerializer.Deserialize<StaminaEntry>(e.Value.ToString(), _jsonOptions)!);
+    }
+
+    public async Task SetStaminaAsync(string encounterId, string combatantId, StaminaEntry stamina) =>
+        await _redis.GetDatabase().HashSetAsync($"encounter:{encounterId}:stamina", combatantId,
+            JsonSerializer.Serialize(stamina, _jsonOptions));
+
+    public async Task ClearStaminaAsync(string encounterId) =>
+        await _redis.GetDatabase().KeyDeleteAsync($"encounter:{encounterId}:stamina");
+
     // --- Planning phase ---
 
     public async Task SetPlannedActionAsync(string encounterId, string combatantId, string actionJson)

@@ -107,12 +107,12 @@ public class BattleReportTests
     [Fact]
     public void TheSetupHash_IgnoresNamesAndIds_AndChangesWithTheNumbers()
     {
-        static string Hash(string name, int hp, int x, Action<CombatProfileValues>? retune = null)
+        static string Hash(string name, int hp, int x, Action<CombatProfileValues>? retune = null, bool staminaRules = false)
         {
             var c = Combatant(Guid.NewGuid(), name, "player", "u" + name, 0);
             retune?.Invoke(c.Profile!);
             var state = new CombatantState(c.Id.ToString(), name, hp, CombatProfile.Default, new GridPosition(x, 1));
-            return SetupHash.Of(new Encounter { Combatants = [c] }, new EncounterState(20, 20, [state]));
+            return SetupHash.Of(new Encounter { Combatants = [c] }, new EncounterState(20, 20, [state]), staminaRules);
         }
 
         var hash = Hash("Mira", 20, 1);
@@ -120,5 +120,12 @@ public class BattleReportTests
         Assert.NotEqual(hash, Hash("Mira", 19, 1));
         Assert.NotEqual(hash, Hash("Mira", 20, 2));
         Assert.NotEqual(hash, Hash("Mira", 20, 1, p => p.Dodge++));
+
+        // Stamina values (SPRINT_STAMINA_PROTOTYPE P3) count only when the battle uses them.
+        static void Stamina(CombatProfileValues p) => p.Stamina = new StaminaValues { Max = 12, Defence = 14 };
+        Assert.Equal(hash, Hash("Mira", 20, 1, Stamina));
+        var played = Hash("Mira", 20, 1, Stamina, staminaRules: true);
+        Assert.NotEqual(hash, played);
+        Assert.NotEqual(played, Hash("Mira", 20, 1, p => { Stamina(p); p.Stamina!.Max++; }, staminaRules: true));
     }
 }

@@ -47,7 +47,9 @@ public class CombatProfileCatalogTests : IDisposable
         Assert.Equal(
             new CombatProfile(bruiser.MaxHp, bruiser.MovementRange, bruiser.Speed, bruiser.MeleeAccuracy,
                 bruiser.RangedAccuracy, bruiser.Dodge, DamageDie.Parse(bruiser.BaseDamage), bruiser.MaxAp) { VisionRange = 6 },
-            rules with { Abilities = [], Affinities = [] });
+            rules with { Abilities = [], Affinities = [], Stamina = null });
+        // Stamina values (SPRINT_STAMINA_PROTOTYPE T2) travel with it; only battles with those rules read them.
+        Assert.Equal(new StaminaProfile(12, 11, DefenceKind.Block, BlockValue: 2, Poise: 2, Armour: 1, Impact: 3), rules.Stamina);
         // The loadout (3B.3) is copied in full and reaches the rules engine, and so are the ley affinities (3M.5).
         Assert.Equal(["power_strike", "cleave"], rules.Abilities.Select(a => a.Id));
         Assert.Equal(["ravager"], rules.Affinities.Select(a => a.Id));

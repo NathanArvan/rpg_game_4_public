@@ -78,7 +78,10 @@ internal static class RulesWireMapping
     public static Dictionary<string, int> ApCosts(bool callOut = false, RulesConfig? config = null)
     {
         config ??= RulesConfig.Default;
-        return RulesConfig.BasicActionTypes.Where(t => callOut || t != ActionType.CallOut).ToDictionary(ToWire, config.ApCost);
+        return RulesConfig.BasicActionTypes
+            .Where(t => callOut || t != ActionType.CallOut)
+            .Where(t => config.Stamina is null || t != ActionType.Defend) // SPRINT_STAMINA_PROTOTYPE T8
+            .ToDictionary(ToWire, config.ApCost);
     }
 
     /// <summary>Why an attack was wasted, as a wire string; null when it wasn't.</summary>
@@ -127,6 +130,14 @@ internal static class RulesWireMapping
         StopReason.Blocked => "blocked",
         StopReason.Fell => "fell",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
+    };
+
+    /// <summary>"dodged", "blocked" or null (stamina rules).</summary>
+    public static string? ToWire(DefenceResult result) => result switch
+    {
+        DefenceResult.Dodged => "dodged",
+        DefenceResult.Blocked => "blocked",
+        _ => null,
     };
 
     public static string ToWire(EffectType type) => type switch

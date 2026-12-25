@@ -57,6 +57,9 @@ export class GmEnemyPlannerComponent {
     return queue && queue.length > 0 ? queue : null;
   }
 
+  /** The battle uses the stamina rules: no Defend, and an unplanned monster rests. */
+  get staminaRules() { return this.store.selectSnapshot(EncounterState.staminaRules); }
+
   queueSummary(queue: PlannedActionEntry[]): string {
     return queue.map(a => this.planSummary(a)).join(' · ');
   }

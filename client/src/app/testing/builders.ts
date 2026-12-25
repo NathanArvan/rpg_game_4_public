@@ -10,7 +10,7 @@
  */
 import {
   MapDto,
-  CallOutResult, HideResult, RevealedResult, SpottedResult,
+  CallOutResult, HideResult, RevealedResult, SpottedResult, CombatantStaminaDto, StaminaChangeDto, StaminaRulesDto,
   IntelDto,
   TerrainTypeDto,
   LeyAffinityDto,
@@ -61,7 +61,7 @@ export function makeAbility(
   const id = rest.id ?? 'power_strike';
   return {
     id, name: id, description: '', apCost: 3, cooldown: 2, tags: [], move: null, appliesConditions: [],
-    activation: 'active', trigger: null, channeled: null, requiresChanneling: false,
+    activation: 'active', trigger: null, channeled: null, requiresChanneling: false, stamina: null,
     ...rest,
     targeting: makeTargeting(targeting),
   };
@@ -204,9 +204,28 @@ export function makePlanningCombatant(overrides: Partial<PlanningCombatantDto> =
     movementRange: 6, maxAp: 4, status: 'standing', bleedoutRoundsLeft: 0, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
     leyAffinities: [], visionRange: 8, perception: 0, position: null, isHidden: false, traits: [], apCosts: null,
-    channelingPowerBonus: 0,
+    channelingPowerBonus: 0, stamina: null,
     ...overrides,
   };
+}
+
+/** The stamina rules' numbers as the server sends them (SPRINT_STAMINA_PROTOTYPE T1). */
+export const STAMINA_RULES: StaminaRulesDto = {
+  attackCost: 3, recovery: 2, recoveryPerAp: 2, debtLimit: 6, baseDefence: 8, windedDamage: 4,
+};
+
+/** A combatant's stamina; defaults to a full Vanguard (12, blocks at 15). */
+export function makeStamina(overrides: Partial<CombatantStaminaDto> = {}): CombatantStaminaDto {
+  return {
+    current: overrides.max ?? 12, max: 12, defence: 15, defenceKind: 'block', dodgeCost: 2, blockValue: 3, blocksRanged: true,
+    poise: 1, armour: 0, impact: 2, ...overrides,
+  };
+}
+
+/** A tick's stamina change; defaults to `b` going from 8 to 6. */
+export function makeStaminaChange(overrides: Partial<StaminaChangeDto> = {}): StaminaChangeDto {
+  const combatantId = overrides.combatantId ?? 'b';
+  return { combatantId, combatantName: combatantId, before: 8, stamina: 6, winded: false, staggered: false, feedText: null, ...overrides };
 }
 
 /** A combatant as the server sends it in EncounterStarted. */
@@ -229,7 +248,7 @@ export function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
     status: 'standing', bleedoutRoundsLeft: 0, combatantType: 'player', isAiControlled: false,
     profileName: 'Test', movementRange: 6, maxAp: 4, abilities: [], cooldowns: {}, conditions: [],
     baseMovementRange: overrides.movementRange ?? 6, baseMaxAp: overrides.maxAp ?? 4, blocks: [], opportunityAttacks: true,
-    leyAffinities: [], visionRange: 8, perception: 0, isHidden: false, traits: [], apCosts: {}, channelingPowerBonus: 0,
+    leyAffinities: [], visionRange: 8, perception: 0, isHidden: false, traits: [], apCosts: {}, channelingPowerBonus: 0, stamina: null,
     ...overrides,
   };
 }
@@ -269,6 +288,7 @@ export function makeAttack(overrides: Partial<AttackResult> = {}): AttackResult 
     hit: false, damage: 0, targetNewHp: 10, targetDefeated: false, wasted: false, feedText: '',
     roll: null, wastedReason: null, targetStatus: 'standing', finishingBlow: false, abilityId: null, moveBonus: 0,
     conditionDamage: 0, interceptedFromId: null, channelingDamage: 0, traitDamage: 0, traitDamageName: null, ambushDamage: 0,
+    defended: null, staminaDamage: 0, windedDamage: 0, damageAbsorbed: 0,
     ...overrides,
   };
 }
@@ -313,7 +333,7 @@ export function makeAbilityUse(overrides: Partial<AbilityUseResult> = {}): Abili
 export function makeTick(overrides: Partial<TickResult> = {}): TickResult {
   return {
     tickIndex: 0, movements: [], attacks: [], effects: [], abilityUses: [], heals: [], conditions: [], blocked: [],
-    reactions: [], watching: [], sightings: null, callOuts: null, hides: null, revealed: null, spotted: null, ...overrides,
+    reactions: [], watching: [], sightings: null, callOuts: null, hides: null, revealed: null, spotted: null, stamina: null, ...overrides,
   };
 }
 
@@ -422,7 +442,7 @@ export function makeBleedout(overrides: Partial<BleedoutResultDto> = {}): Bleedo
 export function makePayload(overrides: Partial<ResolutionPayload> = {}): ResolutionPayload {
   return {
     ticks: [], newRoundNumber: 2, defeatedCombatantIds: [], updatedCombatants: [], queues: [], endOfRound: [], revivedCombatantIds: [],
-    expiredConditions: [], periodic: [], unusedReactions: [], fogged: false,
+    expiredConditions: [], periodic: [], unusedReactions: [], fogged: false, staminaRecovered: null,
     ...overrides,
   };
 }
@@ -449,7 +469,7 @@ export function makeSnapshot(overrides: Partial<EncounterSnapshot> = {}): Encoun
       intelSharing: 'shared',
     },
     planning: {
-      roundNumber: 2, planningTimerDurationSeconds: 0, apCosts: { move: 1 }, intel: [],
+      roundNumber: 2, planningTimerDurationSeconds: 0, apCosts: { move: 1 }, intel: [], staminaRules: null,
       combatants: [makePlanningCombatant({ id: 'hero', position: { x: 1, y: 2 } })],
     },
     roundPhase: 'planning', planningTimerExpiresAt: null, myPlans: {}, lockedInNames: [],

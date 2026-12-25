@@ -1,3 +1,4 @@
+using RpgGame.Api.Abilities;
 using RpgGame.Api.Classes;
 using RpgGame.Api.CombatProfiles;
 using RpgGame.Api.Progression;
@@ -303,5 +304,37 @@ public class CharacterBuildTests
         Assert.Equal((2, 2, null), (Build("rogue", 1).AmbushAccuracyBonus, Build("rogue", 1).AmbushDamageBonus, Build("rogue", 1).ChannelingPowerBonus));
         Assert.Equal(1, Build("arcanist", 1).ChannelingPowerBonus);
         Assert.Null(Build("arcanist", 1).AmbushAccuracyBonus);
+    }
+
+    // ----- Stamina values (SPRINT_STAMINA_PROTOTYPE T2, P2) -----
+
+    [Fact]
+    public void Stamina_IsTheClasss_AndDodgeGainsRaiseDefenceToo()
+    {
+        var level1 = Build("vanguard", 1).Stamina!;
+        Assert.Equal((12, 15, "block", 3, true, 1), (level1.Max, level1.Defence, level1.Kind, level1.BlockValue, level1.BlocksRanged, level1.Poise));
+
+        // +1 Dodge at level 8; the maximum doesn't grow.
+        var level10 = Build("vanguard", 10);
+        Assert.Equal((11, 16, 12), (level10.Dodge, level10.Stamina!.Defence, level10.Stamina.Max));
+        Assert.Equal(15, Classes.Find("vanguard")!.Stamina!.Defence); // the class file's own values aren't touched
+    }
+
+    [Fact]
+    public void EveryClassAndProfile_HasStaminaValues()
+    {
+        Assert.All(Classes.All, c => Assert.NotNull(c.Stamina));
+        Assert.All(TestProfiles.Catalog.All, p => Assert.NotNull(p.Snapshot().Stamina));
+    }
+
+    [Theory]
+    [InlineData("shield_bash", 3)]
+    [InlineData("garrote", 3)]
+    public void StunningBlows_TradeTheStunForImpact(string id, int ap)
+    {
+        var ability = AbilityMapping.ToRules(TestProfiles.Catalog.Abilities.Find(id)!);
+        Assert.Equal(ap, ability.ApCost);
+        Assert.Equal(5, ability.Stamina!.Impact);
+        Assert.True(ability.Stamina.Skips("stunned"));
     }
 }

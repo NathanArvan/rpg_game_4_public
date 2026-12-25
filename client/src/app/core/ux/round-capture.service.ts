@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Actions, ofActionDispatched, Store } from '@ngxs/store';
-import { CombatantDto, PlanningCombatantDto } from '../../contracts/hub-contracts.generated';
+import { CombatantDto, PlanningCombatantDto, StaminaRulesDto } from '../../contracts/hub-contracts.generated';
 import { ClearEncounter, EncounterStarted, PlanningPhaseStarted, ResolutionCompleted } from '../../state/encounter/encounter.actions';
 import { MapStateModel } from '../../state/map/map.state.model';
 import { FeedState } from '../../state/feed/feed.state';
@@ -26,7 +26,7 @@ export class RoundCaptureService {
   readonly lastRound = signal<LabScene | null>(null);
 
   private combatants: CombatantDto[] = [];
-  private planning: { round: number; rows: PlanningCombatantDto[] } | null = null;
+  private planning: { round: number; rows: PlanningCombatantDto[]; staminaRules: StaminaRulesDto | null } | null = null;
 
   constructor() {
     const actions$ = inject(Actions);
@@ -41,7 +41,7 @@ export class RoundCaptureService {
       this.lastRound.set(null);
     });
     actions$.pipe(ofActionDispatched(PlanningPhaseStarted)).subscribe((a: PlanningPhaseStarted) => {
-      this.planning = { round: a.roundNumber, rows: a.combatants };
+      this.planning = { round: a.roundNumber, rows: a.combatants, staminaRules: a.staminaRules };
     });
     // Dispatched by playback before the round's end positions are applied: the map still shows where the round began.
     actions$.pipe(ofActionDispatched(ResolutionCompleted)).subscribe((a: ResolutionCompleted) => this.capture(a));
@@ -74,6 +74,7 @@ export class RoundCaptureService {
       },
       combatants: this.combatants,
       planning: this.planning.rows,
+      ...(this.planning.staminaRules ? { staminaRules: this.planning.staminaRules } : {}),
       positions: map.positions,
       roundNumber: round,
       feed,

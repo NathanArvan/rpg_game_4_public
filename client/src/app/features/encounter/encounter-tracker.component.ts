@@ -1,3 +1,4 @@
+import { staminaPercent, staminaTitle } from '../../rules/stamina';
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { Store } from '@ngxs/store';
@@ -52,6 +53,19 @@ export class EncounterTrackerComponent {
   /** HP as far as the round's playback has revealed it (the store already holds the final HP). */
   hpOf(combatant: Combatant): number {
     return this.playback.hpOf(combatant);
+  }
+
+  /** Stamina as far as playback has shown it (stamina rules); null without them. */
+  staminaOf(c: Combatant): number | null {
+    return this.playback.staminaOf(c);
+  }
+
+  staminaTitle(c: Combatant): string {
+    return staminaTitle(c.stamina!, this.staminaOf(c)!);
+  }
+
+  staminaPercent(c: Combatant): number {
+    return staminaPercent(this.staminaOf(c)!, c.stamina!.max);
   }
 
   /** Conditions as far as the round's playback has revealed them (3B.4). */

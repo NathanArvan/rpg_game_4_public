@@ -94,8 +94,10 @@ public sealed class RejoinService(
             active.RoundNumber,
             timerLeft,
             records.Select(r => CombatantDtos.Planning(r.Entity, r.State.Hp, r.State.Status, r.State.BleedoutRoundsLeft,
-                r.State.Cooldowns, r.StoredConditions, r.State.Position, battleMap, r.State.Hidden)).ToList(),
-            RulesWireMapping.ApCosts(active.CallOutAllowed)), known);
+                r.State.Cooldowns, r.StoredConditions, r.State.Position, battleMap, r.State.Hidden,
+                active.Rules, r.State.Stamina)).ToList(),
+            RulesWireMapping.ApCosts(active.CallOutAllowed, active.Rules),
+            StaminaRules: StaminaMode.RulesDto(active.Rules)), known);
         if (active.FogOfWar && !viewer.IsGm)
         {
             var intel = await redisState.GetIntelAsync(active.EncounterId) ?? [];

@@ -85,6 +85,8 @@ export function damageParts(a: AttackResult): RollPart[] {
     { label: 'Channeling', value: a.channelingDamage ?? 0 },
     { label: a.traitDamageName ?? 'traits', value: a.traitDamage ?? 0 },
     { label: 'ambush', value: a.ambushDamage ?? 0 }, // H2.1, SPRINT_H2_1 T8
+    { label: 'winded', value: a.windedDamage ?? 0 }, // stamina rules
+    { label: a.defended === 'blocked' ? 'blocked' : 'armour', value: -(a.damageAbsorbed ?? 0) },
   ]);
   const base = a.damage - sum(mods);
   return mods.length > 0 && base >= 0 ? [{ label: 'roll', value: base }, ...mods] : [];
@@ -102,20 +104,23 @@ export function announceAttack(a: AttackResult, abilityName?: string): Announcem
   if (a.wasted) return { title, outcome: wastedLabel(a.wastedReason), tone: 'wasted' };
 
   const r = a.roll;
-  const card: Announcement = { title, outcome: a.hit ? 'HIT' : 'MISS', tone: a.hit ? 'hit' : 'miss' };
+  const card: Announcement = { title, outcome: a.defended ? a.defended.toUpperCase() : a.hit ? 'HIT' : 'MISS', tone: a.hit ? 'hit' : 'miss' };
   if (r) {
     const parts = rollParts(r);
     card.roll = `d20 ${r.d20} ${signed(parts.accuracy)} = ${r.d20 + r.accuracy}`;
     // A shot into the fog (3C PR 2) knows nothing of the target's dodge.
-    if (a.targetId !== null) card.vs = `${joinParts(parts.dodge)} = ${r.targetDodge}`;
+    if (a.targetId !== null) card.vs = `${joinParts(parts.dodge)} = ${r.targetDodge}`.replace(/^Dodge/, a.defended || a.staminaDamage ? 'Defence' : 'Dodge');
   }
-  if (!a.hit || a.targetId === null) return card;
+  if (a.targetId === null) return card;
+  const stamina = a.staminaDamage ? `−${a.staminaDamage} stamina` : '';
+  if (a.defended === 'dodged') card.detail = stamina;
+  if (!a.hit && a.defended !== 'blocked') return card;
 
   if (a.finishingBlow) {
     card.detail = `${target} is finished off`;
   } else {
     const parts = damageParts(a);
-    card.detail = `${a.damage} damage${parts.length > 0 ? ` (${joinParts(parts)})` : ''}`;
+    card.detail = `${a.damage} damage${parts.length > 0 ? ` (${joinParts(parts)})` : ''}${stamina ? `, ${stamina}` : ''}`;
   }
   if (a.interceptedFromId) card.detail += ' — intercepted';
   return card;
@@ -140,11 +145,15 @@ export function announceMultiAttack(attacks: readonly AttackResult[], abilityNam
     return column;
   });
   const hits = attacks.filter(a => !a.wasted && a.hit).length;
-  const misses = attacks.filter(a => !a.wasted && !a.hit).length;
-  const wasted = attacks.length - hits - misses;
-  if (hits + misses === 0) return { title, outcome: wastedLabel(first.wastedReason), tone: 'wasted', targets };
+  const count = (result: string) => attacks.filter(a => !a.wasted && a.defended === result).length;
+  const [blocked, dodged] = [count('blocked'), count('dodged')]; // stamina rules
+  const misses = attacks.filter(a => !a.wasted && !a.hit && !a.defended).length;
+  const wasted = attacks.filter(a => a.wasted).length;
+  if (wasted === attacks.length) return { title, outcome: wastedLabel(first.wastedReason), tone: 'wasted', targets };
   const outcome = [
     hits > 0 ? `${hits} HIT${hits > 1 ? 'S' : ''}` : '',
+    blocked > 0 ? `${blocked} BLOCKED` : '',
+    dodged > 0 ? `${dodged} DODGED` : '',
     misses > 0 ? `${misses} MISS${misses > 1 ? 'ES' : ''}` : '',
     wasted > 0 ? `${wasted} WASTED` : '',
   ].filter(Boolean).join(' · ');

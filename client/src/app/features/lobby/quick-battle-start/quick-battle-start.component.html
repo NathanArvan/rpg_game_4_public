@@ -9,6 +9,10 @@
       {{ starting ? 'Starting…' : 'Start Quick Battle' }}
     </button>
   </div>
+  <label class="stamina-rules" title="Attacks cost stamina, and dodging and blocking spend it. Run out and you're Winded. AP you hold back brings it back.">
+    <input type="checkbox" [(ngModel)]="staminaRules" data-testid="stamina-rules" />
+    Stamina rules (prototype)
+  </label>
   <p class="description" *ngIf="selectedPreset as preset">{{ preset.description }}</p>
   <p class="error" *ngIf="error">{{ error }}</p>
 </div>

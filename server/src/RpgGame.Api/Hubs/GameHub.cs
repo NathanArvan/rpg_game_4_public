@@ -117,12 +117,12 @@ public class GameHub(
     /// One-click battle: new campaign + session + encounter from a preset, with the caller controlling
     /// the whole party against AI enemies. Returns the new session so the client can act in it.
     /// </summary>
-    public async Task<QuickBattleStartedResult> StartQuickBattle(string presetId)
+    public async Task<QuickBattleStartedResult> StartQuickBattle(string presetId, bool staminaRules)
     {
         QuickBattleStart r;
         try
         {
-            r = await quickBattleSvc.StartAsync(Context.UserIdentifier!, presetId);
+            r = await quickBattleSvc.StartAsync(Context.UserIdentifier!, presetId, staminaRules);
         }
         catch (GameActionException ex)
         {

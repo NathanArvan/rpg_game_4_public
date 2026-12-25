@@ -159,4 +159,13 @@ describe('announcement (the centre card)', () => {
       expect(announceExpiries([makeExpiredCondition({ combatantName: 'Goblin', conditionName: 'Marked' })]).detail).toBe('Goblin: Marked');
     });
   });
+
+  it('names a block and a dodge, and what they cost (SPRINT_STAMINA_PROTOTYPE P6)', () => {
+    const blocked = announceAttack(makeAttack({
+      defended: 'blocked', damage: 1, damageAbsorbed: 3, staminaDamage: 1, roll: makeRoll({ d20: 11, accuracy: 0, targetDodge: 15 }),
+    }));
+    expect(blocked).toEqual(jasmine.objectContaining({ outcome: 'BLOCKED', vs: 'Defence 15 = 15', detail: '1 damage (4 roll − 3 blocked), −1 stamina' }));
+    const dodged = announceAttack(makeAttack({ defended: 'dodged', staminaDamage: 2 }));
+    expect(dodged).toEqual(jasmine.objectContaining({ outcome: 'DODGED', detail: '−2 stamina', tone: 'miss' }));
+  });
 });

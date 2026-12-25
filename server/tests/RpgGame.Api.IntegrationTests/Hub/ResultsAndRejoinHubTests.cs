@@ -210,7 +210,7 @@ public class ResultsAndRejoinHubTests(ApiFactory api) : IAsyncLifetime
     [Fact]
     public async Task Two_triggers_for_one_round_resolve_it_once()
     {
-        var battle = await _gm.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-walls");
+        var battle = await _gm.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-walls", false);
         var started = await _gm.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
         await _gm.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 1);
         var hero = started.Combatants.Single(c => c.CharacterName == "Hero").Id;

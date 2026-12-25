@@ -34,16 +34,20 @@ function basicAction(
   return {
     id, name, description, apCost: apCost(id, costs), cooldown: 0, tags,
     targeting: { kind: 'combatant', filter, range, count: null, includeSelf: false },
-    move: null, appliesConditions: [], activation: 'active', trigger: null, channeled: null, requiresChanneling: false,
+    move: null, appliesConditions: [], activation: 'active', trigger: null, channeled: null, requiresChanneling: false, stamina: null,
   };
 }
 
-/** Melee Attack and Ranged Attack, costed from the combatant's own AP table (`costsFor`). */
-export function basicAttacks(costs: Readonly<Record<string, number>>): AbilityDto[] {
-  return [
+/**
+ * Melee Attack and Ranged Attack, costed from the combatant's own AP table (`costsFor`).
+ * @param attackStamina what each costs with the stamina rules; null without them.
+ */
+export function basicAttacks(costs: Readonly<Record<string, number>>, attackStamina: number | null = null): AbilityDto[] {
+  const attacks = [
     basicAction(costs, 'melee_attack', 'Melee Attack', ['melee'], 'enemy', MELEE_REACH, 'A basic weapon attack. Use it as often as your AP allows.'),
     basicAction(costs, 'ranged_attack', 'Ranged Attack', ['ranged'], 'enemy', UNLIMITED_RANGE, 'A basic shot. Use it as often as your AP allows.'),
   ];
+  return attackStamina === null ? attacks : attacks.map(a => ({ ...a, stamina: { cost: attackStamina, isAttack: true, isEffort: true } }));
 }
 
 /** Stabilize (3B.5). Offered to party characters only: monsters die at 0 HP. */

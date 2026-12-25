@@ -250,6 +250,23 @@ Details the spec left open:
 - `AttackOutcome.Hit` means a **clean hit**; a blocked attack has `Defended = Blocked` and may still carry `Damage`. Battle report hit % therefore counts clean hits, and blocked damage counts as damage.
 - The client learns that Defend is off from the phase's AP costs not listing it, as with Call Out. PR 2 has to leave it out there. Until PR 2, `EnemyAi` can still queue a Defend, which does nothing in this mode and recovers as rest.
 
+## PR 2 as built (2026-12-25)
+
+All of P1–P7 and the server half of T8. `Services/StaminaMode.cs` holds the Api's side of the switch and `client/src/app/rules/stamina.ts` the forecast. Try it with the **Stamina rules (prototype)** checkbox, or `/lab?scene=stamina` for every new event.
+
+Where it differs from the plan, or the plan left it open:
+
+- **Tokens have no HP bar,** so the stamina bar sits under the token on its own; the tracker's is under the HP numbers. Empty and red means Winded.
+- **The checkbox lives in this browser** (`rpg.quickBattle.staminaRules`), and Restart and Play again read it from there. A rejoin gets the rules and everyone's stamina from the server.
+- **"Goblin is Staggered and loses their next action this round"**, since the same line is used for the party.
+- **Shield Bash II** trades its Stun for impact like Shield Bash and Garrote. The mode adds a sentence to the ability's description and drops the Stun from its tooltip.
+- **A prepared reaction isn't in the forecast's cost,** because it pays only when it fires; its tooltip says so.
+- **Winded queues are explained, not refused:** the warning also counts the queued attacks that won't happen.
+- **The AI drops an attack that would take it to 0 or less** (P7's "too low to pay"), but only at or below half stamina: above half it keeps its whole queue, even if the last swing winds it.
+- **A shot into the fog says only hit or miss,** so a blocked or dodged one reads as a miss.
+- **Setup hashes don't change** for battles without the mode: stamina values are left out of them.
+- **The switch is Quick Battle only.** Sessions run by a GM always use today's rules.
+
 ---
 
 ## Order of work

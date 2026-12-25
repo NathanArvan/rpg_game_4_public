@@ -80,11 +80,12 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         foreach (var c in living)
             if (!await redisState.HasPlannedActionAsync(encounterId, c.Id)) unplanned.Add(c);
 
-        if (living.Count == 0 || unplanned.Count == living.Count)
+        // With the stamina rules an empty plan is a rest, so locking in without one is fine (SPRINT_STAMINA_PROTOTYPE T8).
+        if (living.Count == 0 || (unplanned.Count == living.Count && !activeEncounter.StaminaRules))
             throw new GameActionException("You must plan an action before locking in.", isActionRejected: true);
 
         var defendJson = JsonSerializer.Serialize(
-            new PlannedActionArray(new List<PlannedActionEntry> { new("defend", null, null) }), _jsonOptions);
+            StaminaMode.DefaultPlan(activeEncounter.StaminaRules), _jsonOptions);
         foreach (var c in unplanned)
             await redisState.SetPlannedActionAsync(encounterId, c.Id, defendJson);
 
@@ -141,8 +142,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
 
         var encounterId = activeEncounter.EncounterId;
         var defendAction = JsonSerializer.Serialize(
-            new PlannedActionArray(new List<PlannedActionEntry> { new("defend", null, null) }),
-            _jsonOptions);
+            StaminaMode.DefaultPlan(activeEncounter.StaminaRules), _jsonOptions);
 
         var missingCombatantIds = new List<string>();
         foreach (var combatant in activeEncounter.Combatants)
@@ -215,7 +215,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
         if (positions is not null && view is not null)
             foreach (var (id, cell) in view.IntelCells) positions.TryAdd(id, cell);
         var check = PlanValidator.Validate(start, rulesProfile, queue,
-            map?.ToBattleMap() ?? BattleMap.Open(1, 1), cooldowns: cooldowns, positions: positions, conditions: budget.Conditions,
+            map?.ToBattleMap() ?? BattleMap.Open(1, 1), activeEncounter.Rules, cooldowns: cooldowns, positions: positions, conditions: budget.Conditions,
             callOutAllowed: activeEncounter.CallOutAllowed);
         if (!check.IsValid)
             throw new GameActionException(check.Error!, isActionRejected: true);
@@ -473,8 +473,7 @@ public class PlanningService(AppDbContext db, IRedisGameState redisState, ILogge
 
         var encounterId = activeEncounter.EncounterId;
         var defendActionJson = JsonSerializer.Serialize(
-            new PlannedActionArray(new List<PlannedActionEntry> { new("defend", null, null) }),
-            _jsonOptions);
+            StaminaMode.DefaultPlan(activeEncounter.StaminaRules), _jsonOptions);
 
         var monsterIds = new List<string>();
         foreach (var combatant in activeEncounter.Combatants)

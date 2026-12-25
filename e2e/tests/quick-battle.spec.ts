@@ -693,3 +693,28 @@ test('Reactions (3B.6 PR 3): the Bruiser intercepts the swing meant for the Skir
   await expect(feedEntries(page).filter({ hasText: /Goblin 1 (strikes|swings at) Skirmisher/ })).toHaveCount(1); // only its 2nd swing
   await expectPlanningRound(page, 2);
 });
+
+test('Stamina rules: the checkbox, the forecast, and stamina spent after a round (stamina prototype PR 2)', async ({ browser }) => {
+  const page = await newActor(browser);
+  const checkbox = page.getByTestId('stamina-rules');
+  await checkbox.check();
+  await startQuickBattle(page, 'Class: Vanguard');
+  await fitMap(page);
+  await expect(page.getByTestId('stamina-badge')).toBeVisible();
+
+  const bar = page.locator('.action-bar');
+  await expect(bar).toContainText('Planning for Bram');
+  await expect(bar.getByRole('button', { name: /Defend/ })).toHaveCount(0);
+  await expect(page.locator('.lock-in-btn')).toHaveText('Rest');
+
+  // Two attacks cost 3 each: 12 → 6, and no AP is held back.
+  await tokenAt(page, 8, 10).click();
+  await tokenAt(page, 8, 10).click();
+  await expect(page.getByTestId('stamina-forecast')).toContainText('Stamina 12 → 6, then +2 at the end of the round');
+
+  await page.locator('.lock-in-btn').click();
+  await expectPlanningRound(page, 2);
+  await expect(feedEntries(page).filter({ hasText: /Bram recovers \d+ stamina/ })).toHaveCount(1);
+  const bram = page.locator('app-encounter-tracker tr', { hasText: 'Bram' }).getByTestId('tracker-stamina');
+  await expect(bram).toHaveAttribute('title', /^Stamina -?\d\/12/); // under 10: at most 6 + 2
+});

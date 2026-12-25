@@ -47,6 +47,7 @@ internal static class EncounterStateLoader
             ?? throw new InvalidOperationException($"Map for encounter {encounterId} not found.");
 
         var hidden = await redisState.GetHiddenAsync(encounterIdStr) ?? []; // 3C.3
+        var stamina = await redisState.GetStaminaAsync(encounterIdStr) ?? []; // empty without the stamina rules
         var records = new Dictionary<string, CombatantRecord>();
         foreach (var c in encounter.Combatants)
         {
@@ -57,7 +58,7 @@ internal static class EncounterStateLoader
             var cooldowns = await redisState.GetCooldownsAsync(encounterIdStr, combatantId) ?? [];
             var conditions = await redisState.GetConditionsAsync(encounterIdStr, combatantId) ?? [];
             records[combatantId] = ToRecord(c, hpKey, currentHp, status, bleedout, cooldowns, conditions, mapEntry,
-                hidden.Contains(combatantId) && status == CombatantStatus.Standing);
+                hidden.Contains(combatantId) && status == CombatantStatus.Standing, stamina.GetValueOrDefault(combatantId));
         }
 
         return new LoadedEncounter(encounter, mapEntry, records);
@@ -92,7 +93,8 @@ internal static class EncounterStateLoader
     /// </summary>
     private static CombatantRecord ToRecord(
         EncounterCombatant c, string hpKey, int currentHp, CombatantStatus status, int bleedout,
-        IReadOnlyDictionary<string, int> cooldowns, IReadOnlyList<ActiveConditionValues> conditions, MapEntry map, bool hidden)
+        IReadOnlyDictionary<string, int> cooldowns, IReadOnlyList<ActiveConditionValues> conditions, MapEntry map, bool hidden,
+        StaminaEntry? stamina)
     {
         GridPosition? position = map.Positions.TryGetValue(c.Id.ToString(), out var pos)
             ? new GridPosition(pos.X, pos.Y)
@@ -109,6 +111,8 @@ internal static class EncounterStateLoader
         {
             Team = TeamOf(c),
             Hidden = hidden,
+            Stamina = stamina?.Stamina,
+            SteadyRounds = stamina?.SteadyRounds ?? 0,
             Cooldowns = cooldowns,
             Conditions = conditions.Select(ConditionMapping.ToRules).ToList(),
         };

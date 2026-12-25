@@ -19,7 +19,7 @@ import {
 import { ResolutionPayload } from '../../contracts/hub-contracts.generated';
 import { entry } from './plan-queue';
 import { CombatantDto, PlanningCombatantDto } from '../../contracts/hub-contracts.generated';
-import { makeActiveCondition, makeAttack, makeCharacterResult, makeCombatantDto as makeDto, makeIntel, makePayload, makePlanningCombatant, makeRejoinResult, makeRoll, makeSnapshot, makeTick } from '../../testing/builders';
+import { makeActiveCondition, makeAttack, makeCharacterResult, makeCombatantDto as makeDto, makeIntel, makePayload, makePlanningCombatant, makeRejoinResult, makeRoll, STAMINA_RULES, makeSnapshot, makeTick } from '../../testing/builders';
 
 // Frodo (a 20-HP Bruiser) unless a test says otherwise.
 const makeCombatantDto = (overrides: Partial<CombatantDto> = {}): CombatantDto => makeDto({
@@ -382,7 +382,7 @@ describe('EncounterState', () => {
         isGm: true,
         encounter: makeSnapshot({
           planning: {
-            roundNumber: 4, planningTimerDurationSeconds: 120, apCosts: { move: 1, call_out: 1 }, intel: [intel],
+            roundNumber: 4, planningTimerDurationSeconds: 120, apCosts: { move: 1, call_out: 1 }, intel: [intel], staminaRules: STAMINA_RULES,
             combatants: [
               makePlanningCombatant({ id: 'hero', currentHp: 6 }),
               makePlanningCombatant({ id: 'orc', combatantType: 'monster' }),
@@ -396,7 +396,7 @@ describe('EncounterState', () => {
 
       const state = store.snapshot().encounter;
       expect(state).toEqual(jasmine.objectContaining({
-        encounterId: 'enc-1', active: true, roundPhase: 'planning', roundNumber: 4,
+        encounterId: 'enc-1', active: true, roundPhase: 'planning', roundNumber: 4, staminaRules: STAMINA_RULES,
         myPlannedActions: { hero: [move] }, enemyPlannedActions: { orc: [swing] }, lockedInCombatantNames: ['hero'],
         planningTimerExpiresAt: '2026-12-23T10:00:00.0000000+00:00', apCosts: { move: 1, call_out: 1 }, intel: [intel],
         outcome: null, resolutionTicks: [],

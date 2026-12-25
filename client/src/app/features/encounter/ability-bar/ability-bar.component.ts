@@ -54,6 +54,9 @@ export class AbilityBarComponent {
    */
   @Input() hideWatchers: readonly string[] = [];
 
+  /** What a basic attack costs with the stamina rules (SPRINT_STAMINA_PROTOTYPE); null without them. */
+  @Input() attackStamina: number | null = null;
+
   /** An ally is Downed: without one the Stabilize button is there but disabled. */
   @Input() allyDown = false;
 
@@ -65,7 +68,7 @@ export class AbilityBarComponent {
     if (!c) return [];
     const costs = costsFor(c, this.apCosts);
     const stabilize = c.combatantType === 'player' ? [stabilizeAction(costs)] : [];
-    return [...basicAttacks(costs), ...c.abilities, ...stabilize].map(ability => {
+    return [...basicAttacks(costs, this.attackStamina), ...c.abilities, ...stabilize].map(ability => {
       const unavailable = ability.id === STABILIZE && !this.allyDown ? 'No ally is down' : abilityUnavailableReason(ability, this.queue, c.maxAp, costs, c.abilities, c.cooldowns, c.blocks,
         this.leyKnown ? !!this.leyCell : undefined);
       const ley = this.leyKnown ? abilityChannelingNotes(ability, this.leyCell ?? undefined, c.leyAffinities ?? [], c.channelingPowerBonus ?? 0) : [];
@@ -108,6 +111,7 @@ export class AbilityBarComponent {
     const lines = [
       `${ability.name} — ${ability.apCost} AP${cooldown}`,
       ability.description,
+      ability.stamina?.cost ? `Costs ${ability.stamina.cost} stamina${isPrepared(ability) ? ' if it fires' : ''}` : '',
       target,
       ...conditions,
       ability.requiresChanneling ? '⚡ Only works on a ley point' : '',

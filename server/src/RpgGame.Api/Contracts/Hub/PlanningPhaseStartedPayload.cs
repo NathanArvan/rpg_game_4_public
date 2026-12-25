@@ -4,12 +4,35 @@ namespace RpgGame.Api.Contracts.Hub;
 /// encounter where allies Call Out (3C.2).</param>
 /// <param name="Intel">The receiver's last known enemy positions (3C.2, SPRINT_3C S4, S7): enemies they no longer see, where
 /// they were last seen or reported. Null for the GM and when fog of war is off.</param>
+/// <param name="StaminaRules">The battle is played with the stamina rules; null (the usual case) without. Its AP costs then don't
+/// list "defend".</param>
 public record PlanningPhaseStartedPayload(
     int RoundNumber,
     int PlanningTimerDurationSeconds,
     IReadOnlyList<PlanningCombatantDto> Combatants,
     Dictionary<string, int> ApCosts,
-    IReadOnlyList<IntelDto>? Intel = null);
+    IReadOnlyList<IntelDto>? Intel = null,
+    StaminaRulesDto? StaminaRules = null);
+
+/// <summary>The stamina rules' shared numbers (stamina prototype, SPRINT_STAMINA_PROTOTYPE T1, P4).</summary>
+public record StaminaRulesDto(
+    int AttackCost, int Recovery, int RecoveryPerAp, int DebtLimit, int BaseDefence, int WindedDamage);
+
+/// <summary>A combatant's stamina values with the stamina rules (T2, P4). Public, enemies' included (SM17).</summary>
+/// <param name="Current">Can be below 0 (debt); 0 or less is Winded.</param>
+/// <param name="Defence">An attack at or over it is a clean hit; from the base defence up to it, it's dodged or blocked.</param>
+/// <param name="DefenceKind">"dodge" or "block".</param>
+public record CombatantStaminaDto(
+    int Current,
+    int Max,
+    int Defence,
+    string DefenceKind,
+    int DodgeCost,
+    int BlockValue,
+    bool BlocksRanged,
+    int Poise,
+    int Armour,
+    int Impact);
 
 /// <summary>
 /// A last known enemy position (3C.2, SPRINT_3C S4): drawn as a faded ghost token, "Last seen round 3" or "Reported by
@@ -52,6 +75,7 @@ public record IntelDto(
 /// <param name="ApCosts">This combatant's own AP costs, by wire type, only where they differ from the phase's
 /// <c>apCosts</c> (a trait hook, SPRINT_H2_1 T6: Field Medic's <c>stabilize</c> 1); the client merges them over it. Null = none.</param>
 /// <param name="ChannelingPowerBonus">Added to a ley cell's power while it Channels, at most 4 (SPRINT_H2_1 T7: Ley-Touched).</param>
+/// <param name="Stamina">Only with the stamina rules.</param>
 public record PlanningCombatantDto(
     string Id,
     string UserId,
@@ -81,4 +105,5 @@ public record PlanningCombatantDto(
     bool IsHidden = false,
     IReadOnlyList<TraitDto>? Traits = null,
     Dictionary<string, int>? ApCosts = null,
-    int ChannelingPowerBonus = 0);
+    int ChannelingPowerBonus = 0,
+    CombatantStaminaDto? Stamina = null);

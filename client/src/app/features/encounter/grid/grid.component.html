@@ -101,6 +101,10 @@
           <span class="pick-badge" *ngIf="pickNumber(token.combatant) as n">{{ n }}</span>
           <span class="high-ground-badge" *ngIf="hasHighGround(token.combatant)" data-testid="high-ground-badge">▲</span>
           <span class="watch-badge" *ngIf="shownWatching(token.combatant) as watching" [title]="'Watching: ' + watching">👁</span>
+          <span class="stamina-bar" *ngIf="staminaBar(token.combatant) !== null" data-testid="stamina-bar"
+                [class.winded]="isWinded(token.combatant)">
+            <span [style.width.%]="staminaBar(token.combatant)"></span>
+          </span>
           <app-condition-chips
             *ngIf="shownConditions(token.combatant).length > 0"
             class="token-conditions"
@@ -165,6 +169,7 @@
           [leyKnown]="true"
           [hideWatchers]="hideWatchers"
           [allyDown]="downedAllies.length > 0"
+          [attackStamina]="staminaRules?.attackCost ?? null"
           (toggle)="toggleAbility($event)"></app-ability-bar>
         <span class="ap-budget" *ngIf="selected" [class.ap-spent]="apUsed >= maxAp"
               [title]="'Movement left this round: ' + moveCellsLeft + (moveNote ? ' (' + moveNote + ')' : '')">
@@ -177,6 +182,7 @@
           {{ selected.blocks[0].conditionName }}: can't move this round
         </span>
         <button
+          *ngIf="!staminaRules"
           class="action-btn"
           [class.active]="hasDefendPlanned"
           [disabled]="lockedIn || !canAffordDefend"
@@ -205,7 +211,7 @@
       </ng-template>
       <button
         class="lock-in-btn"
-        [disabled]="actingPlannedCount === 0 || lockedIn"
+        [disabled]="!canLockIn"
         (click)="onLockIn()">
         {{ lockInLabel }}
       </button>
@@ -229,6 +235,13 @@
     <div class="channeling-note" *ngIf="channelingNote as note" data-testid="channeling-note"
          title="Ley energy where your queued moves end (3M.5): attacks and heals use where you stand after each tick's movement; movement and AP use where you start the round.">
       {{ note }}
+    </div>
+    <div class="stamina-forecast" *ngIf="staminaLine as line" data-testid="stamina-forecast"
+         title="What your queued actions cost, and what the AP you don't spend on moving or attacking brings back. It leaves out what enemies might do to you.">
+      💨 {{ line }}
+    </div>
+    <div class="sight-warning" *ngIf="staminaWarning as warning" data-testid="stamina-warning">
+      ⚠ {{ warning }}
     </div>
     <div class="sight-warning" *ngIf="sightWarning as warning" data-testid="sight-warning"
          title="The server checks line of sight when the action resolves: if a wall still hides the target then, it's wasted.">

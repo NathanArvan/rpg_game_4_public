@@ -22,7 +22,7 @@ import {
 } from './encounter.actions';
 import { Combatant, DEFAULT_MOVEMENT_RANGE, DEFAULT_VISION_RANGE, EncounterOutcome, EncounterStateModel, toStatus } from './encounter.model';
 import { DEFAULT_AP_COSTS, DEFAULT_MAX_AP } from './plan-queue';
-import { CombatantDto, IntelDto, PlannedActionEntry, PlanningCombatantDto, TickResult } from '../../contracts/hub-contracts.generated';
+import { CombatantDto, IntelDto, PlannedActionEntry, PlanningCombatantDto, StaminaRulesDto, TickResult } from '../../contracts/hub-contracts.generated';
 import { MonsterAddedPayload } from '../../contracts/hub-contracts.generated';
 
 /** A combatant as the store keeps it, from the server's planning-phase (or end-of-round) row. */
@@ -56,6 +56,7 @@ export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
     traits: c.traits ?? [],
     apCosts: c.apCosts ?? {},
     channelingPowerBonus: c.channelingPowerBonus ?? 0,
+    stamina: c.stamina ?? null,
   };
 }
 
@@ -76,6 +77,7 @@ export function fromPlanningRow(c: PlanningCombatantDto): Combatant {
     enemyPlannedActions: {},
     apCosts: { ...DEFAULT_AP_COSTS },
     intel: [],
+    staminaRules: null,
     armedAbilityId: null,
     outcome: null,
   },
@@ -157,6 +159,12 @@ export class EncounterState {
     return state.apCosts;
   }
 
+  /** The stamina rules this battle uses, or null (SPRINT_STAMINA_PROTOTYPE). */
+  @Selector()
+  static staminaRules(state: EncounterStateModel): StaminaRulesDto | null {
+    return state.staminaRules;
+  }
+
   /** Last known enemy positions (3C PR 3). */
   @Selector()
   static intel(state: EncounterStateModel): IntelDto[] {
@@ -210,12 +218,13 @@ export class EncounterState {
       traits: c.traits ?? [],
       apCosts: {},
       channelingPowerBonus: 0,
+      stamina: null,
     }));
     ctx.patchState({ encounterId, combatants: mapped, active: true });
   }
 
   @Action(PlanningPhaseStarted)
-  planningPhaseStarted(ctx: StateContext<EncounterStateModel>, { roundNumber, planningTimerDurationSeconds, combatants, apCosts, intel }: PlanningPhaseStarted) {
+  planningPhaseStarted(ctx: StateContext<EncounterStateModel>, { roundNumber, planningTimerDurationSeconds, combatants, apCosts, intel, staminaRules }: PlanningPhaseStarted) {
     console.log('[encounter] PlanningPhaseStarted: round=', roundNumber, 'combatants=', combatants.length);
     // 0 seconds means no timer (Quick Battle).
     const expiresAt = planningTimerDurationSeconds > 0
@@ -234,6 +243,7 @@ export class EncounterState {
       enemyPlannedActions: {},
       apCosts: apCosts ?? { ...DEFAULT_AP_COSTS },
       intel: intel ?? [],
+      staminaRules: staminaRules ?? null,
       armedAbilityId: null,
     });
   }
@@ -274,6 +284,7 @@ export class EncounterState {
         cooldowns: u?.cooldowns ?? c.cooldowns,
         conditions: u?.conditions ?? c.conditions,
         isHidden: u ? u.isHidden ?? false : c.isHidden,
+        stamina: u?.stamina ?? c.stamina,
       };
     }), ...joined];
 
@@ -365,6 +376,7 @@ export class EncounterState {
       traits: payload.monster.traits ?? [],
       apCosts: payload.monster.apCosts ?? {},
       channelingPowerBonus: payload.monster.channelingPowerBonus ?? 0,
+      stamina: payload.monster.stamina ?? null,
     };
     ctx.patchState({ combatants: [...state.combatants, monster] });
   }
@@ -444,6 +456,7 @@ export class EncounterState {
       enemyPlannedActions,
       apCosts: snapshot.planning.apCosts ?? { ...DEFAULT_AP_COSTS },
       intel: snapshot.planning.intel ?? [],
+      staminaRules: snapshot.planning.staminaRules ?? null,
       armedAbilityId: null,
       outcome: null,
     });
@@ -466,6 +479,7 @@ export class EncounterState {
       enemyPlannedActions: {},
       apCosts: { ...DEFAULT_AP_COSTS },
       intel: [],
+      staminaRules: null,
       armedAbilityId: null,
       outcome: null,
     });

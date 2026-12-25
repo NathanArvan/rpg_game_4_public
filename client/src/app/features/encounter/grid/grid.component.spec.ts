@@ -9,7 +9,7 @@ import { PlanningCombatantDto, AbilityDto, IntelDto } from '../../../contracts/h
 import { MapInitialized } from '../../../state/map/map.actions';
 import { ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { PLAYBACK_TIMING } from '../../../core/services/playback-timeline';
-import { makeAbility, makeActiveCondition, makeAttack, makeCondition, makeMove, makePayload, makePlanningCombatant, makePreparedAbility, makeTick, makeIntel } from '../../../testing/builders';
+import { makeAbility, makeActiveCondition, makeAttack, makeCondition, makeMove, makePayload, makePlanningCombatant, makePreparedAbility, makeTick, makeIntel, makeStamina, STAMINA_RULES } from '../../../testing/builders';
 
 describe('GridComponent', () => {
   let fixture: ComponentFixture<GridComponent>;
@@ -737,6 +737,49 @@ describe('GridComponent', () => {
       grid.onIntelClick(grid.intelGhosts[0]);
       expect(hub.planAction).toHaveBeenCalledWith('QB1234',
         { actions: [jasmine.objectContaining({ type: 'melee_attack', targetCombatantId: 'g' })] }, 'bruiser');
+    });
+  });
+
+  describe('stamina rules (SPRINT_STAMINA_PROTOTYPE P5)', () => {
+    const { defend, ...costs } = { move: 1, melee_attack: 2, ranged_attack: 2, defend: 1 };
+    const text = (id: string) => fixture.nativeElement.querySelector(`[data-testid=${id}]`)?.textContent.trim();
+    const swing = { type: 'melee_attack', targetCell: null, targetCombatantId: 'goblin', abilityId: null, targetCombatantIds: null };
+
+    beforeEach(() => {
+      hub.lockIn.calls.reset();
+      store.dispatch(new PlanningPhaseStarted(1, 0, [
+        { ...row('bruiser', 'Bruiser', 'player'), stamina: makeStamina({ current: 5 }) },
+        { ...row('goblin', 'Goblin', 'monster'), stamina: makeStamina({ current: -1, max: 8 }) },
+      ], costs, [], STAMINA_RULES));
+      store.dispatch(new MapInitialized('enc', 20, 20, { bruiser: { x: 1, y: 1 }, goblin: { x: 2, y: 1 } }));
+      fixture.detectChanges();
+    });
+
+    it('forecasts the queue, and warns when it leaves you Winded', () => {
+      expect(text('stamina-forecast')).toContain('Stamina 5, then +7 at the end of the round'); // capped at 12
+      store.dispatch(new SetMyPlannedAction('bruiser', [swing]));
+      fixture.detectChanges();
+      expect(text('stamina-forecast')).toContain('Stamina 5 → 2, then +6 at the end of the round');
+      expect(text('stamina-warning')).toBeUndefined();
+      store.dispatch(new SetMyPlannedAction('bruiser', [swing, swing]));
+      fixture.detectChanges();
+      expect(text('stamina-forecast')).toContain('Stamina 5 → -1, then +2 at the end of the round');
+      expect(text('stamina-warning')).toContain("You'll be Winded: no defence, +4 damage taken");
+    });
+
+    it('offers Rest instead of Defend: locking in with nothing planned', () => {
+      const labels = [...fixture.nativeElement.querySelectorAll('.action-bar button')].map((b: any) => b.textContent.trim());
+      expect(labels.some(l => l.includes('Defend'))).toBeFalse();
+      const button = fixture.nativeElement.querySelector('.lock-in-btn');
+      expect(button.textContent.trim()).toBe('Rest');
+      button.click();
+      expect(hub.lockIn).toHaveBeenCalled();
+    });
+
+    it('draws a bar under each token, marked when Winded', () => {
+      const bars = fixture.nativeElement.querySelectorAll('[data-testid=stamina-bar]');
+      expect(bars.length).toBe(2);
+      expect([...bars].map((b: any) => b.classList.contains('winded'))).toEqual([false, true]);
     });
   });
 });

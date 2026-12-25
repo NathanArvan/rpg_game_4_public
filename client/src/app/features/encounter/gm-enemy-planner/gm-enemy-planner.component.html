@@ -32,7 +32,7 @@
           🤖 AI
         </div>
         <div class="enemy-plan-badge empty" *ngIf="!skips(enemy) && !getPlan(enemy.id) && !enemy.isAiControlled">
-          (will defend)
+          {{ staminaRules ? '(will rest)' : '(will defend)' }}
         </div>
 
         <app-ability-bar
@@ -43,10 +43,11 @@
           [apCosts]="apCosts"
           [armedAbilityId]="armedAbilityId"
           [disabled]="lockedIn"
+          [attackStamina]="staminaRules?.attackCost ?? null"
           (toggle)="toggleAbility($event)"></app-ability-bar>
 
         <div class="enemy-actions">
-          <button class="defend-btn" (click)="onDefend(enemy)" title="Add Defend">
+          <button class="defend-btn" *ngIf="!staminaRules" (click)="onDefend(enemy)" title="Add Defend">
             🛡
           </button>
           <button

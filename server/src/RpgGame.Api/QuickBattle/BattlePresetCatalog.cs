@@ -1,3 +1,4 @@
+using RpgGame.Api.Classes;
 using RpgGame.Api.CombatProfiles;
 using RpgGame.Api.Maps;
 using RpgGame.Api.Progression;
@@ -133,7 +134,7 @@ public sealed class BattlePresetCatalog
             profile.Speed = c.Speed ?? profile.Speed;
             profile.MeleeAccuracy = c.MeleeAccuracy ?? profile.MeleeAccuracy;
             profile.RangedAccuracy = c.RangedAccuracy ?? profile.RangedAccuracy;
-            profile.Dodge = c.Dodge ?? profile.Dodge;
+            if (c.Dodge is { } dodge) ProfileFields.Add(profile, ProfileFields.Dodge, dodge - profile.Dodge); // Defence moves with it
             profile.BaseDamage = c.Damage?.Trim() ?? profile.BaseDamage;
             profile.MaxAp = c.Ap ?? profile.MaxAp;
             profile.ConditionResist = c.ConditionResist ?? profile.ConditionResist;

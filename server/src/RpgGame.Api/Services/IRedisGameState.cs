@@ -44,6 +44,11 @@ public interface IRedisGameState
     /// <summary>Replaces the encounter's Hidden set; an empty one removes the key (also used when the encounter ends).</summary>
     Task SetHiddenAsync(string encounterId, IReadOnlyCollection<string> combatantIds);
 
+    /// <summary>Live stamina by combatant (SPRINT_STAMINA_PROTOTYPE P3): <c>encounter:{id}:stamina</c>. No entry = full.</summary>
+    Task<Dictionary<string, StaminaEntry>> GetStaminaAsync(string encounterId);
+    Task SetStaminaAsync(string encounterId, string combatantId, StaminaEntry stamina);
+    Task ClearStaminaAsync(string encounterId);
+
     // Planning phase
     Task SetPlannedActionAsync(string encounterId, string combatantId, string actionJson);
     /// <summary>Removes one combatant's plan (an empty plan from the client: "plan nothing yet").</summary>

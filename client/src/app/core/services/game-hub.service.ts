@@ -117,6 +117,7 @@ export class GameHubService {
         payload.combatants,
         payload.apCosts,
         payload.intel ?? [],
+        payload.staminaRules ?? null,
       )));
 
     this.on('PlayerLockedIn', (payload: PlayerLockedInPayload) =>
@@ -233,8 +234,8 @@ export class GameHubService {
     return await this.connection.invoke<QuickBattlePresetDto[]>(HubEvents.Methods.GetQuickBattlePresets);
   }
 
-  async startQuickBattle(presetId: string): Promise<QuickBattleStartedResult> {
-    return await this.connection.invoke<QuickBattleStartedResult>(HubEvents.Methods.StartQuickBattle, presetId);
+  async startQuickBattle(presetId: string, staminaRules: boolean): Promise<QuickBattleStartedResult> {
+    return await this.connection.invoke<QuickBattleStartedResult>(HubEvents.Methods.StartQuickBattle, presetId, staminaRules);
   }
 
   async lockIn(joinCode: string): Promise<void> {

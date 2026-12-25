@@ -14,6 +14,7 @@ namespace RpgGame.Api.Contracts.Hub;
 /// <see cref="TickResult.Sightings"/> give; attacks from or into the fog have a null attacker or target. False for the GM
 /// and when fog of war is off: the full round.
 /// </param>
+/// <param name="StaminaRecovered">Stamina rules only (SPRINT_STAMINA_PROTOTYPE); null without them.</param>
 public record ResolutionPayload(
     IReadOnlyList<TickResult> Ticks,
     int NewRoundNumber,
@@ -25,7 +26,19 @@ public record ResolutionPayload(
     IReadOnlyList<ExpiredConditionDto>? ExpiredConditions = null,
     IReadOnlyList<PeriodicResultDto>? Periodic = null,
     IReadOnlyList<UnusedReactionDto>? UnusedReactions = null,
-    bool Fogged = false);
+    bool Fogged = false,
+    IReadOnlyList<StaminaRecoveredDto>? StaminaRecovered = null);
+
+/// <summary>Stamina a combatant got back at the end of the round (stamina rules, SPRINT_STAMINA_PROTOTYPE T4).</summary>
+/// <param name="Stamina">Its stamina afterwards.</param>
+public record StaminaRecoveredDto(string CombatantId, string CombatantName, int Amount, int Stamina, string FeedText);
+
+/// <summary>A combatant's stamina after a tick that changed it (stamina rules, SPRINT_STAMINA_PROTOTYPE P4).</summary>
+/// <param name="Winded">It ran out this tick: no attacks and no defence until it recovers.</param>
+/// <param name="Staggered">A blow did it: it also loses its next action this round.</param>
+/// <param name="FeedText">Set when it became Winded or Staggered.</param>
+public record StaminaChangeDto(
+    string CombatantId, string CombatantName, int Before, int Stamina, bool Winded, bool Staggered, string? FeedText);
 
 /// <summary>A prepared reaction that was watching at the end of the round and never fired (3B.6). No AP refund.</summary>
 public record UnusedReactionDto(
@@ -80,6 +93,7 @@ public record QueuedActionDto(
 /// it, with where they stood and when. Null in the full round.</param>
 /// <param name="CallOuts">Call Outs this tick (3C.2, SPRINT_3C S2), in plan order; null when there were none. In a fogged
 /// copy an ally's carries what it reported; an enemy's (seen calling) only "shouts a warning".</param>
+/// <param name="Stamina">Whose stamina changed (stamina rules only; null otherwise).</param>
 public record TickResult(
     int TickIndex,
     IReadOnlyList<MovementResult> Movements,
@@ -95,7 +109,8 @@ public record TickResult(
     IReadOnlyList<CallOutResult>? CallOuts = null,
     IReadOnlyList<HideResult>? Hides = null,
     IReadOnlyList<RevealedResult>? Revealed = null,
-    IReadOnlyList<SpottedResult>? Spotted = null);
+    IReadOnlyList<SpottedResult>? Spotted = null,
+    IReadOnlyList<StaminaChangeDto>? Stamina = null);
 
 /// <summary>A Hide attempt (3C PR 4, SPRINT_3C H2), in the Effects phase. Null lists when there were none.</summary>
 /// <param name="SeenById">The enemy that saw the hider (it failed), or null when it worked or the viewer doesn't know who.</param>
@@ -260,6 +275,11 @@ public record MovementResult(
 /// target's damage taken (H2.1, SPRINT_H2_1 T4). Not in <paramref name="ConditionDamage"/> or <paramref name="ChannelingDamage"/>.</param>
 /// <param name="TraitDamageName">Who <paramref name="TraitDamage"/> is credited to: the trait's name, or "traits" for several; null when 0.</param>
 /// <param name="AmbushDamage">Extra damage in <paramref name="Damage"/> for attacking from hiding (H2.1, SPRINT_H2_1 T8: Ambusher).</param>
+/// <param name="Defended">"dodged" or "blocked" (stamina rules, SPRINT_STAMINA_PROTOTYPE T6): then <paramref name="Hit"/> is
+/// false, though a blocked attack can still do some <paramref name="Damage"/>. Null otherwise.</param>
+/// <param name="StaminaDamage">Stamina it cost the target.</param>
+/// <param name="WindedDamage">The part of <paramref name="Damage"/> from the target being Winded.</param>
+/// <param name="DamageAbsorbed">Damage the target's armour and block took off.</param>
 /// <remarks>
 /// In a fogged copy (3C PR 2) a side the viewer didn't see is null. An unseen attacker ("an unseen enemy") leaves its
 /// ability and bonuses out, and the roll keeps only the d20 and the total accuracy. An unseen target (a shot into the fog)
@@ -288,7 +308,11 @@ public record AttackResult(
     int ChannelingDamage = 0,
     int TraitDamage = 0,
     string? TraitDamageName = null,
-    int AmbushDamage = 0);
+    int AmbushDamage = 0,
+    string? Defended = null,
+    int StaminaDamage = 0,
+    int WindedDamage = 0,
+    int DamageAbsorbed = 0);
 
 /// <summary>The hit check: hit when D20 + Accuracy ≥ TargetDodge. Null on a wasted attack.</summary>
 /// <param name="Accuracy">Everything added to the d20, conditions included.</param>

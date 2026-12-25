@@ -29,6 +29,10 @@ export class QuickBattleStartComponent implements OnInit {
     }
   }
 
+  /** The Stamina rules checkbox; kept by the service, so Restart and Play again use it too. */
+  get staminaRules(): boolean { return this.quickBattle.staminaRules; }
+  set staminaRules(on: boolean) { this.quickBattle.staminaRules = on; }
+
   get selectedPreset(): QuickBattlePresetDto | undefined {
     return this.presets.find(p => p.id === this.presetId);
   }

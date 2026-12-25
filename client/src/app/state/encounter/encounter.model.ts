@@ -1,4 +1,4 @@
-import { AbilityDto, CharacterResultDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult, TraitDto } from '../../contracts/hub-contracts.generated';
+import { AbilityDto, CharacterResultDto, CombatantStaminaDto, StaminaRulesDto, ActiveConditionDto, ConditionBlockDto, IntelDto, LeyAffinityDto, PlannedActionEntry, TickResult, TraitDto } from '../../contracts/hub-contracts.generated';
 
 /** Where a combatant stands in the fight (3B.5). Anyone not standing is out of the fight. */
 export type CombatantStatus = 'standing' | 'downed' | 'stable' | 'dead';
@@ -64,6 +64,8 @@ export interface Combatant {
   apCosts: Record<string, number>;
   /** Added to a ley cell's power while it Channels, at most 4 (SPRINT_H2_1 T7: Ley-Touched). */
   channelingPowerBonus: number;
+  /** Stamina and defence values; null without the stamina rules (SPRINT_STAMINA_PROTOTYPE). */
+  stamina: CombatantStaminaDto | null;
 }
 
 /** Vision range for a combatant whose server DTO doesn't carry one (SPRINT_3C V3). */
@@ -106,6 +108,8 @@ export interface EncounterStateModel {
   enemyPlannedActions: Record<string, PlannedActionEntry[]>;
   /** AP cost per action type ("move", "melee_attack", …), from the server's planning payload. */
   apCosts: Record<string, number>;
+  /** The stamina rules' numbers when this battle uses them (SPRINT_STAMINA_PROTOTYPE); null otherwise. */
+  staminaRules: StaminaRulesDto | null;
   /**
    * Last known enemy positions (3C PR 3, SPRINT_3C S4): enemies this user no longer sees, where they were last seen or
    * reported, from the planning payload. Drawn as faded ghosts; a `targetable` one can be attacked this round (S5).

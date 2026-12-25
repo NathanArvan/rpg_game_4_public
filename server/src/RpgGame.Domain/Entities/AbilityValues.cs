@@ -31,8 +31,13 @@ public class AbilityValues
     /// </summary>
     public string? Upgrades { get; set; }
 
+    /// <summary>Its own values with the stamina rules (SPRINT_STAMINA_PROTOTYPE T3); null for none. Left out of JSON when null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AbilityStaminaValues? Stamina { get; set; }
+
     public AbilityValues Copy() => new()
     {
+        Stamina = Stamina?.Copy(),
         Upgrades = Upgrades,
         Activation = Activation,
         Trigger = Trigger?.Copy(),

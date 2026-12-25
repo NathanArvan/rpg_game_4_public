@@ -20,12 +20,14 @@ internal static class ResolutionFeedFormatter
 
         if (attack.Wasted)
             return $"{attackerName}'s attack on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
+        if (attack.Defended != DefenceResult.None)
+            return Defended(attack, AttackerPhrase(attack, attackerName, null), targetName);
         targetName += HighGroundSuffix(attack);
         if (!attack.Hit)
             return $"{attackerName} {missVerb} {targetName} and misses";
         if (attack.FinishingBlow)
             return $"{attackerName} {attackVerb} {targetName} — finished off!";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}{AmbushSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}{AmbushSuffix(attack)}{StaminaSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed)
             return $"{attackerName} {attackVerb} {targetName} for {damage} — goes down!";
         if (attack.TargetDefeated)
@@ -52,8 +54,9 @@ internal static class ResolutionFeedFormatter
         if (reaction.Kind == ReactionKind.Prepared) return AbilityAttack(attack, reactorName, triggerName, abilityName ?? "reaction");
         var who = $"{reactorName}'s opportunity attack on {triggerName}{HighGroundSuffix(attack)}";
         if (attack.Wasted) return $"{who} fails — {WastedReasonText(attack.WastedReason)}";
+        if (attack.Defended != DefenceResult.None) return Defended(attack, $"{reactorName}'s opportunity attack", triggerName);
         if (!attack.Hit) return $"{who} misses";
-        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}{AmbushSuffix(attack)}";
+        var damage = $"{attack.Damage} damage{ConditionSuffix(attack)}{ChannelingSuffix(attack)}{TraitSuffix(attack)}{AmbushSuffix(attack)}{StaminaSuffix(attack)}";
         if (attack.TargetStatus == CombatantStatus.Downed) return $"{who} hits for {damage} — goes down!";
         if (attack.TargetDefeated) return $"{who} hits for {damage} — defeated!";
         return $"{who} hits for {damage} (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
@@ -70,6 +73,7 @@ internal static class ResolutionFeedFormatter
     public static string UnseenAttack(AttackOutcome attack, string targetName)
     {
         const string who = "An unseen enemy";
+        if (attack.Defended != DefenceResult.None) return Defended(attack, $"{who}'s attack", targetName);
         if (!attack.Hit) return $"{who} misses {targetName}";
         if (attack.FinishingBlow) return $"{who} hits {targetName} — finished off!";
         if (attack.TargetStatus == CombatantStatus.Downed) return $"{who} hits {targetName} for {attack.Damage} damage — goes down!";
@@ -154,9 +158,10 @@ internal static class ResolutionFeedFormatter
     {
         var who = $"{attackerName}'s {abilityName}";
         var damage = (attack.MoveBonus > 0 ? $"{attack.Damage} damage (+{attack.MoveBonus} from moving)" : $"{attack.Damage} damage")
-            + ConditionSuffix(attack) + ChannelingSuffix(attack) + TraitSuffix(attack) + AmbushSuffix(attack);
+            + ConditionSuffix(attack) + ChannelingSuffix(attack) + TraitSuffix(attack) + AmbushSuffix(attack) + StaminaSuffix(attack);
         if (attack.Wasted)
             return $"{who} on {targetName} fails — {WastedReasonText(attack.WastedReason)}";
+        if (attack.Defended != DefenceResult.None) return Defended(attack, who, targetName);
         targetName += HighGroundSuffix(attack);
         if (!attack.Hit)
             return $"{who} misses {targetName}";
@@ -210,6 +215,42 @@ internal static class ResolutionFeedFormatter
     /// </summary>
     private static string AmbushSuffix(AttackOutcome attack) =>
         attack.AmbushDamage == 0 || !attack.Hit || attack.FinishingBlow ? "" : $" (+{attack.AmbushDamage} ambush)";
+
+    // ----- Stamina rules (docs/roadmap/SPRINT_STAMINA_PROTOTYPE.md P6) -----
+
+    /// <summary>" (+4 winded), −2 stamina" after a hit's damage; nothing without the stamina rules.</summary>
+    private static string StaminaSuffix(AttackOutcome attack) =>
+        (attack.WindedDamage > 0 ? $" (+{attack.WindedDamage} winded)" : "")
+        + (attack.StaminaDamage > 0 ? $", −{attack.StaminaDamage} stamina" : "");
+
+    /// <summary>
+    /// A dodged or blocked attack: "Kestrel dodges Goblin's attack (−2 stamina)", "Goblin's attack on Bram is blocked: 1
+    /// damage, −1 stamina (HP: 12 → 11)", "… no damage, −1 stamina".
+    /// </summary>
+    /// <param name="who">Whose attack it was: "Goblin's Power Strike".</param>
+    private static string Defended(AttackOutcome attack, string who, string targetName)
+    {
+        if (attack.Defended == DefenceResult.Dodged)
+            return $"{targetName} dodges {(who.StartsWith("An ") ? "an " + who[3..] : who)} (−{attack.StaminaDamage} stamina)";
+        var line = $"{who} on {targetName} is blocked: {(attack.Damage == 0 ? "no" : attack.Damage)} damage, −{attack.StaminaDamage} stamina";
+        return attack.TargetStatus == CombatantStatus.Downed ? $"{line} — goes down!"
+            : attack.TargetDefeated ? $"{line} — defeated!"
+            : attack.Damage == 0 ? line
+            : $"{line} (HP: {attack.TargetHpBefore} → {attack.TargetHpAfter})";
+    }
+
+    /// <summary>"Goblin is Winded", "Goblin is Staggered and loses its next action"; null when it still has stamina.</summary>
+    public static string? StaminaChange(StaminaChange change, string name) =>
+        change.Staggered ? $"{name} is Staggered and loses their next action this round"
+        : change.Winded ? $"{name} is Winded"
+        : null;
+
+    /// <summary>An action a Winded or Staggered combatant couldn't take.</summary>
+    public static string TooTired(string reason, string name) =>
+        reason == StaminaMath.StaggeredId ? $"{name} is Staggered and loses an action" : $"{name} is Winded and can't attack";
+
+    /// <summary>End of round: "Bram recovers 6 stamina".</summary>
+    public static string StaminaRecovered(string name, int amount) => $"{name} recovers {amount} stamina";
 
     /// <summary>
     /// One condition on one target (3B.4): "Kestrel's Mark: Goblin is Marked until the end of next round",

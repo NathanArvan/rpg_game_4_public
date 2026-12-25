@@ -29,7 +29,7 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
 
     private async Task<(QuickBattleStartedResult Battle, Dictionary<string, string> Ids)> StartAsync(string presetId)
     {
-        var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, presetId);
+        var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, presetId, false);
         var started = await _client.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
         await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 1);
         return (battle, started.Combatants.ToDictionary(c => c.CharacterName, c => c.Id));
@@ -97,7 +97,7 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
     public async Task A_preset_on_a_map_file_sends_its_terrain_and_moves_walk_around_walls()
     {
         // 3M.2: it-walls is on Maps/it-walled.json, with a 3-cell wall between the Hero (1,2) and (5,2).
-        var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-walls");
+        var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-walls", false);
         var started = await _client.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
         await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 1);
         Assert.Equal(("it-walled", "IT: Walled", 7, 5), (started.Map.MapId, started.Map.MapName, started.Map.GridWidth, started.Map.GridHeight));
@@ -401,6 +401,56 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
         var stored = await api.InScopeAsync(async sp =>
             await sp.GetRequiredService<AppDbContext>().EncounterCombatants.SingleAsync(c => c.Id == Guid.Parse(bram)));
         Assert.Equal(-1, stored.Profile!.Traits!.Single(t => t.Id == "last_stand").Modifiers!.DamageTaken!.Flat);
+
+        ContractShape.AssertEventsMatch(_client.Events);
+    }
+
+    [Fact]
+    public async Task A_battle_with_the_stamina_rules_spends_it_brings_it_back_and_keeps_it_over_a_rejoin()
+    {
+        // SPRINT_STAMINA_PROTOTYPE: Hero is a Skirmisher (10 stamina, 5 AP), the Goblin a Grunt (8, dodges at 12, 4 AP).
+        var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-duel", true);
+        var started = await _client.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
+        var round1 = await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 1);
+        var ids = started.Combatants.ToDictionary(c => c.CharacterName, c => c.Id);
+        var (hero, goblin) = (ids["Hero"], ids["Goblin"]);
+        int StaminaOf(PlanningPhaseStartedPayload p, string id) => p.Combatants.Single(c => c.Id == id).Stamina!.Current;
+        Assert.Equal(3, round1.StaminaRules!.AttackCost);
+        Assert.DoesNotContain("defend", round1.ApCosts!.Keys);
+        Assert.Equal((10, 8), (StaminaOf(round1, hero), StaminaOf(round1, goblin)));
+
+        // Defend is refused; two attacks: a clean hit for 4 (15 + 1), then one the Goblin dodges (9 + 1).
+        await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Defend()), hero);
+        await _client.NextAsync<ActionRejectedPayload>(Events.ActionRejected);
+        api.Dice.Script(15, 4, 9);
+        await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Melee(goblin), Melee(goblin)), hero);
+        await _client.InvokeAsync(Methods.LockIn, battle.JoinCode);
+        await _client.InvokeAsync(Methods.LockInEnemies, battle.JoinCode); // unplanned: rests
+
+        var played = await _client.NextAsync<ResolutionPayload>(Events.ResolutionCompleted);
+        Assert.Equal(0, api.Dice.Remaining);
+        var attacks = played.Ticks.SelectMany(t => t.Attacks).ToList();
+        Assert.Equal((true, 4, 2, null), (attacks[0].Hit, attacks[0].Damage, attacks[0].StaminaDamage, attacks[0].Defended));
+        Assert.Equal((false, 0, 2, "dodged"), (attacks[1].Hit, attacks[1].Damage, attacks[1].StaminaDamage, attacks[1].Defended));
+        Assert.Equal("Goblin dodges Hero's attack (−2 stamina)", attacks[1].FeedText);
+        Assert.Equal([7, 4], played.Ticks.Select(t => t.Stamina!.Single(s => s.CombatantId == hero).Stamina));
+        Assert.Equal([6, 4], played.Ticks.Select(t => t.Stamina!.Single(s => s.CombatantId == goblin).Stamina));
+        // Hero: 2 + 2 for the 1 AP left; the Goblin rested, so it's back to full.
+        Assert.Equal([(hero, 4, 8), (goblin, 4, 8)], played.StaminaRecovered!.Select(r => (r.CombatantId, r.Amount, r.Stamina)));
+
+        var round2 = await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 2);
+        Assert.Equal((8, 8), (StaminaOf(round2, hero), StaminaOf(round2, goblin)));
+
+        await using var again = await HubClient.ReconnectAsync(api, _client);
+        var rejoined = await again.InvokeAsync<RejoinSessionResult>(Methods.RejoinSession, battle.JoinCode);
+        Assert.NotNull(rejoined.Encounter!.Planning.StaminaRules);
+        Assert.Equal(8, StaminaOf(rejoined.Encounter.Planning, hero));
+
+        // Locking in with nothing planned is a rest: the round resolves and brings the rest back.
+        await _client.InvokeAsync(Methods.LockIn, battle.JoinCode);
+        await _client.InvokeAsync(Methods.LockInEnemies, battle.JoinCode);
+        var round3 = await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 3);
+        Assert.Equal(10, StaminaOf(round3, hero));
 
         ContractShape.AssertEventsMatch(_client.Events);
     }

@@ -32,6 +32,8 @@
         </td>
         <td>
           <span *ngIf="statusOf(c).status !== 'dead'">{{ hpOf(c) }}/{{ c.maxHp }}</span>
+          <span class="stamina" *ngIf="staminaOf(c) !== null && !isShownDefeated(c)" data-testid="tracker-stamina"
+                [title]="staminaTitle(c)"><span [style.width.%]="staminaPercent(c)"></span></span>
         </td>
         <td>
           <ng-container [ngSwitch]="statusOf(c).status">
@@ -42,6 +44,8 @@
             <span *ngSwitchCase="'stable'" class="status-label stable-label" title="Stabilized: out of this fight, but no longer dying">STABLE</span>
             <span *ngSwitchCase="'dead'" class="defeated-label">DEAD</span>
           </ng-container>
+          <span *ngIf="!isShownDefeated(c) && staminaOf(c) !== null && staminaOf(c)! <= 0" class="status-label downed-label"
+                title="Out of stamina: can't attack, dodge or block until it recovers">WINDED</span>
           <span *ngIf="!isShownDefeated(c) && isLockedIn(c)" class="locked-in-badge">✓ Ready</span>
         </td>
       </tr>

@@ -25,6 +25,8 @@ export class QuickBattlePanelComponent {
   isPlanning$: Observable<boolean>;
   /** The battle is fogged (3C). */
   fogOfWar$: Observable<boolean>;
+  /** The battle uses the stamina rules (SPRINT_STAMINA_PROTOTYPE). */
+  staminaRules$: Observable<unknown>;
 
   /** 📋 Copy round (dev builds only): the last round as a Scene Lab scene (docs/design/SCENE_LAB.md). */
   readonly devMode = isDevMode();
@@ -35,6 +37,7 @@ export class QuickBattlePanelComponent {
     this.presetId$ = store.select(SessionState.quickBattlePresetId);
     this.isPlanning$ = store.select(EncounterState.isPlanning);
     this.fogOfWar$ = store.select(MapState.fogOfWar);
+    this.staminaRules$ = store.select(EncounterState.staminaRules);
   }
 
   forceResolve(): void {

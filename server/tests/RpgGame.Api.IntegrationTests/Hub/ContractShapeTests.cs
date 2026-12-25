@@ -15,7 +15,7 @@ public class ContractShapeTests(ApiFactory api)
     public async Task ResolutionCompleted_on_the_wire_has_exactly_the_client_contract_fields()
     {
         await using var client = await HubClient.ConnectNewUserAsync(api);
-        var battle = await client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-duel");
+        var battle = await client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-duel", false);
         var ids = (await client.NextAsync<EncounterStartedPayload>(Events.EncounterStarted))
             .Combatants.ToDictionary(c => c.CharacterName, c => c.Id);
 

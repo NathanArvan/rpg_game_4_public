@@ -77,6 +77,22 @@ public class CombatProfileValues
     /// <summary>Extra damage attacking from hiding (T8: Ambusher). Null = 0.</summary>
     public int? AmbushDamageBonus { get; set; }
 
+    /// <summary>
+    /// Stamina values, for a battle with the stamina rules (SPRINT_STAMINA_PROTOTYPE P2). Null on older rows. Left out of
+    /// JSON when null, so battles without those rules keep their setup hash.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StaminaValues? Stamina { get; set; }
+
+    /// <summary>These values without anything only the stamina rules read.</summary>
+    public CombatProfileValues WithoutStamina()
+    {
+        var copy = Copy();
+        copy.Stamina = null;
+        foreach (var a in copy.Abilities ?? []) a.Stamina = null;
+        return copy;
+    }
+
     /// <summary>A deep copy (each combatant row needs its own instance). Copies every field, so keep it in step with them.</summary>
     public CombatProfileValues Copy() => new()
     {
@@ -102,5 +118,6 @@ public class CombatProfileValues
         ChannelingPowerBonus = ChannelingPowerBonus,
         AmbushAccuracyBonus = AmbushAccuracyBonus,
         AmbushDamageBonus = AmbushDamageBonus,
+        Stamina = Stamina?.Copy(),
     };
 }
