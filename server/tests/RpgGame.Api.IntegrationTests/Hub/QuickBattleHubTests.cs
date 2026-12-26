@@ -408,7 +408,7 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
     [Fact]
     public async Task A_battle_with_the_stamina_rules_spends_it_brings_it_back_and_keeps_it_over_a_rejoin()
     {
-        // SPRINT_STAMINA_PROTOTYPE: Hero is a Skirmisher (10 stamina, 5 AP), the Goblin a Grunt (8, dodges at 12, 4 AP).
+        // SPRINT_STAMINA_PROTOTYPE: Hero is a Skirmisher (10 stamina, 5 AP), the Goblin a Grunt (8, dodges at 10, 4 AP).
         var battle = await _client.InvokeAsync<QuickBattleStartedResult>(Methods.StartQuickBattle, "it-duel", true);
         var started = await _client.NextAsync<EncounterStartedPayload>(Events.EncounterStarted);
         var round1 = await _client.NextAsync<PlanningPhaseStartedPayload>(Events.PlanningPhaseStarted, p => p.RoundNumber == 1);
@@ -419,10 +419,10 @@ public class QuickBattleHubTests(ApiFactory api) : IAsyncLifetime
         Assert.DoesNotContain("defend", round1.ApCosts!.Keys);
         Assert.Equal((10, 8), (StaminaOf(round1, hero), StaminaOf(round1, goblin)));
 
-        // Defend is refused; two attacks: a clean hit for 4 (15 + 1), then one the Goblin dodges (9 + 1).
+        // Defend is refused; two attacks: a clean hit for 4 (15 + 1), then one the Goblin dodges (8 + 1).
         await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Defend()), hero);
         await _client.NextAsync<ActionRejectedPayload>(Events.ActionRejected);
-        api.Dice.Script(15, 4, 9);
+        api.Dice.Script(15, 4, 8);
         await _client.InvokeAsync(Methods.PlanAction, battle.JoinCode, Queue(Melee(goblin), Melee(goblin)), hero);
         await _client.InvokeAsync(Methods.LockIn, battle.JoinCode);
         await _client.InvokeAsync(Methods.LockInEnemies, battle.JoinCode); // unplanned: rests

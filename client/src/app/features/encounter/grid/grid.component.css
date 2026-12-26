@@ -237,12 +237,14 @@
   position: absolute; bottom: -4px; right: -5px; min-width: 12px; height: 12px; padding: 0 2px;
   border-radius: 6px; background: #c62828; color: #fff; font-size: 9px; line-height: 12px; text-align: center;
 }
-/* Stamina rules: a thin bar under the token; red outline when Winded. */
-.stamina-bar {
-  position: absolute; left: 2px; right: 2px; bottom: -4px; height: 3px;
-  border-radius: 2px; background: #37474f; overflow: hidden; pointer-events: none;
+/* Thin bars under the token: HP, then stamina with the stamina rules (its track turns red when Winded). */
+.hp-bar, .stamina-bar {
+  position: absolute; left: 0; right: 0; bottom: -3px; height: 3px;
+  background: #37474f; overflow: hidden; pointer-events: none;
 }
-.stamina-bar > span { display: block; height: 100%; background: #ffb300; transition: width 0.3s; }
+.stamina-bar { bottom: -7px; }
+.hp-bar > span, .stamina-bar > span { display: block; height: 100%; background: #66bb6a; transition: width 0.3s; }
+.stamina-bar > span { background: #ffb300; }
 .stamina-bar.winded { background: #c62828; }
 .stamina-forecast { font-size: 12px; color: #8d6e00; }
 .watch-badge { position: absolute; top: -7px; right: -7px; font-size: 11px; line-height: 1; }

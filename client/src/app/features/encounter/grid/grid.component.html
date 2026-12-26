@@ -102,6 +102,9 @@
           <span class="pick-badge" *ngIf="pickNumber(token.combatant) as n">{{ n }}</span>
           <span class="high-ground-badge" *ngIf="hasHighGround(token.combatant)" data-testid="high-ground-badge">▲</span>
           <span class="watch-badge" *ngIf="shownWatching(token.combatant) as watching" [title]="'Watching: ' + watching">👁</span>
+          <span class="hp-bar" *ngIf="hpBar(token.combatant) !== null" data-testid="hp-bar">
+            <span [style.width.%]="hpBar(token.combatant)"></span>
+          </span>
           <span class="stamina-bar" *ngIf="staminaBar(token.combatant) !== null" data-testid="stamina-bar"
                 [class.winded]="isWinded(token.combatant)">
             <span [style.width.%]="staminaBar(token.combatant)"></span>

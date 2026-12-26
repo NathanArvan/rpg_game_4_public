@@ -55,13 +55,13 @@
     {
       "id": "grunt", "name": "Grunt", "side": "enemy",
       "description": "Ordinary rank-and-file foe.",
-      "stamina": { "max": 8, "defence": 12, "kind": "dodge" },
+      "stamina": { "max": 8, "defence": 10, "kind": "dodge" },
       "hp": 10, "move": 5, "speed": 10, "meleeAccuracy": 0, "rangedAccuracy": 0, "dodge": 10, "damage": "d4", "ap": 4, "visionRange": 7
     },
     {
       "id": "brute", "name": "Brute", "side": "enemy",
       "description": "Big, slow and dangerous in melee.",
-      "stamina": { "max": 14, "defence": 11, "kind": "block", "blockValue": 2, "poise": 2, "armour": 1, "impact": 3 },
+      "stamina": { "max": 14, "defence": 9, "kind": "block", "blockValue": 2, "poise": 2, "armour": 1, "impact": 3 },
       "hp": 28, "move": 4, "speed": 6, "meleeAccuracy": 1, "rangedAccuracy": -2, "dodge": 8, "damage": "d10", "ap": 4, "visionRange": 6,
       "abilities": ["power_strike", "charge"],
       "conditionResist": 25,

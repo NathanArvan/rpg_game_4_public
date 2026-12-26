@@ -81,8 +81,10 @@ Before writing this I ran a small simulation: one hero in melee with one to thre
 | Ranger * | 10 | Dodge 14 | | 0 | 0 | 2 |
 | Mystic * | 10 | Dodge 13 | | 0 | 0 | 2 |
 | Arcanist * | 8 | Dodge 13 | | 0 | 0 | 2 |
-| Grunt | 8 | Dodge 12 | | 0 | 0 | 2 |
-| Brute * | 14 | Block 11 | 2 | 2 | 1 | 3 |
+| Grunt | 8 | Dodge 10 † | | 0 | 0 | 2 |
+| Brute * | 14 | Block 9 † | 2 | 2 | 1 | 3 |
+
+† Lowered by 2 after the first playtest ([below](#first-retune-2026-12-26)).
 
 \* Not in the model: first guesses. The Bruiser, Skirmisher and Scout profiles copy Reaver, Ranger and Rogue. `DodgeCost` is 2 for everyone. The Mystic and Arcanist dodge for now, because barriers need mana. In this mode `Defence` replaces `Dodge`.
 
@@ -256,7 +258,7 @@ All of P1–P7 and the server half of T8. `Services/StaminaMode.cs` holds the Ap
 
 Where it differs from the plan, or the plan left it open:
 
-- **Tokens have no HP bar,** so the stamina bar sits under the token on its own; the tracker's is under the HP numbers. Empty and red means Winded.
+- **Tokens have no HP bar** (they do since the [first retune](#first-retune-2026-12-26)), so the stamina bar sits under the token on its own; the tracker's is under the HP numbers. Empty and red means Winded.
 - **The checkbox lives in this browser** (`rpg.quickBattle.staminaRules`), and Restart and Play again read it from there. A rejoin gets the rules and everyone's stamina from the server.
 - **"Goblin is Staggered and loses their next action this round"**, since the same line is used for the party.
 - **Shield Bash II** trades its Stun for impact like Shield Bash and Garrote. The mode adds a sentence to the ability's description and drops the Stun from its tooltip.
@@ -277,6 +279,21 @@ All of E1–E3. What the plan left open:
 - **A Staggered combatant can lose its escape,** because it loses its next action whatever that is.
 - **The forecast** counts Hold Fast's stamina, and warns about attacks queued before it that you're too Winded to make.
 - **Outnumbered** is a blank 32×16 map, each hero with a Grunt 6 cells away on three sides. `/lab?scene=stamina-escapes` shows both escapes used while Winded.
+
+## First retune (2026-12-26)
+
+The first playtest found that damage comes too slowly. **Enemy Defence is down by 2** (Grunt 12 → 10, Brute 11 → 9); the heroes keep theirs. A Grunt is now cleanly hit as often as with today's rules. T9 again, win %:
+
+| | All-out | Mix | One attack | Today's rules | Rounds (mix / today) |
+|---|---|---|---|---|---|
+| Vanguard v 2 | 74 | **93** | 82 | 53 | 7.5 / 5.0 |
+| Vanguard v 3 | 17 | **37** | 24 | 3 | 8.5 / 3.8 |
+| Reaver v 3 | 38 | **69** | 29 | 6 | 7.3 / 3.3 |
+| Rogue v 2 | 22 | **36** | 35 | 19 | 6.6 / 4.5 |
+
+Battles are up to about 0.8 rounds shorter and still over the 1.5 × limit. For the Rogue, mixing barely beats one attack a round now.
+
+**Bars:** the tracker shows HP and stamina as current / maximum with a bar each, and tokens have an HP bar above the stamina bar. HP bars show without the stamina rules too. A mana bar comes with mana (`EncounterTrackerComponent.vitalsOf`).
 
 ---
 

@@ -22,7 +22,7 @@ import { AbilityDto, ActiveConditionDto, IntelDto, PlannedActionEntry, StaminaRu
 import { ActiveAura, ResolutionPlaybackService } from '../../../core/services/resolution-playback.service';
 import { MOVE_EASING_CSS } from '../../../core/services/playback-timeline';
 import { ReviewFocusService } from '../../../core/ux/review-focus.service';
-import { StaminaForecast, forecastLine, forecastStamina, forecastWarning, staminaPercent, staminaTitle } from '../../../rules/stamina';
+import { StaminaForecast, forecastLine, forecastStamina, forecastWarning, barPercent, staminaTitle } from '../../../rules/stamina';
 import { GridHighlights, cellKey, computeHighlights, gridOf, reachWarning, sightWarning } from './grid-highlights';
 import { isEdge, blocksMovement, describeTerrain, hasHeights, heightAt, isWall, terrainAt } from '../../../rules/pathfinder';
 import { inMeleeReach } from '../../../rules/elevation';
@@ -488,10 +488,15 @@ export class GridComponent implements OnInit {
     return f && forecastWarning(f, this.staminaRules!);
   }
 
-  /** The thin bar under a token: width in percent as playback has shown it, or null for none. */
+  /** The HP bar under a token: width in percent as playback has shown it, or null for one that's out of the fight. */
+  hpBar(c: Combatant): number | null {
+    return this.playback.isDefeated(c) ? null : barPercent(this.playback.hpOf(c), c.maxHp);
+  }
+
+  /** The stamina bar under the HP bar: width in percent as playback has shown it, or null for none. */
   staminaBar(c: Combatant): number | null {
     const now = this.playback.staminaOf(c);
-    return now === null || this.playback.isDefeated(c) ? null : staminaPercent(now, c.stamina!.max);
+    return now === null || this.playback.isDefeated(c) ? null : barPercent(now, c.stamina!.max);
   }
 
   isWinded(c: Combatant): boolean {
