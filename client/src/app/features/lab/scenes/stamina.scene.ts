@@ -13,8 +13,8 @@ const { names, queue, strike } = scriptFor(CAST);
 
 const BRAM = makeStamina({ current: 9 });
 const KESTREL = makeStamina({ current: 5, max: 10, defence: 14, defenceKind: 'dodge', blockValue: 0, blocksRanged: false, poise: 0 });
-const GOBLIN = makeStamina({ current: 4, max: 8, defence: 12, defenceKind: 'dodge', blockValue: 0, blocksRanged: false, poise: 0 });
-const OGRE = makeStamina({ current: 11, max: 14, defence: 11, blockValue: 2, blocksRanged: false, poise: 2, armour: 1, impact: 3 });
+const GOBLIN = makeStamina({ current: 4, max: 8, defence: 10, defenceKind: 'dodge', blockValue: 0, blocksRanged: false, poise: 0 });
+const OGRE = makeStamina({ current: 11, max: 14, defence: 9, blockValue: 2, blocksRanged: false, poise: 2, armour: 1, impact: 3 });
 const change = (id: string, before: number, stamina: number, extra = {}) =>
   makeStaminaChange({ combatantId: id, combatantName: names[id], before, stamina, ...extra });
 
@@ -58,14 +58,14 @@ export const STAMINA: LabScene = {
             feedText: "Goblin's attack on Bram is blocked: 1 damage, −1 stamina (HP: 20 → 19)",
           }),
           strike('bram', 'goblin', {
-            abilityId: 'shield_bash', hit: true, damage: 3, staminaDamage: 5, targetNewHp: 7, roll: makeRoll({ d20: 14, accuracy: 1, targetDodge: 12 }),
+            abilityId: 'shield_bash', hit: true, damage: 3, staminaDamage: 5, targetNewHp: 7, roll: makeRoll({ d20: 14, accuracy: 1, targetDodge: 10 }),
             feedText: "Bram's Shield Bash hits Goblin for 3 damage, −5 stamina (HP: 10 → 7)",
           }),
           strike('ogre', 'kestrel', {
             defended: 'dodged', staminaDamage: 2, targetNewHp: 14, roll: makeRoll({ d20: 8, accuracy: 2, targetDodge: 14 }),
             feedText: "Kestrel dodges Ogre's attack (−2 stamina)",
           }),
-          strike('kestrel', 'ogre', { attackType: 'ranged_attack', targetNewHp: 20, roll: makeRoll({ d20: 3, accuracy: 2, targetDodge: 11 }), feedText: 'Kestrel shoots at Ogre and misses' }),
+          strike('kestrel', 'ogre', { attackType: 'ranged_attack', targetNewHp: 20, roll: makeRoll({ d20: 3, accuracy: 2, targetDodge: 9 }), feedText: 'Kestrel shoots at Ogre and misses' }),
         ],
         stamina: [
           change('bram', 9, 3), change('ogre', 11, 8),

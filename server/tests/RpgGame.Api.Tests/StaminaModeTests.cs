@@ -30,7 +30,7 @@ public class StaminaModeTests
         var profile = TestProfiles.Catalog.Find("brute")!.Snapshot();
         Assert.Null(StaminaMode.CombatantDto(profile, 5, StaminaMode.Config(false)));
         var dto = StaminaMode.CombatantDto(profile, null, StaminaMode.Config(true))!;
-        Assert.Equal((14, 14, 11, "block"), (dto.Current, dto.Max, dto.Defence, dto.DefenceKind)); // no entry = full
+        Assert.Equal((14, 14, 9, "block"), (dto.Current, dto.Max, dto.Defence, dto.DefenceKind)); // no entry = full
         Assert.Equal(-2, StaminaMode.CombatantDto(profile, -2, StaminaMode.Config(true))!.Current);
     }
 

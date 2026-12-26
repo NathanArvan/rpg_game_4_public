@@ -717,6 +717,7 @@ test('Stamina rules: the checkbox, the forecast, and stamina spent after a round
   await expect(feedEntries(page).filter({ hasText: /Bram recovers \d+ stamina/ })).toHaveCount(1);
   const bram = page.locator('app-encounter-tracker tr', { hasText: 'Bram' }).getByTestId('tracker-stamina');
   await expect(bram).toHaveAttribute('title', /^Stamina -?\d\/12/); // under 10: at most 6 + 2
+  await expect(bram).toHaveText(/^-?\d\/12$/); // and readable without hovering
 });
 
 test('Outnumbered: Hold Fast and Break Away with the stamina rules (stamina prototype PR 3)', async ({ browser }) => {

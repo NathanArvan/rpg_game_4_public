@@ -1,4 +1,4 @@
-import { staminaPercent, staminaTitle } from '../../rules/stamina';
+import { barPercent, staminaTitle } from '../../rules/stamina';
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { Store } from '@ngxs/store';
@@ -13,6 +13,16 @@ import { ResolutionPlaybackService } from '../../core/services/resolution-playba
 import { ActiveConditionDto } from '../../contracts/hub-contracts.generated';
 import { ConditionChipsComponent } from './condition-chips/condition-chips.component';
 import { traitsTooltip } from './condition-chips/condition-format';
+
+/** One of a combatant's bars in the tracker: current / max as numbers, and how full the bar is. */
+interface Vital {
+  id: 'hp' | 'stamina';
+  label: string;
+  current: number;
+  max: number;
+  percent: number;
+  title: string;
+}
 
 @Component({
   selector: 'app-encounter-tracker',
@@ -60,12 +70,22 @@ export class EncounterTrackerComponent {
     return this.playback.staminaOf(c);
   }
 
-  staminaTitle(c: Combatant): string {
-    return staminaTitle(c.stamina!, this.staminaOf(c)!);
+  /** The bars of a row: HP until it's dead, and stamina while it stands (stamina rules). Mana would be one more entry. */
+  vitalsOf(c: Combatant): Vital[] {
+    const vital = (id: Vital['id'], label: string, current: number, max: number, title: string): Vital =>
+      ({ id, label, current, max, percent: barPercent(current, max), title });
+    const vitals: Vital[] = [];
+    const hp = this.hpOf(c);
+    if (this.statusOf(c).status !== 'dead') vitals.push(vital('hp', 'HP', hp, c.maxHp, `HP ${hp}/${c.maxHp}`));
+    const stamina = this.staminaOf(c);
+    if (stamina !== null && !this.isShownDefeated(c))
+      vitals.push(vital('stamina', 'ST', stamina, c.stamina!.max, staminaTitle(c.stamina!, stamina)));
+    return vitals;
   }
 
-  staminaPercent(c: Combatant): number {
-    return staminaPercent(this.staminaOf(c)!, c.stamina!.max);
+  /** Keeps a bar's element between checks, so its width can animate. */
+  trackVital(_: number, v: Vital): string {
+    return v.id;
   }
 
   /** Conditions as far as the round's playback has revealed them (3B.4). */

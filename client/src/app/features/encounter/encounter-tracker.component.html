@@ -10,7 +10,7 @@
     <thead>
       <tr>
         <th>Name</th>
-        <th>HP</th>
+        <th>Vitals</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -32,9 +32,9 @@
           </div>
         </td>
         <td>
-          <span *ngIf="statusOf(c).status !== 'dead'">{{ hpOf(c) }}/{{ c.maxHp }}</span>
-          <span class="stamina" *ngIf="staminaOf(c) !== null && !isShownDefeated(c)" data-testid="tracker-stamina"
-                [title]="staminaTitle(c)"><span [style.width.%]="staminaPercent(c)"></span></span>
+          <div *ngFor="let v of vitalsOf(c); trackBy: trackVital" class="vital vital-{{ v.id }}" [class.empty]="v.current <= 0"
+               [attr.data-label]="v.label" [attr.data-testid]="'tracker-' + v.id" [title]="v.title">{{ v.current }}/{{ v.max }}<span
+               class="vital-bar"><span [style.width.%]="v.percent"></span></span></div>
         </td>
         <td>
           <ng-container [ngSwitch]="statusOf(c).status">

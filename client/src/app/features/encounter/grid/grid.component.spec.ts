@@ -792,6 +792,7 @@ describe('GridComponent', () => {
     });
 
     it('draws a bar under each token, marked when Winded', () => {
+      expect(fixture.nativeElement.querySelectorAll('[data-testid=hp-bar]').length).toBe(2);
       const bars = fixture.nativeElement.querySelectorAll('[data-testid=stamina-bar]');
       expect(bars.length).toBe(2);
       expect([...bars].map((b: any) => b.classList.contains('winded'))).toEqual([false, true]);

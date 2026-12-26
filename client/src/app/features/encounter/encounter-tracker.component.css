@@ -46,18 +46,14 @@ tr.selected { background: rgba(255, 213, 79, 0.25); }
   margin-top: 2px;
 }
 
-/* Stamina rules: a thin bar under the HP. */
-.stamina {
-  display: block;
-  height: 4px;
-  margin-top: 2px;
-  border-radius: 2px;
-  background: #cfd8dc;
-  overflow: hidden;
-}
-
-.stamina > span {
-  display: block;
-  height: 100%;
-  background: #ffb300;
-}
+/* HP, and stamina with the stamina rules: a label, the numbers and a bar. */
+.vital { min-width: 72px; font-size: 0.9em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vital + .vital { margin-top: 4px; }
+.vital::before { content: attr(data-label); display: inline-block; width: 24px; color: #777; font-size: 0.8em; font-weight: bold; }
+.vital-bar { display: block; height: 6px; margin-top: 1px; border-radius: 3px; background: #cfd8dc; overflow: hidden; }
+.vital-bar > span { display: block; height: 100%; transition: width 0.3s; }
+.vital-hp .vital-bar > span { background: #43a047; }
+.vital-stamina .vital-bar > span { background: #ffb300; }
+/* 0 or less: down, or Winded. */
+.vital.empty { color: #c62828; font-weight: bold; }
+.vital.empty .vital-bar { background: #ef9a9a; }

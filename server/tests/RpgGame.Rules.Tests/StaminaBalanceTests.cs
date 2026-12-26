@@ -21,7 +21,7 @@ public class StaminaBalanceTests(ITestOutputHelper output)
     private static CombatProfile Reaver => new(22, 5, 9, 2, -2, 9, DamageDie.D8)
         { Stamina = new(12, 11, DefenceKind.Block, BlockValue: 2, Poise: 2, Armour: 1, Impact: 3) };
     private static CombatProfile Rogue => new(14, 7, 14, 2, 1, 13, DamageDie.D4) { Stamina = new(12, 15) };
-    private static CombatProfile Grunt => new(10, 5, 10, 0, 0, 10, DamageDie.D4) { Stamina = new(8, 12) };
+    private static CombatProfile Grunt => new(10, 5, 10, 0, 0, 10, DamageDie.D4) { Stamina = new(8, 10) };
 
     [Fact]
     public void PacingYourself_BeatsBothExtremes()

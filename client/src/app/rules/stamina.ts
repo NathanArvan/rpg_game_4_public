@@ -76,7 +76,7 @@ export function staminaTitle(s: CombatantStaminaDto, current: number): string {
   ].filter(Boolean).join(' · ');
 }
 
-/** Width of the bar in percent; debt (below 0) is an empty bar. */
-export function staminaPercent(current: number, max: number): number {
+/** Width of an HP or stamina bar in percent; debt (below 0) is an empty bar. */
+export function barPercent(current: number, max: number): number {
   return max > 0 ? Math.max(0, Math.min(100, (current / max) * 100)) : 0;
 }
